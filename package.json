@@ -1,0 +1,30 @@
+{
+	"name": "foliumhq",
+	"private": true,
+	"workspaces": {
+		"packages": [
+			"apps/*",
+			"packages/*"
+		],
+		"catalog": {
+			"@effect/platform-bun": "^4.2.2",
+			"effect": "^4.2.2"
+		}
+	},
+	"type": "module",
+	"scripts": {
+		"dev": "turbo run dev",
+		"build": "turbo run build",
+		"test": "turbo run test",
+		"check-types": "turbo run check-types",
+		"check": "biome check --write ."
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.12",
+		"@foliumhq/config": "workspace:*",
+		"@types/bun": "^1.4.5",
+		"turbo": "^2.11.17",
+		"typescript": "^6.0.3"
+	},
+	"packageManager": "bun@1.4.5"
+}

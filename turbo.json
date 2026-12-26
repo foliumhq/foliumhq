@@ -1,0 +1,27 @@
+{
+	"$schema": "https://turbo.build/schema.json",
+	"ui": "tui",
+	"tasks": {
+		"build": {
+			"dependsOn": ["^build"],
+			"inputs": ["$TURBO_DEFAULT$", ".env*"],
+			"outputs": ["dist/**"]
+		},
+		"test": {},
+		"check-types": {
+			"dependsOn": ["^check-types"]
+		},
+		"dev": {
+			"passThroughEnv": ["PORT"],
+			"cache": false,
+			"persistent": true
+		},
+		"start": {
+			"dependsOn": ["build"],
+			"cache": false,
+			"persistent": true,
+			"passThroughEnv": ["*"]
+		}
+	},
+	"globalDependencies": [".env*", "apps/*/.env*", "packages/*/.env*"]
+}

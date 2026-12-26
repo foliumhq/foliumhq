@@ -1,0 +1,19 @@
+{
+	"name": "server",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "bun --hot src/main.ts",
+		"build": "bun build src/main.ts --target bun --outdir dist",
+		"start": "bun dist/main.js",
+		"test": "bun test",
+		"check-types": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@effect/platform-bun": "catalog:",
+		"effect": "catalog:"
+	},
+	"devDependencies": {
+		"@foliumhq/config": "workspace:*"
+	}
+}
