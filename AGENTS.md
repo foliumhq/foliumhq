@@ -31,6 +31,7 @@ Style belongs to the linter and the formatter, not to this file. If you want a n
 - Before writing Effect code, read `node_modules/effect/AGENTS.md` in the package you're in. It matches the installed version, and what you remember probably doesn't.
 - The UI is Effect UI, not React. That guide links to its docs.
 - Copy the shape of the nearest feature before inventing one.
-- Add a test only for a realistic bug that types and lint miss and that we'd drop work to fix. Adding none is fine.
+- Add a test only for a realistic bug that types, lint and the other tests miss and that we'd drop work to fix. Adding none is fine. Don't test copy, styling, that a mock was called, or the same case at two layers.
+- Reviewing a PR? Hold every new test to that rule, and ask to delete the ones that fail it. Ask for a new test only if you can name the bug it would catch.
 - Before you finish, run `bun run check`, `bun run lint`, `bun run check-types`, `bun run test` and `bun run e2e`.
 - If you touch the UI, show the change in a video on the PR: `gh pr create --attach <file>`. `bun run e2e` saves one per test in `apps/web/.e2e/results`. CI fails without it.

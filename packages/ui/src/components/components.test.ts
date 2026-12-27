@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
+import { test } from "bun:test";
 import { Effect, Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Html, HtmlServer } from "effect/ui/html";
+import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { Server, Workflow } from "lucide";
@@ -43,21 +43,10 @@ const Toolbar = Html.component({
 			}),
 			Button(h, {
 				variant: "outline",
-				class: "px-2",
 				onPress: Message.PressedSave(),
 			}).children("Save"),
 			h.output(`${view} ${selections} ${saves}`),
 		),
-});
-
-test("a caller's class replaces the variant's", async () => {
-	const { html } = await Effect.runPromise(
-		HtmlServer.renderToHtml(Toolbar, {}),
-	);
-	const [, button = ""] = html.match(/<button class="([^"]*)"[^>]*>Save/) ?? [];
-
-	expect(button).toContain("px-2");
-	expect(button).not.toContain("px-4");
 });
 
 test("a toggle group reports the pressed option, even when it is already on", () =>
