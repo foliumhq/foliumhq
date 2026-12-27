@@ -12,6 +12,7 @@ Bun + Turborepo, scaffolded with [Better T Stack](https://better-t-stack.dev). T
 bun install
 bun run dev
 bun run test
+bun run e2e          # Real browser at desktop and phone widths, saves a video of each test
 bun run check-types
 bun run check        # Oxlint and Oxfmt, fixes what it can
 ```

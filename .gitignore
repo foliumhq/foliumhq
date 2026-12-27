@@ -41,6 +41,7 @@ lerna-debug.log*
 .vercel
 
 coverage
+.e2e
 .nyc_output
 
 *.tgz
