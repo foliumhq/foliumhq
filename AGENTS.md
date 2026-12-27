@@ -17,7 +17,7 @@ I like software that is fast, plain and obvious. Build the smallest thing that s
 
 I care a lot about how it feels to work in this repo, for agents as much as for people. You should be free to think about the problem, not about how to survive a bad library, tool or CLI. If one keeps getting in the way, don't fight it and don't document the workaround. Say so, and propose building our own.
 
-Poteto's team did this: agents kept misusing `useEffect`, so they banned it and built their own framework. "Anything that requires nuance to use well often leads to slop."
+Poteto's team did this: agents kept misusing `useEffect`, so they banned it and built their own framework. "Anything that requires nuance to use well often leads to slop." We took the same idea from them for code comments: agents kept writing useless ones, so lint bans them all.
 
 Be ambitious. With LLMs, what took days now takes hours, so don't settle for the timid fix because the right one looks big. The exception is when I'm clearly in a rush to ship.
 
