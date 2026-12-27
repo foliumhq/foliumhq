@@ -1,11 +1,10 @@
 import { Schema } from "effect";
 
-export const RolloutStep = Schema.Struct({
+const RolloutStep = Schema.Struct({
 	kind: Schema.Literals(["building", "deploying", "checking", "live"]),
 	serverId: Schema.NullOr(Schema.String),
 	label: Schema.String,
 });
-export type RolloutStep = typeof RolloutStep.Type;
 
 export const Rollout = Schema.Struct({
 	projectId: Schema.String,

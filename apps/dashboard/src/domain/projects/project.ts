@@ -23,20 +23,18 @@ export type ServiceKind = typeof ServiceKind.Type;
 export const ServiceStatus = Schema.Literals(["online", "deploying", "failed"]);
 export type ServiceStatus = typeof ServiceStatus.Type;
 
-export const Deployment = Schema.Struct({
+const Deployment = Schema.Struct({
 	id: Schema.String,
 	message: Schema.String,
 	commit: Schema.String,
 	status: Schema.Literals(["live", "building", "replaced", "failed"]),
 	age: Schema.String,
 });
-export type Deployment = typeof Deployment.Type;
 
-export const Variable = Schema.Struct({
+const Variable = Schema.Struct({
 	key: Schema.String,
 	value: Schema.String,
 });
-export type Variable = typeof Variable.Type;
 
 export const CanvasPosition = Schema.Struct({
 	column: Schema.Number,
@@ -60,11 +58,10 @@ export const Service = Schema.Struct({
 });
 export type Service = typeof Service.Type;
 
-export const Connection = Schema.Struct({
+const Connection = Schema.Struct({
 	from: Schema.String,
 	to: Schema.String,
 });
-export type Connection = typeof Connection.Type;
 
 export const Project = Schema.Struct({
 	id: Schema.String,

@@ -13,7 +13,7 @@ const AppMessage = UiSchema.TaggedEnum({
 	ChangedRoute: { route: AppRoute },
 });
 
-export const AppNoDeps = Html.component({
+const AppNoDeps = Html.component({
 	name: "App",
 	props: Schema.Struct({ route: AppRoute }),
 	model: Schema.Struct({ route: AppRoute }),

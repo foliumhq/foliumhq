@@ -16,5 +16,5 @@ bun run dev
 bun run test
 bun run e2e          # Real browser at desktop and phone widths, saves a video of each test
 bun run check-types
-bun run check        # Oxlint and Oxfmt, fixes what it can
+bun run check        # Oxlint, Oxfmt and Knip (dead code), fixes what it can
 ```

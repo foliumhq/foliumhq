@@ -13,7 +13,7 @@ const ProjectPageMessage = UiSchema.TaggedEnum({
 	RequestedSite: {},
 });
 
-export const ProjectPageNoDeps = Html.component({
+const ProjectPageNoDeps = Html.component({
 	name: "ProjectPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Null,
