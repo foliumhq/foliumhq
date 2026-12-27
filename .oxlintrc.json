@@ -2,7 +2,6 @@
 	"$schema": "./node_modules/oxlint/configuration_schema.json",
 	"plugins": ["typescript", "unicorn", "oxc"],
 	"categories": { "correctness": "error" },
-	"ignorePatterns": ["apps/web/public"],
 	"options": {
 		"respectEslintDisableDirectives": false
 	},
