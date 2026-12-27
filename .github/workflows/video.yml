@@ -1,0 +1,23 @@
+name: Video
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  video:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    steps:
+      - name: UI changes need a video in the description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: |
+          gh pr view "$PR" --json files,body --jq '
+            ([.files[].path | test("^(apps/dashboard/(src|public)|packages/ui/src)/")] | any | not)
+            or (.body | test("(^|\n)https://github.com/user-attachments/assets/"))
+          ' | grep -qx true || { echo "::error::Attach a video of the UI change: gh pr edit --attach <file>"; exit 1; }

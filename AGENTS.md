@@ -31,4 +31,5 @@ Style belongs to the linter and the formatter, not to this file. If you want a n
 - The UI is Effect UI, not React. That guide links to its docs.
 - Copy the shape of the nearest feature before inventing one.
 - Add a test only for a realistic bug that types and lint miss and that we'd drop work to fix. Adding none is fine.
-- Before you finish, run `bun run check`, `bun run check-types` and `bun run test`.
+- Before you finish, run `bun run check`, `bun run lint`, `bun run check-types`, `bun run test` and `bun run e2e`.
+- If you touch the UI, show the change in a video on the PR: `gh pr create --attach <file>`. `bun run e2e` saves one per test in `apps/web/.e2e/results`. CI fails without it.

@@ -1,0 +1,5 @@
+{
+	"extends": "@foliumhq/config/tsconfig.base.json",
+	"compilerOptions": { "noEmit": true },
+	"include": ["tests", "e2e.config.ts"]
+}
