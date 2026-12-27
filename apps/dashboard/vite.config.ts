@@ -5,7 +5,8 @@ import { defineConfig } from "vite";
 export default defineConfig({
 	plugins: [tailwindcss(), effectUi({ entry: "/src/entry.server.ts" })],
 	server: {
-		port: 3002,
+		port: Number(process.env.PORT ?? 3002),
+		strictPort: true,
 		allowedHosts: [".ts.net"],
 	},
 });
