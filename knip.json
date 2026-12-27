@@ -5,6 +5,7 @@
 		"apps/web": {
 			"entry": ["e2e.config.ts", "tests/**/*.e2e.ts"],
 			"ignoreDependencies": ["dashboard"]
-		}
+		},
+		"packages/ui": { "includeEntryExports": true }
 	}
 }
