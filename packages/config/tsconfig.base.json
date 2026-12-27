@@ -17,6 +17,16 @@
 		"noUnusedLocals": true,
 		"noUnusedParameters": true,
 		"noFallthroughCasesInSwitch": true,
-		"types": ["bun"]
+		"types": ["bun"],
+		"plugins": [
+			{
+				"name": "@effect/language-service",
+				"ignoreEffectSuggestionsInTscExitCode": false,
+				"diagnosticSeverity": {
+					"experimentalApiUsage": "off",
+					"unstableApiUsage": "off"
+				}
+			}
+		]
 	}
 }

@@ -6,7 +6,7 @@ export const Server = Schema.Struct({
 	name: Schema.String,
 	provider: Schema.String,
 	specs: Schema.String,
-	loadPercent: Schema.Number,
+	loadPercent: Schema.Finite,
 });
 export type Server = typeof Server.Type;
 
@@ -37,8 +37,8 @@ const Variable = Schema.Struct({
 });
 
 export const CanvasPosition = Schema.Struct({
-	column: Schema.Number,
-	row: Schema.Number,
+	column: Schema.Finite,
+	row: Schema.Finite,
 });
 export type CanvasPosition = typeof CanvasPosition.Type;
 
@@ -90,9 +90,9 @@ export function withServicePosition(
 	};
 }
 
-export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
-	"ProjectNotFound",
-	{ id: Schema.String },
-) {}
+export class ProjectNotFound extends Schema.TaggedError<
+	ProjectNotFound,
+	{ readonly brand: unique symbol }
+>()("ProjectNotFound", { id: Schema.String }) {}
 
 export const ProjectsTag = Query.Tag("projects");

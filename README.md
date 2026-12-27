@@ -15,6 +15,6 @@ bun install
 bun run dev
 bun run test
 bun run e2e          # Real browser at desktop and phone widths, saves a video of each test
-bun run check-types
+bun run check-types  # Types, plus Effect's own checks
 bun run check        # Oxlint, Oxfmt and Knip (dead code), fixes what it can
 ```

@@ -16,10 +16,10 @@ import { ProjectWorkspace } from "#projects/components/workspace/project-workspa
 import { Stage } from "#projects/components/workspace/stage";
 
 const Slot = Schema.Struct({
-	top: Schema.Number,
-	left: Schema.Number,
-	width: Schema.Number,
-	height: Schema.Number,
+	top: Schema.Finite,
+	left: Schema.Finite,
+	width: Schema.Finite,
+	height: Schema.Finite,
 });
 
 const Opener = Schema.Literals(["header", "hero", "workspace"]);
@@ -50,7 +50,7 @@ export const HomePage = Html.component({
 		stage: Stage,
 		slot: Slot,
 		opener: Opener,
-		rolloutRequests: Schema.Number,
+		rolloutRequests: Schema.Finite,
 		isMotionReduced: Schema.Boolean,
 	}),
 	message: HomePageMessage,

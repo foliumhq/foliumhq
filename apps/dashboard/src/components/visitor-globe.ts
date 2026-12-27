@@ -12,7 +12,7 @@ const VisitorGlobeMessage = UiSchema.TaggedEnum({
 
 export const VisitorGlobe = Html.component({
 	name: "VisitorGlobe",
-	model: Schema.Struct({ isReady: Schema.Boolean, visits: Schema.Number }),
+	model: Schema.Struct({ isReady: Schema.Boolean, visits: Schema.Finite }),
 	message: VisitorGlobeMessage,
 }).make({
 	init: () => ({ isReady: false, visits: 0 }),

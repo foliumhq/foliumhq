@@ -26,8 +26,8 @@ export const FlowArgs = Schema.Struct({
 export type FlowArgs = typeof FlowArgs.Type;
 
 export const FlowEvent = UiSchema.TaggedEnum({
-	Dragged: { id: Schema.String, x: Schema.Number, y: Schema.Number },
-	Dropped: { id: Schema.String, x: Schema.Number, y: Schema.Number },
+	Dragged: { id: Schema.String, x: Schema.Finite, y: Schema.Finite },
+	Dropped: { id: Schema.String, x: Schema.Finite, y: Schema.Finite },
 });
 export type FlowEvent = typeof FlowEvent.Type;
 

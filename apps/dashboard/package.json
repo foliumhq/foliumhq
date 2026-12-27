@@ -9,7 +9,7 @@
 		"dev": "bun --env-file=.env.local run vite",
 		"build": "vite build",
 		"test": "bun test",
-		"check-types": "tsc --noEmit"
+		"check-types": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {
 		"@foliumhq/ui": "workspace:*",

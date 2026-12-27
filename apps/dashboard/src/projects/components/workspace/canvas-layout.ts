@@ -70,8 +70,8 @@ export function getScreen(canvasWidth: number): Screen {
 
 export const CanvasCard = Schema.Struct({
 	id: Schema.String,
-	x: Schema.Number,
-	y: Schema.Number,
+	x: Schema.Finite,
+	y: Schema.Finite,
 });
 export type CanvasCard = typeof CanvasCard.Type;
 

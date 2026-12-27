@@ -1,5 +1,6 @@
 {
 	"$schema": "./node_modules/knip/schema.json",
+	"ignoreDependencies": ["@effect/language-service"],
 	"workspaces": {
 		"apps/dashboard": { "entry": ["src/entry.server.ts"] },
 		"apps/web": {

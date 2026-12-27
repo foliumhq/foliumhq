@@ -6,7 +6,7 @@
 		"dev": "bun --env-file=.env.development --env-file=.env.local run serve",
 		"serve": "wrangler dev --port $PORT",
 		"e2e": "E2E_TELEMETRY_DISABLED=1 e2e run",
-		"check-types": "tsc --noEmit",
+		"check-types": "effect-tsgo tsc --noEmit",
 		"deploy": "turbo run build --filter=dashboard && wrangler deploy"
 	},
 	"devDependencies": {
