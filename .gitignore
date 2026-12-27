@@ -41,6 +41,7 @@ lerna-debug.log*
 
 # Turbo
 .turbo
+.wrangler
 .nx
 
 # Better-T-Stack

@@ -1,0 +1,13 @@
+{
+	"name": "web",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "wrangler dev --port 3003",
+		"deploy": "turbo run build --filter=dashboard && wrangler deploy"
+	},
+	"devDependencies": {
+		"dashboard": "workspace:*",
+		"wrangler": "^4.177.0"
+	}
+}

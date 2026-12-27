@@ -1,0 +1,6 @@
+@layer theme, base, components, utilities, app;
+
+@import "@foliumhq/ui/globals.css";
+@import "./site.css" layer(app);
+@import "./home.css" layer(app);
+@import "./workspace.css" layer(app);

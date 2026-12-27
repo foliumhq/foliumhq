@@ -1,0 +1,13 @@
+import { document } from "virtual:effect/ui/document";
+import { layerHttp } from "effect/ui/html/HtmlServerHttp";
+import { App } from "./app";
+import { AppRoute } from "./routes";
+
+export default layerHttp(App, { routes: AppRoute, document });
+
+export const prerender = [
+	AppRoute.Index.href(),
+	AppRoute.Pricing.href(),
+	AppRoute.Project.href({ params: { id: "storefront" } }),
+	"/404",
+];
