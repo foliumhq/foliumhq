@@ -14,7 +14,7 @@ export default {
 	targets: [
 		{ name: "desktop", engine: web(), app },
 		{
-			name: "phone",
+			name: "narrow",
 			engine: web({ viewport: { width: 390, height: 844 } }),
 			app,
 		},

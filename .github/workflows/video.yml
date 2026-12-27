@@ -15,9 +15,11 @@ jobs:
       - name: UI changes need a video in the description
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.html_url }}
+          PR: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
         run: |
-          gh pr view "$PR" --json files,body --jq '
-            ([.files[].path | test("^(apps/dashboard/(src|public)|packages/ui/src)/")] | any | not)
-            or (.body | test("(^|\n)https://github.com/user-attachments/assets/"))
-          ' | grep -qx true || { echo "::error::Attach a video of the UI change: gh pr edit --attach <file>"; exit 1; }
+          gh api --paginate "$PR/files" --jq '.[].filename' > files
+          if ! grep -v '\.test\.ts$' files | grep -qE '^(apps/dashboard/(src/|public/|index\.html)|packages/ui/src/)'; then
+            exit 0
+          fi
+          gh api "$PR" -H 'Accept: application/vnd.github.html+json' --jq .body_html > body
+          grep -q '<video' body || { echo "::error::Attach a video of the UI change: gh pr edit --attach <file>"; exit 1; }
