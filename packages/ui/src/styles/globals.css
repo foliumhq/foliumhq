@@ -103,8 +103,7 @@
 		overflow: clip;
 		cursor: grab;
 		touch-action: none;
-		background:
-			radial-gradient(#4a4a48 0.6px, transparent 1px) var(--flow-x, 0)
+		background: radial-gradient(#4a4a48 0.6px, transparent 1px) var(--flow-x, 0)
 			var(--flow-y, 0) / calc(23px * var(--flow-zoom, 1))
 			calc(23px * var(--flow-zoom, 1));
 	}

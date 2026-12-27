@@ -180,14 +180,12 @@ export class Flow {
 
 	private adoptNodes() {
 		adoptUserNodes(
-			this.args.nodes.map(
-				({ id, x, y, width, height }): NodeBase => ({
-					id,
-					position: { x, y },
-					measured: { width, height },
-					data: {},
-				}),
-			),
+			this.args.nodes.map(({ id, x, y, width, height }): NodeBase => ({
+				id,
+				position: { x, y },
+				measured: { width, height },
+				data: {},
+			})),
 			this.nodeLookup,
 			new Map(),
 		);

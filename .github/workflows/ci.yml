@@ -15,5 +15,5 @@ jobs:
       - uses: useblacksmith/checkout@v1
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bunx biome ci .
+      - run: bun run lint
       - run: bunx turbo run check-types test build

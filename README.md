@@ -13,5 +13,5 @@ bun install
 bun run dev
 bun run test
 bun run check-types
-bun run check        # Biome, fixes what it can
+bun run check        # Oxlint, Oxfmt and the bans in scripts/check-bans.ts, fixes what it can
 ```
