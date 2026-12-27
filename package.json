@@ -17,12 +17,16 @@
 		"build": "turbo run build",
 		"test": "turbo run test",
 		"check-types": "turbo run check-types",
-		"check": "biome check --write ."
+		"check": "oxlint --fix && oxfmt",
+		"lint": "bun run --parallel --no-exit-on-error \"lint:*\"",
+		"lint:code": "oxlint",
+		"lint:format": "oxfmt --check"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.12",
 		"@foliumhq/config": "workspace:*",
 		"@types/bun": "^1.4.5",
+		"oxfmt": "^0.84.0",
+		"oxlint": "^1.99.0",
 		"turbo": "^2.11.17",
 		"typescript": "^6.0.3"
 	},
