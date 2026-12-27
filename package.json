@@ -17,16 +17,14 @@
 		"build": "turbo run build",
 		"test": "turbo run test",
 		"check-types": "turbo run check-types",
-		"check": "oxlint --fix && oxfmt && bun scripts/check-bans.ts",
+		"check": "oxlint --fix && oxfmt",
 		"lint": "bun run --parallel --no-exit-on-error \"lint:*\"",
 		"lint:code": "oxlint",
-		"lint:format": "oxfmt --check",
-		"lint:bans": "bun scripts/check-bans.ts"
+		"lint:format": "oxfmt --check"
 	},
 	"devDependencies": {
 		"@foliumhq/config": "workspace:*",
 		"@types/bun": "^1.4.5",
-		"oxc-parser": "^0.164.0",
 		"oxfmt": "^0.84.0",
 		"oxlint": "^1.99.0",
 		"turbo": "^2.11.17",

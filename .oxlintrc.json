@@ -3,6 +3,9 @@
 	"plugins": ["typescript", "unicorn", "oxc"],
 	"categories": { "correctness": "error" },
 	"ignorePatterns": ["apps/web/public"],
+	"options": {
+		"respectEslintDisableDirectives": false
+	},
 	"rules": {
 		"eslint/default-param-last": "error",
 		"eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
@@ -26,6 +29,10 @@
 		"eslint/no-unneeded-ternary": "error",
 		"eslint/no-useless-constructor": "error",
 		"eslint/no-var": "error",
+		"eslint/no-warning-comments": [
+			"error",
+			{ "terms": [""], "location": "anywhere" }
+		],
 		"eslint/one-var": ["error", "never"],
 		"eslint/prefer-const": "error",
 		"eslint/prefer-exponentiation-operator": "error",

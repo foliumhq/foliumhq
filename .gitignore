@@ -48,5 +48,10 @@ coverage
 tmp
 temp
 
-CLAUDE.local.md
-private
+/private
+
+*.md
+*.mdx
+!/CLAUDE.md
+!/README.md
+!/packages/ui/README.md
