@@ -20,6 +20,7 @@
 		"check": "oxlint --fix && oxfmt",
 		"lint": "bun run --parallel --no-exit-on-error \"lint:*\"",
 		"lint:code": "oxlint",
+		"lint:disables": "! git grep -n --untracked oxlint-disable -- '*.ts' '*.tsx' '*.js'",
 		"lint:format": "oxfmt --check"
 	},
 	"devDependencies": {
