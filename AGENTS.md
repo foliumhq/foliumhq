@@ -27,6 +27,7 @@ Style belongs to the linter and the formatter, not to this file. If you want a n
 
 ## Working here
 
+- One thread, one worktree. Never write to another checkout, `main` included: if you're in the main one, move to a worktree first. Commit instead of `git stash`, because every worktree shares the stash.
 - Before writing Effect code, read `node_modules/effect/AGENTS.md` in the package you're in. It matches the installed version, and what you remember probably doesn't.
 - The UI is Effect UI, not React. That guide links to its docs.
 - Copy the shape of the nearest feature before inventing one.

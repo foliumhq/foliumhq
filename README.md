@@ -2,11 +2,13 @@
 
 Bun + Turborepo, scaffolded with [Better T Stack](https://better-t-stack.dev). The backend is [Effect](https://effect.website).
 
-- `apps/server`: the HTTP API, on port 3000 (`PORT` changes it)
+- `apps/server`: the HTTP API, on port 3000
 - `apps/dashboard`: the site and the workspace, one [Effect UI](https://effect.website) app, on port 3002. Demo data only, provided in `src/demo-backend.ts`
 - `apps/web`: the Cloudflare Worker that serves the dashboard build at foliumhq.com, locally on port 3003
 - `packages/ui`: the design system, see its [README](packages/ui/README.md)
 - `packages/config`: the shared TypeScript config
+
+To run two checkouts at once, give each app its own `PORT` in `apps/<app>/.env.local`.
 
 ```bash
 bun install

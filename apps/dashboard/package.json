@@ -6,7 +6,7 @@
 		"#*": "./src/*.ts"
 	},
 	"scripts": {
-		"dev": "vite",
+		"dev": "bun --env-file=.env.local run vite",
 		"build": "vite build",
 		"test": "bun test",
 		"check-types": "tsc --noEmit"
