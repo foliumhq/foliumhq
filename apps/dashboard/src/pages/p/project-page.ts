@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
+import { isLive } from "#api/services/folium";
 import { ProjectCanvas } from "#projects/components/canvas/project-canvas";
 import { WatchProject } from "#projects/queries/watch-project";
 import { AppRoute } from "#routes";
@@ -50,6 +51,7 @@ const ProjectPageNoDeps = Html.component({
 							projectId: h.props.id,
 							stage: "open",
 							deployRequests: 0,
+							canCollapse: !isLive,
 						},
 						onEmit: {
 							RequestedExpand: () => undefined,

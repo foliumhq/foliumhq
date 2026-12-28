@@ -2,7 +2,7 @@ import interUrl from "@foliumhq/ui/assets/inter-latin.woff2?url";
 import { Schema } from "effect";
 import { Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
-import { Folium } from "#api/services/folium";
+import { Folium, isLive } from "#api/services/folium";
 import { AppPage } from "#pages/app-page";
 import { HomePage } from "#pages/home-page";
 import { NotFoundPage } from "#pages/not-found-page";
@@ -42,7 +42,8 @@ const AppNoDeps = Html.component({
 	],
 	view: (h, { route }) =>
 		AppRoute.match(route, {
-			Index: () => HomePage(h, { key: "home" }),
+			Index: () =>
+				isLive ? AppPage(h, { key: "app" }) : HomePage(h, { key: "home" }),
 			Pricing: () => PricingPage(h, { key: "pricing" }),
 			App: () => AppPage(h, { key: "app" }),
 			SignIn: () => SignInPage(h, { key: "sign-in" }),

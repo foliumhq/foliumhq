@@ -12,6 +12,7 @@ export type CanvasBarProps<M> = {
 	serverCount: number;
 	canAdd: boolean;
 	isExpanded: boolean;
+	canToggleExpanded: boolean;
 	onPressAdd: M;
 	onPressServers: M;
 	onToggleExpanded: M;
@@ -25,6 +26,7 @@ export function CanvasBar<M>(
 		serverCount,
 		canAdd,
 		isExpanded,
+		canToggleExpanded,
 		onPressAdd,
 		onPressServers,
 		onToggleExpanded,
@@ -64,19 +66,20 @@ export function CanvasBar<M>(
 					size: "sm",
 					onPress: onPressAdd,
 				}).children(Icon(h, { icon: Plus }), "Add"),
-			Button(h, {
-				variant: "ghost",
-				size: "none",
-				class: "expand",
-				onPress: onToggleExpanded,
-			})
-				.ref(ExpandRef)
-				.attrs({
-					"aria-label": expandLabel,
-					title: expandLabel,
-					"aria-expanded": `${isExpanded}`,
+			canToggleExpanded &&
+				Button(h, {
+					variant: "ghost",
+					size: "none",
+					class: "expand",
+					onPress: onToggleExpanded,
 				})
-				.children(Icon(h, { icon: isExpanded ? ArrowLeft : Maximize2 })),
+					.ref(ExpandRef)
+					.attrs({
+						"aria-label": expandLabel,
+						title: expandLabel,
+						"aria-expanded": `${isExpanded}`,
+					})
+					.children(Icon(h, { icon: isExpanded ? ArrowLeft : Maximize2 })),
 		),
 	);
 }

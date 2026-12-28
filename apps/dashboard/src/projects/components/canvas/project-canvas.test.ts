@@ -20,6 +20,7 @@ test("a repo builds without a server, then deploys once one connects", () =>
 			projectId: "website",
 			stage: "open",
 			deployRequests: 0,
+			canCollapse: true,
 		});
 
 		yield* TestClock.adjust("1 second");
@@ -32,4 +33,12 @@ test("a repo builds without a server, then deploys once one connects", () =>
 		yield* TestClock.adjust("20 seconds");
 		yield* play.expect(button(/site.*website\.folium\.run/)).toExist();
 		yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
+
+		yield* play.click(button(/site.*website\.folium\.run/));
+		yield* play.click(button(/^Redeploy$/));
+		yield* play.click(button(/1 server/));
+		yield* TestClock.adjust("10 seconds");
+		yield* play
+			.expect(HtmlLocator.role("dialog", { name: "Servers" }))
+			.toExist();
 	}).pipe(Effect.scoped, Effect.provide(TestLayer), Effect.runPromise));

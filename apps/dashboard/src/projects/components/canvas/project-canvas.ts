@@ -105,13 +105,14 @@ const ProjectCanvasNoDeps = Html.component({
 		projectId: Schema.String,
 		stage: Stage,
 		deployRequests: Schema.Finite,
+		canCollapse: Schema.Boolean,
 	}),
 	model: Schema.Struct({
 		search: Schema.String,
 		isPaletteOpen: Schema.Boolean,
 		selectedServiceId: Schema.NullOr(Schema.String),
 		menuServiceId: Schema.NullOr(Schema.String),
-		isServerDialogOpen: Schema.Boolean,
+		serverDialog: Schema.Literals(["closed", "first", "another"]),
 		hasOfferedServer: Schema.Boolean,
 		domainServiceId: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
@@ -153,7 +154,7 @@ const ProjectCanvasNoDeps = Html.component({
 		isPaletteOpen: false,
 		selectedServiceId: null,
 		menuServiceId: null,
-		isServerDialogOpen: false,
+		serverDialog: "closed" as const,
 		hasOfferedServer: false,
 		domainServiceId: null,
 		error: null,
@@ -180,6 +181,9 @@ const ProjectCanvasNoDeps = Html.component({
 			? $.queries.project.value.imports
 			: [];
 		const menuService = services.find(({ id }) => id === model.menuServiceId);
+		const hasOnlineServer =
+			AsyncResult.isSuccess($.queries.servers) &&
+			$.queries.servers.value.some(({ status }) => status === "online");
 
 		const requestCollapse = () =>
 			$.run(focusExpand).emit(ProjectCanvasEvents.RequestedCollapse());
@@ -217,8 +221,8 @@ const ProjectCanvasNoDeps = Html.component({
 					menuServiceId: serviceId === model.menuServiceId ? null : serviceId,
 				}),
 			ClickedAutomatic: () =>
-				menuService === undefined
-					? model
+				menuService === undefined || menuService.placement.isAutomatic
+					? $.evolve({ menuServiceId: null })
 					: $.evolve({ menuServiceId: null }).run(
 							SetPlacement.make({
 								serviceId: menuService.id,
@@ -226,8 +230,10 @@ const ProjectCanvasNoDeps = Html.component({
 							}).pipe(reportUnavailable),
 						),
 			ClickedServer: ({ serverId }) =>
-				menuService === undefined
-					? model
+				menuService === undefined ||
+				(!menuService.placement.isAutomatic &&
+					menuService.placement.serverIds.join() === serverId)
+					? $.evolve({ menuServiceId: null })
 					: $.evolve({ menuServiceId: null }).run(
 							SetPlacement.make({
 								serviceId: menuService.id,
@@ -236,11 +242,12 @@ const ProjectCanvasNoDeps = Html.component({
 						),
 			ClickedAddServer: () =>
 				$.evolve({
-					isServerDialogOpen: true,
+					serverDialog: hasOnlineServer ? "another" : "first",
 					hasOfferedServer: true,
 					menuServiceId: null,
 				}),
-			RequestedCloseServerDialog: () => $.evolve({ isServerDialogOpen: false }),
+			RequestedCloseServerDialog: () =>
+				$.evolve({ serverDialog: "closed" as const }),
 			ChangedServers: () => {
 				if (!AsyncResult.isSuccess($.queries.servers)) return model;
 				const servers = $.queries.servers.value;
@@ -250,12 +257,13 @@ const ProjectCanvasNoDeps = Html.component({
 					servers.length === 0 &&
 					services.length + imports.length > 0;
 				if (isWaiting) {
-					return $.evolve({ isServerDialogOpen: true, hasOfferedServer: true });
+					return $.evolve({
+						serverDialog: "first" as const,
+						hasOfferedServer: true,
+					});
 				}
-				const isFirstOnline =
-					servers.length === 1 && servers[0]?.status === "online";
-				return isFirstOnline && model.isServerDialogOpen
-					? $.evolve({ isServerDialogOpen: false })
+				return hasOnlineServer && model.serverDialog === "first"
+					? $.evolve({ serverDialog: "closed" as const })
 					: model;
 			},
 			ClickedAddDomain: () =>
@@ -279,9 +287,10 @@ const ProjectCanvasNoDeps = Html.component({
 					return $.evolve({ menuServiceId: null });
 				}
 				if (model.isPaletteOpen) return $.evolve({ isPaletteOpen: false });
-				return model.selectedServiceId === null
-					? requestCollapse()
-					: $.evolve({ selectedServiceId: null });
+				if (model.selectedServiceId !== null) {
+					return $.evolve({ selectedServiceId: null });
+				}
+				return props.canCollapse ? requestCollapse() : model;
 			},
 			ClickedExpand: () =>
 				isClosed
@@ -335,7 +344,7 @@ const ProjectCanvasNoDeps = Html.component({
 		(model.selectedServiceId !== null ||
 			model.menuServiceId !== null ||
 			props.stage !== "preview") &&
-			!model.isServerDialogOpen &&
+			model.serverDialog === "closed" &&
 			model.domainServiceId === null &&
 			HtmlSubscription.shortcuts([
 				{ key: "Escape", message: ProjectCanvasMessage.PressedEscape() },
@@ -383,6 +392,7 @@ const ProjectCanvasNoDeps = Html.component({
 						serverCount: servers.length,
 						canAdd: !isEmpty && !isPreview,
 						isExpanded: !isPreview,
+						canToggleExpanded: isPreview || h.props.canCollapse,
 						onPressAdd: ProjectCanvasMessage.ClickedAdd(),
 						onPressServers: ProjectCanvasMessage.ClickedAddServer(),
 						onToggleExpanded: ProjectCanvasMessage.ClickedExpand(),
@@ -470,7 +480,7 @@ const ProjectCanvasNoDeps = Html.component({
 									ProjectCanvasMessage.SelectedDeployment({ serviceId }),
 							},
 						}),
-					model.isServerDialogOpen &&
+					model.serverDialog !== "closed" &&
 						AddServerDialog(h, {
 							key: "add-server",
 							props: { organizationId: project.organizationId },

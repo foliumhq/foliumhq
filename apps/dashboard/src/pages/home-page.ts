@@ -187,7 +187,12 @@ export const HomePage = Html.component({
 					.children(
 						ProjectCanvas(h, {
 							key: "workspace",
-							props: { projectId: "storefront", stage, deployRequests },
+							props: {
+								projectId: "storefront",
+								stage,
+								deployRequests,
+								canCollapse: true,
+							},
 							onEmit: {
 								RequestedExpand: () =>
 									HomePageMessage.RequestedWorkspace({ opener: "workspace" }),

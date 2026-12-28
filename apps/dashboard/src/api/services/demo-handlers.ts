@@ -313,8 +313,9 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			repo: string,
 		) {
 			yield* Effect.sleep("1400 millis");
-			const site = `${projectId}-site`;
-			const api = `${projectId}-api`;
+			const { services } = yield* findProject(projectId);
+			const site = `${projectId}-site-${services.length}`;
+			const api = `${projectId}-api-${services.length}`;
 			yield* SubscriptionRef.update(state, (current) =>
 				withProject(current, projectId, (project) => ({
 					...project,
