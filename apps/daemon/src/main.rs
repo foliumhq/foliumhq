@@ -8,6 +8,7 @@ use client::{
     desired::Deployment,
     observed::{Report, ReportActive, ReportStatus},
 };
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     env,
@@ -15,6 +16,7 @@ use std::{
     time::Duration,
 };
 use tokio::{fs, sync::watch, task::JoinSet, time::sleep};
+use uuid::Uuid;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
@@ -31,25 +33,38 @@ async fn main() -> Result<()> {
     let mut workers = JoinSet::new();
     let mut targets = HashMap::new();
     let (reports, status) = watch::channel(Reports::new());
+    let mut ids = HashSet::new();
     while let Some(entry) = entries.next_entry().await? {
         let path = entry.path();
-        if path.extension().is_some_and(|ext| ext == "json") {
-            let live: Deployment = serde_json::from_slice(&fs::read(&path).await?)?;
-            anyhow::ensure!(
-                path == services.join(format!("{}.json", live.service_id)),
-                "Wrong service file"
+        if matches!(
+            path.extension().and_then(|s| s.to_str()),
+            Some("json" | "cleanup")
+        ) {
+            ids.insert(
+                path.file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or_default()
+                    .parse::<Uuid>()?,
             );
-            let (target, receiver) = watch::channel(Some(live.clone()));
-            targets.insert(live.service_id, target);
-            workers.spawn(reconcile(
-                live.service_id,
-                docker.clone(),
-                path,
-                Some(live),
-                receiver,
-                reports.clone(),
-            ));
         }
+    }
+    for id in ids {
+        let path = services.join(format!("{id}.json"));
+        let live: Option<Deployment> = load(&path).await?;
+        anyhow::ensure!(
+            live.as_ref().is_none_or(|app| app.service_id == id),
+            "Wrong service file"
+        );
+        let (target, receiver) = watch::channel(live.clone());
+        targets.insert(id, target);
+        workers.spawn(reconcile(
+            id,
+            docker.clone(),
+            path,
+            live,
+            receiver,
+            reports.clone(),
+        ));
     }
     let (desired, mut snapshots) = watch::channel(Vec::new());
     tokio::spawn(client.watch_deployments(desired, status));
@@ -102,15 +117,39 @@ async fn migrate(directory: &Path, services: &Path) -> Result<()> {
     Ok(())
 }
 
-async fn save(path: &Path, deployment: &Deployment) -> Result<()> {
+#[derive(Serialize, Deserialize)]
+struct Replacement {
+    previous: Option<Uuid>,
+    candidate: Uuid,
+}
+
+impl Replacement {
+    fn obsolete(&self, live: Option<Uuid>) -> Option<Uuid> {
+        if live == Some(self.candidate) {
+            self.previous
+        } else {
+            Some(self.candidate)
+        }
+    }
+}
+
+async fn load<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    match fs::read(path).await {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn save(path: &Path, value: &impl Serialize) -> Result<()> {
     let pending = path.with_extension("pending");
-    fs::write(&pending, serde_json::to_vec(deployment)?).await?;
+    fs::write(&pending, serde_json::to_vec(value)?).await?;
     fs::rename(&pending, path).await?;
     Ok(())
 }
 
 async fn reconcile(
-    id: uuid::Uuid,
+    id: Uuid,
     docker: Docker,
     path: PathBuf,
     mut live: Option<Deployment>,
@@ -123,8 +162,16 @@ async fn reconcile(
         })
     };
     let mut active: Option<ReportActive> = None;
+    let cleanup = path.with_extension("cleanup");
+    let mut pending: Option<Replacement> = load(&cleanup).await?;
     deployments.mark_changed();
     loop {
+        if let Some(attempt) = pending.take() {
+            if let Some(revision) = attempt.obsolete(live.as_ref().map(|app| app.revision)) {
+                retire(&docker, revision).await;
+            }
+            fs::remove_file(&cleanup).await?;
+        }
         let deployment = tokio::select! {
             result = deployments.changed() => {
                 result?;
@@ -137,12 +184,7 @@ async fn reconcile(
         };
         let Some(deployment) = deployment else {
             if let Some(app) = &live {
-                if let Err(error) = docker::remove(&docker, app.revision).await {
-                    eprintln!("Failed to retire {}: {error}", app.revision);
-                    sleep(Duration::from_secs(5)).await;
-                    deployments.mark_changed();
-                    continue;
-                }
+                retire(&docker, app.revision).await;
                 fs::remove_file(&path).await?;
                 live = None;
                 active = None;
@@ -159,6 +201,12 @@ async fn reconcile(
         let previous = live.as_ref().map(|app| app.revision);
         let replacing = previous != Some(revision);
         if replacing {
+            let attempt = Replacement {
+                previous,
+                candidate: revision,
+            };
+            save(&cleanup, &attempt).await?;
+            pending = Some(attempt);
             publish(Report {
                 revision,
                 status: ReportStatus::Starting,
@@ -167,7 +215,6 @@ async fn reconcile(
         }
         let result = docker::deploy(&docker, &deployment).await;
         if deployments.has_changed()? && replacing {
-            retire(&docker, revision).await;
             continue;
         }
         match result {
@@ -175,17 +222,12 @@ async fn reconcile(
                 if replacing {
                     save(&path, &deployment).await?;
                     live = Some(deployment);
-                    if let Some(old) = previous {
-                        retire(&docker, old).await;
-                    }
                 }
                 active = Some(endpoint);
             }
             Err(error) => {
                 eprintln!("Deployment {revision} failed: {error}");
-                if replacing {
-                    retire(&docker, revision).await;
-                } else {
+                if !replacing {
                     active = None;
                 }
             }
@@ -220,8 +262,33 @@ async fn monitor(docker: &Docker, live: Option<&Deployment>) {
     }
 }
 
-async fn retire(docker: &Docker, revision: uuid::Uuid) {
-    if let Err(error) = docker::remove(docker, revision).await {
+async fn retire(docker: &Docker, revision: Uuid) {
+    while let Err(error) = docker::remove(docker, revision).await {
         eprintln!("Failed to retire {revision}: {error}");
+        sleep(Duration::from_secs(5)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recovery_keeps_the_revision_committed_before_a_restart() {
+        let old = Uuid::from_u128(1);
+        let new = Uuid::from_u128(2);
+        let replacement = Replacement {
+            previous: Some(old),
+            candidate: new,
+        };
+        assert_eq!(replacement.obsolete(Some(old)), Some(new));
+        assert_eq!(replacement.obsolete(Some(new)), Some(old));
+
+        let first = Replacement {
+            previous: None,
+            candidate: new,
+        };
+        assert_eq!(first.obsolete(None), Some(new));
+        assert_eq!(first.obsolete(Some(new)), None);
     }
 }
