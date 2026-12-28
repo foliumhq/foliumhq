@@ -11,7 +11,7 @@
 		"./lib/*": "./src/lib/*.ts"
 	},
 	"scripts": {
-		"check-types": "tsc --noEmit",
+		"check-types": "effect-tsgo tsc --noEmit",
 		"test": "bun test"
 	},
 	"dependencies": {

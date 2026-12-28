@@ -11,7 +11,7 @@ export const Rollout = Schema.Struct({
 	serviceId: Schema.String,
 	commit: Schema.String,
 	steps: Schema.Array(RolloutStep),
-	currentStep: Schema.Number,
+	currentStep: Schema.Finite,
 	status: Schema.Literals(["running", "paused", "live"]),
 });
 export type Rollout = typeof Rollout.Type;

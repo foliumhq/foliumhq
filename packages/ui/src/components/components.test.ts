@@ -17,8 +17,8 @@ const Toolbar = Html.component({
 	name: "Toolbar",
 	model: Schema.Struct({
 		view: Schema.Literals(["services", "servers"]),
-		selections: Schema.Number,
-		saves: Schema.Number,
+		selections: Schema.Finite,
+		saves: Schema.Finite,
 	}),
 	message: Message,
 }).make({

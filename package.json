@@ -26,13 +26,14 @@
 		"lint:format": "oxfmt --check"
 	},
 	"devDependencies": {
+		"@effect/tsgo": "^0.80.0",
 		"@foliumhq/config": "workspace:*",
 		"@types/bun": "^1.4.5",
 		"knip": "^6.59.0",
 		"oxfmt": "^0.84.0",
 		"oxlint": "^1.99.0",
 		"turbo": "^2.11.17",
-		"typescript": "^6.0.3"
+		"typescript": "7.1.2"
 	},
 	"packageManager": "bun@1.4.5"
 }

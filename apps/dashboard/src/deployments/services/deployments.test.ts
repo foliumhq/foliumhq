@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Effect, Stream } from "effect";
+import { Effect, Layer, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { getReplicaState } from "#domain/deployments/rollout";
 import { demoRollout } from "./demo-rollout";
@@ -15,8 +15,11 @@ const getRollout = Effect.gen(function* () {
 
 const run = <A, E>(effect: Effect.Effect<A, E, Deployments>) =>
 	effect.pipe(
-		Effect.provide(Deployments.layerMemory([demoRollout])),
-		Effect.provide(TestClock.layer()),
+		Effect.provide(
+			Deployments.layerMemory([demoRollout]).pipe(
+				Layer.provideMerge(TestClock.layer()),
+			),
+		),
 		Effect.runPromise,
 	);
 

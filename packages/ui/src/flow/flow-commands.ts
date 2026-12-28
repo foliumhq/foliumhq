@@ -16,7 +16,7 @@ export const FitFlow = Command.make(
 
 export const ZoomFlow = Command.make(
 	"ZoomFlow",
-	{ args: { ref: Renderer.Ref, factor: Schema.Number } },
+	{ args: { ref: Renderer.Ref, factor: Schema.Finite } },
 	({ ref, factor }) =>
 		Effect.map(
 			Renderer.Refs.use((refs) => refs.lookup<Element>(ref)),
