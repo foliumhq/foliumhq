@@ -46,10 +46,10 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			if (image === null) return [];
 			const { name, projectId, volumePath } = service;
 			const port = built.port ?? service.port;
-			const environment =
-				built.port === null
-					? service.environment
-					: { ...service.environment, PORT: `${built.port}` };
+			const isBuilt = service.source._tag === "Repo" && port !== null;
+			const environment = isBuilt
+				? { ...service.environment, PORT: `${port}` }
+				: service.environment;
 			const served = addresses.filter(
 				(domain) =>
 					status === "live" &&
