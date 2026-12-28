@@ -2,9 +2,10 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
-import { ProjectWorkspace } from "#projects/components/workspace/project-workspace";
-import { GetProject } from "#projects/queries/get-project";
+import { ProjectCanvas } from "#projects/components/canvas/project-canvas";
+import { WatchProject } from "#projects/queries/watch-project";
 import { AppRoute } from "#routes";
+import { SignIn } from "#session/components/sign-in";
 import { NotFoundPage } from "../not-found-page";
 
 const Navigation = Router.navigable(AppRoute);
@@ -19,7 +20,10 @@ const ProjectPageNoDeps = Html.component({
 	model: Schema.Null,
 	message: ProjectPageMessage,
 	queries: {
-		project: { query: GetProject, args: ({ props }) => ({ id: props.id }) },
+		project: {
+			query: WatchProject,
+			args: ({ props }) => ({ projectId: props.id }),
+		},
 	},
 }).make({
 	init: () => null,
@@ -36,15 +40,16 @@ const ProjectPageNoDeps = Html.component({
 	],
 	view: (h) =>
 		AsyncResult.builder(h.queries.project)
-			.onErrorTag("ProjectNotFound", () => NotFoundPage(h, { key: "missing" }))
+			.onErrorTag("NotFound", () => NotFoundPage(h, { key: "missing" }))
+			.onErrorTag("Unauthorized", () => SignIn(h, { key: "sign-in" }))
 			.orElse(() =>
 				h.main.children(
-					ProjectWorkspace(h, {
-						key: "workspace",
+					ProjectCanvas(h, {
+						key: "canvas",
 						props: {
 							projectId: h.props.id,
 							stage: "open",
-							rolloutRequests: 0,
+							deployRequests: 0,
 						},
 						onEmit: {
 							RequestedExpand: () => undefined,
@@ -56,5 +61,5 @@ const ProjectPageNoDeps = Html.component({
 });
 
 export const ProjectPage = ProjectPageNoDeps.pipe(
-	Component.provide(GetProject.layer),
+	Component.provide(WatchProject.layer),
 );

@@ -1,12 +1,11 @@
+import { Unauthorized } from "@foliumhq/api/auth";
+import { NotFound } from "@foliumhq/api/not-found";
+import { CanvasPosition } from "@foliumhq/api/project";
 import { Effect, Schema } from "effect";
+import { RpcClientError } from "effect/rpc";
 import { Command } from "effect/ui";
-import {
-	CanvasPosition,
-	ProjectNotFound,
-	withServicePosition,
-} from "#domain/projects/project";
-import { GetProject } from "../queries/get-project";
-import { Projects } from "../services/projects";
+import { Folium } from "#api/services/folium";
+import { WatchProject } from "../queries/watch-project";
 
 export class MoveService extends Command.Service<MoveService>()(
 	"projects/MoveService",
@@ -16,21 +15,28 @@ export class MoveService extends Command.Service<MoveService>()(
 			serviceId: Schema.String,
 			position: CanvasPosition,
 		},
-		error: ProjectNotFound,
+		error: Schema.Union([
+			NotFound,
+			Unauthorized,
+			RpcClientError.RpcClientError,
+		]),
 		mode: "queue",
-		group: ["projectId"],
-		invalidates: ({ projectId }) => [GetProject.entry({ id: projectId })],
+		group: ["serviceId"],
 		optimistic: ({ projectId, serviceId, position }) => [
-			GetProject.patch({ id: projectId }, (project) =>
-				withServicePosition(project, serviceId, position),
-			),
+			WatchProject.patch({ projectId }, (project) => ({
+				...project,
+				services: project.services.map((service) =>
+					service.id === serviceId ? { ...service, position } : service,
+				),
+			})),
 		],
 	},
 ) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
-			const projects = yield* Projects;
-			return (input) => projects.moveService(input);
+			const folium = yield* Folium;
+			return ({ serviceId, position }) =>
+				folium.MoveService({ serviceId, position });
 		}),
 	);
 }

@@ -19,6 +19,8 @@
     "apps/dashboard": {
       "name": "dashboard",
       "dependencies": {
+        "@foliumhq/api": "workspace:*",
+        "@foliumhq/live": "workspace:*",
         "@foliumhq/ui": "workspace:*",
         "effect": "catalog:",
         "lucide": "^1.96.0",

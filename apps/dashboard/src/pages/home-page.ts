@@ -12,8 +12,8 @@ import { SiteFooter } from "#components/site/site-footer";
 import { HeaderLaunchRef, SiteHeader } from "#components/site/site-header";
 import { VisitorGlobe } from "#components/visitor-globe";
 import { Walkthrough } from "#components/walkthrough";
-import { ProjectWorkspace } from "#projects/components/workspace/project-workspace";
-import { Stage } from "#projects/components/workspace/stage";
+import { ProjectCanvas } from "#projects/components/canvas/project-canvas";
+import { Stage } from "#projects/components/canvas/stage";
 
 const Slot = Schema.Struct({
 	top: Schema.Finite,
@@ -50,7 +50,7 @@ export const HomePage = Html.component({
 		stage: Stage,
 		slot: Slot,
 		opener: Opener,
-		rolloutRequests: Schema.Finite,
+		deployRequests: Schema.Finite,
 		isMotionReduced: Schema.Boolean,
 	}),
 	message: HomePageMessage,
@@ -60,7 +60,7 @@ export const HomePage = Html.component({
 		stage: "preview" as const,
 		slot: { top: 0, left: 0, width: 0, height: 0 },
 		opener: "workspace" as const,
-		rolloutRequests: 0,
+		deployRequests: 0,
 		isMotionReduced: false,
 	}),
 	update: ($, message) => {
@@ -120,7 +120,7 @@ export const HomePage = Html.component({
 						);
 			},
 			ClickedWatch: () =>
-				$.evolve({ rolloutRequests: (requests) => requests + 1 }).run(
+				$.evolve({ deployRequests: (requests) => requests + 1 }).run(
 					HtmlCommand.ScrollIntoView.make({
 						ref: SlotRef,
 						options: {
@@ -150,7 +150,7 @@ export const HomePage = Html.component({
 				"Folium is a deployment platform for your own servers. Try a GitHub deployment, inspect services and see how to keep your database private.",
 			path: "/",
 		}),
-	view: (h, { stage, slot, rolloutRequests }) => {
+	view: (h, { stage, slot, deployRequests }) => {
 		const isExpanded = stage !== "preview";
 		const inert = isExpanded ? "" : undefined;
 
@@ -185,9 +185,9 @@ export const HomePage = Html.component({
 							: {},
 					)
 					.children(
-						ProjectWorkspace(h, {
+						ProjectCanvas(h, {
 							key: "workspace",
-							props: { projectId: "storefront", stage, rolloutRequests },
+							props: { projectId: "storefront", stage, deployRequests },
 							onEmit: {
 								RequestedExpand: () =>
 									HomePageMessage.RequestedWorkspace({ opener: "workspace" }),

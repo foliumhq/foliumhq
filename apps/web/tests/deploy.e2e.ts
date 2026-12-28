@@ -1,7 +1,28 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-test("a visitor opens the workspace and a deploy goes live", async ({
+test("a first deploy goes from a repo to a live site with its own domain", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/app");
+	await screen.getByRole("button", /foliumhq\/foliumhq/).tap();
+	await screen.getByRole("button", /Vultr/).tap();
+	await expect(
+		screen.getByRole("button", /^site Live website\.folium\.run/),
+	).toBeVisible({ timeout: 30_000 });
+
+	await screen.getByRole("button", /^site Live/).tap();
+	await screen.getByRole("button", "Add your domain").tap();
+	await screen.getByRole("textbox", "Domain").fill("example.com");
+	await screen.getByRole("button", "Add").tap();
+	await screen.getByRole("button", "Connect Cloudflare").tap();
+	await expect(
+		screen.getByRole("button", /^site Live example\.com/),
+	).toBeVisible({ timeout: 20_000 });
+});
+
+test("a visitor opens the workspace, redeploys a service and goes back", async ({
 	app,
 	screen,
 }) => {
@@ -9,10 +30,11 @@ test("a visitor opens the workspace and a deploy goes live", async ({
 	await screen.getByRole("link", "Open workspace").first().tap();
 	await expect(screen.getByRole("button", "Back to site")).toBeVisible();
 
-	await screen.getByRole("button", "Simulate deploy").tap();
-	await expect(screen.getByRole("status")).toHaveText("Deploying to app-1");
-	await expect(screen.getByRole("button", "Replay")).toBeVisible({
-		timeout: 20_000,
+	await screen.getByRole("button", /^api Live/).tap();
+	await screen.getByRole("button", "Redeploy").tap();
+	await expect(screen.getByRole("button", /^api Building/)).toBeVisible();
+	await expect(screen.getByRole("button", /^api Live/)).toBeVisible({
+		timeout: 30_000,
 	});
 
 	await screen.getByRole("button", "Back to site").tap();

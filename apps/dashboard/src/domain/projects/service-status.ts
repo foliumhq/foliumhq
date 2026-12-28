@@ -1,0 +1,91 @@
+import type { Deployment, Phase } from "@foliumhq/api/deployment";
+import type { Service } from "@foliumhq/api/project";
+import { DateTime, Duration } from "effect";
+
+export type ServiceStatus =
+	| "idle"
+	| "build"
+	| "deploy"
+	| "start"
+	| "live"
+	| "failed";
+
+export const phaseNames = ["build", "deploy", "start"] as const;
+export type PhaseName = (typeof phaseNames)[number];
+
+export function getServiceStatus({ deployment }: Service): ServiceStatus {
+	if (deployment === null || deployment.status === "cancelled") return "idle";
+	if (deployment.status === "failed") return "failed";
+	if (deployment.status === "live") return "live";
+	if (deployment.build.status !== "done") return "build";
+	if (deployment.deploy.status !== "done") return "deploy";
+	return "start";
+}
+
+export function isDeploying(service: Service) {
+	const status = getServiceStatus(service);
+	return status === "build" || status === "deploy" || status === "start";
+}
+
+function getSourceSummary({ source, port }: Service) {
+	switch (source._tag) {
+		case "Database":
+			return `${source.engine === "postgres" ? "Postgres" : "Redis"} ${source.version}`;
+		case "Image":
+			return source.image;
+		case "Repo":
+			return port === null ? source.summary : `Private · port ${port}`;
+	}
+}
+
+export function getProgressLabel(
+	deployment: Deployment,
+	status: ServiceStatus,
+) {
+	switch (status) {
+		case "build":
+			return "Building";
+		case "deploy":
+			return deployment.deploy.status === "waiting"
+				? "Waiting for a server"
+				: `Deploying to ${deployment.deploy.where}`;
+		case "start":
+			return "Starting";
+		case "failed":
+			return deployment.error ?? "Failed";
+		default:
+			return null;
+	}
+}
+
+export function getServiceDetail(service: Service) {
+	const progress =
+		service.deployment === null
+			? null
+			: getProgressLabel(service.deployment, getServiceStatus(service));
+	if (progress !== null) return progress;
+	const live = service.domains.filter(({ status }) => status === "live");
+	const domain = live.find(({ isFolium }) => !isFolium) ?? live[0];
+	return domain === undefined ? getSourceSummary(service) : domain.name;
+}
+
+export function getPhaseStatus(deployment: Deployment, name: PhaseName) {
+	const { status } = deployment[name];
+	const isUnfinished = status === "running" || status === "waiting";
+	if (isUnfinished && deployment.status === "failed") return "failed";
+	if (isUnfinished && deployment.status === "cancelled") return "pending";
+	const isBuilding = deployment.build.status !== "done";
+	return name === "deploy" && status === "waiting" && isBuilding
+		? "pending"
+		: status;
+}
+
+export function getPhaseDuration({ startedAt, finishedAt }: Phase) {
+	if (startedAt === null || finishedAt === null) return null;
+	const seconds = Math.round(
+		Duration.toSeconds(DateTime.distance(startedAt, finishedAt)),
+	);
+	return seconds < 60
+		? `${seconds}s`
+		: `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}

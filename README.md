@@ -4,7 +4,7 @@ Bun + Turborepo, scaffolded with [Better T Stack](https://better-t-stack.dev). T
 
 - `apps/server`: the API on port 3000: sign-in at `/api/auth`, live queries and mutations at `/rpc`. Its dev script starts Postgres with Docker
 - `apps/daemon`: `foliumd`, the Rust program that runs on each server and starts its containers. Its types come from `apps/server/src/daemon/protocol.ts`: run `bun run daemon:protocol` in `apps/server` after changing it
-- `apps/dashboard`: the site and the workspace, one [Effect UI](https://effect.website) app, on port 3002. Demo data only, provided in `src/demo-backend.ts`
+- `apps/dashboard`: the site and the canvas, one [Effect UI](https://effect.website) app, on port 3002. It answers the contract from an in-memory demo (`src/api/services/demo-handlers.ts`) unless you start it with `VITE_BACKEND=live`, which sends `/api`, `/rpc` and `/install` to the server at `API_URL` (default `http://localhost:3000`)
 - `apps/web`: the Cloudflare Worker that serves the dashboard build at foliumhq.com, locally on port 3003
 - `packages/ui`: the design system, see its [README](packages/ui/README.md)
 - `packages/live`: live queries, mutations and actions on Postgres, see its [README](packages/live/README.md)

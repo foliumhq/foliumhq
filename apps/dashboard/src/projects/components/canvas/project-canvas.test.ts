@@ -1,0 +1,35 @@
+import { test } from "bun:test";
+import { Effect, Layer } from "effect";
+import { TestClock } from "effect/testing";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { TestHost } from "effect/ui/testing";
+import { Folium } from "#api/services/folium";
+import { ProjectCanvas } from "./project-canvas";
+
+const TestLayer = Folium.layerDemo.pipe(
+	Layer.provideMerge(TestHost.layer()),
+	Layer.provideMerge(TestClock.layer()),
+);
+
+const button = (name: RegExp) => HtmlLocator.role("button", { name });
+const serverDialog = HtmlLocator.role("dialog", { name: "Add a server" });
+
+test("a repo builds without a server, then deploys once one connects", () =>
+	Effect.gen(function* () {
+		const play = yield* HtmlPlay.make(ProjectCanvas, {
+			projectId: "website",
+			stage: "open",
+			deployRequests: 0,
+		});
+
+		yield* TestClock.adjust("1 second");
+		yield* play.click(button(/foliumhq\/foliumhq/));
+		yield* TestClock.adjust("10 seconds");
+		yield* play.expect(button(/site.*Waiting for a server/)).toExist();
+		yield* play.expect(serverDialog).toExist();
+
+		yield* play.click(button(/Vultr/));
+		yield* TestClock.adjust("20 seconds");
+		yield* play.expect(button(/site.*website\.folium\.run/)).toExist();
+		yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
+	}).pipe(Effect.scoped, Effect.provide(TestLayer), Effect.runPromise));

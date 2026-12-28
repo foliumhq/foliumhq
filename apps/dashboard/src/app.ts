@@ -2,11 +2,13 @@ import interUrl from "@foliumhq/ui/assets/inter-latin.woff2?url";
 import { Schema } from "effect";
 import { Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
+import { Folium } from "#api/services/folium";
+import { AppPage } from "#pages/app-page";
 import { HomePage } from "#pages/home-page";
 import { NotFoundPage } from "#pages/not-found-page";
 import { ProjectPage } from "#pages/p/project-page";
 import { PricingPage } from "#pages/pricing-page";
-import { DemoBackend } from "./demo-backend";
+import { SignInPage } from "#pages/sign-in-page";
 import { AppRoute } from "./routes";
 
 const AppMessage = UiSchema.TaggedEnum({
@@ -42,10 +44,12 @@ const AppNoDeps = Html.component({
 		AppRoute.match(route, {
 			Index: () => HomePage(h, { key: "home" }),
 			Pricing: () => PricingPage(h, { key: "pricing" }),
+			App: () => AppPage(h, { key: "app" }),
+			SignIn: () => SignInPage(h, { key: "sign-in" }),
 			Project: ({ params }) =>
 				ProjectPage(h, { key: params.id, props: { id: params.id } }),
 			NotFound: () => NotFoundPage(h, { key: "not-found" }),
 		}),
 });
 
-export const App = AppNoDeps.pipe(Component.provide(DemoBackend));
+export const App = AppNoDeps.pipe(Component.provide(Folium.layer));
