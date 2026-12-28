@@ -77,17 +77,17 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 
 		return {
 			DeploymentLogs: ({ deploymentId }) =>
-				Stream.paginate(0, (after) =>
+				Stream.paginate(-1, (after) =>
 					live.read(readPage(deploymentId, after)).pipe(
 						Effect.map(({ lines, isRunning }) => {
-							const next = lines.at(-1)?.line ?? after;
+							const next = lines.at(-1)?.line ?? Math.max(after, 0);
 							const hasMore = isRunning || lines.length === PAGE_SIZE;
 							return [
 								lines,
 								hasMore ? Option.some(next) : Option.none<number>(),
 							] as const;
 						}),
-						Effect.delay(after === 0 ? 0 : "300 millis"),
+						Effect.delay(after < 0 ? 0 : "300 millis"),
 					),
 				),
 		};

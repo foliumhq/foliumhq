@@ -1,6 +1,6 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Schema } from "effect";
-import { Desired, Registered, Registration, Report } from "./protocol";
+import { Desired, Registration, Report } from "./protocol";
 
 const toJsonSchema = (schema: Schema.Codec<unknown, unknown>) => {
 	const { jsonSchema } = Schema.toStandardJSONSchemaV1(schema)["~standard"];
@@ -15,10 +15,9 @@ const toTaggedEnum = (json: string) =>
 const protocol = `{
 	"title": "Protocol",
 	"type": "object",
-	"required": ["registration", "registered", "desired", "report"],
+	"required": ["registration", "desired", "report"],
 	"properties": {
 		"registration": ${toJsonSchema(Registration)},
-		"registered": ${toJsonSchema(Registered)},
 		"desired": ${toJsonSchema(Desired)},
 		"report": ${toTaggedEnum(toJsonSchema(Report))}
 	}

@@ -11,7 +11,11 @@ import {
 	Schedule,
 	Stream,
 } from "effect";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import {
+	HttpClient,
+	HttpClientRequest,
+	type HttpClientResponse,
+} from "effect/http";
 import { ServerConfig } from "../config";
 import type { BuildPlan } from "../repos/app";
 import { buildScript, IMAGE_PORT } from "./build-script";
@@ -127,19 +131,33 @@ const make = Effect.gen(function* () {
 				port: IMAGE_PORT,
 				localhost: true,
 			});
-			const url = new URL("/image.tar", hosted.url);
 			const token = new URL(hosted.url ?? "").searchParams.get("_token") ?? "";
-			const request = HttpClientRequest.get(url).pipe(
-				HttpClientRequest.setHeader("cookie", `_port_auth=${token}`),
+			const download = <A, E>(
+				path: string,
+				read: (
+					response: HttpClientResponse.HttpClientResponse,
+				) => Effect.Effect<A, E>,
+			) =>
+				HttpClientRequest.get(new URL(path, hosted.url)).pipe(
+					HttpClientRequest.setHeader("cookie", `_port_auth=${token}`),
+					http.execute,
+					Effect.filterOrFail(({ status }) => status === 200),
+					Effect.flatMap(read),
+					Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }),
+					Effect.mapError(
+						() =>
+							new BuildFailed({ message: "Couldn’t fetch the built image" }),
+					),
+				);
+			yield* download("/image.tar", ({ stream }) =>
+				Stream.run(stream, fs.sink(imagePath)),
 			);
-			yield* http.execute(request).pipe(
-				Effect.filterOrFail(({ status }) => status === 200),
-				Effect.flatMap(({ stream }) => Stream.run(stream, fs.sink(imagePath))),
-				Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }),
-				Effect.mapError(
-					() => new BuildFailed({ message: "Couldn’t fetch the built image" }),
-				),
-			);
+			const exposed = yield* download("/ports", ({ text }) => text);
+			const ports = exposed
+				.split("\n")
+				.filter((port) => port.endsWith("/tcp"))
+				.map((port) => Number.parseInt(port, 10));
+			return ports.length === 0 ? null : Math.min(...ports);
 		},
 		Effect.scoped,
 		Effect.timeoutOrElse({

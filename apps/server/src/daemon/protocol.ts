@@ -8,6 +8,8 @@ export const Workload = Schema.Struct({
 	image: Schema.String,
 	downloadPath: Schema.NullOr(Schema.String),
 	port: Schema.NullOr(Schema.Int),
+	isLive: Schema.Boolean,
+	command: Schema.optional(Schema.Array(Schema.String)),
 	environment: Schema.Record(Schema.String, Schema.String),
 	volumePath: Schema.NullOr(Schema.String),
 	tunnelDomains: Schema.Array(Schema.String),
@@ -17,16 +19,12 @@ export type Workload = typeof Workload.Type;
 
 export const Registration = Schema.Struct({
 	token: Schema.String,
+	credential: Schema.String,
 	hostname: Schema.String,
 	cpus: Schema.Int,
 	memoryMegabytes: Schema.Int,
 });
 export type Registration = typeof Registration.Type;
-
-export const Registered = Schema.Struct({
-	serverId: Schema.String,
-	credential: Schema.String,
-});
 
 export const Desired = Schema.Struct({
 	serverId: Schema.String,

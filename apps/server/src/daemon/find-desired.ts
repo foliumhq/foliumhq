@@ -6,6 +6,14 @@ import { domains, tunnels } from "../db/domain-tables";
 import { services } from "../db/project-tables";
 import type { Workload } from "./protocol";
 
+const getCommand = ({ source, environment }: typeof services.$inferSelect) => {
+	const { REDIS_PASSWORD: password } = environment;
+	const isRedis = source._tag === "Database" && source.engine === "redis";
+	return isRedis && password !== undefined
+		? ["redis-server", "--requirepass", password]
+		: undefined;
+};
+
 export const findDesired = Effect.fn("findDesired")(function* (
 	serverId: string,
 ) {
@@ -34,9 +42,14 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.orderBy(asc(domains.name));
 
 	const workloads = rows.flatMap(
-		({ deployments: { id, image, status }, services: service }) => {
+		({ deployments: { id, image, status, ...built }, services: service }) => {
 			if (image === null) return [];
-			const { name, projectId, port, environment, volumePath } = service;
+			const { name, projectId, volumePath } = service;
+			const port = built.port ?? service.port;
+			const environment =
+				built.port === null
+					? service.environment
+					: { ...service.environment, PORT: `${built.port}` };
 			const served = addresses.filter(
 				(domain) =>
 					status === "live" &&
@@ -52,6 +65,8 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				downloadPath:
 					service.source._tag === "Repo" ? `/api/daemon/images/${id}` : null,
 				port,
+				isLive: status === "live",
+				command: getCommand(service),
 				environment,
 				volumePath,
 				tunnelDomains: served
