@@ -1,0 +1,46 @@
+import { Schema } from "effect";
+
+export const Workload = Schema.Struct({
+	deploymentId: Schema.String,
+	serviceId: Schema.String,
+	projectId: Schema.String,
+	name: Schema.String,
+	image: Schema.String,
+	port: Schema.NullOr(Schema.Int),
+	environment: Schema.Record(Schema.String, Schema.String),
+	volumePath: Schema.NullOr(Schema.String),
+});
+export type Workload = typeof Workload.Type;
+
+export const Registration = Schema.Struct({
+	token: Schema.String,
+	hostname: Schema.String,
+	cpus: Schema.Int,
+	memoryMegabytes: Schema.Int,
+});
+export type Registration = typeof Registration.Type;
+
+export const Registered = Schema.Struct({
+	serverId: Schema.String,
+	credential: Schema.String,
+});
+
+export const Desired = Schema.Struct({ workloads: Schema.Array(Workload) });
+
+export const Report = Schema.Union([
+	Schema.TaggedStruct("Load", { freePercent: Schema.Int }),
+	Schema.TaggedStruct("Progress", {
+		deploymentId: Schema.String,
+		step: Schema.Literals(["pulling", "starting", "live"]),
+	}),
+	Schema.TaggedStruct("Failed", {
+		deploymentId: Schema.String,
+		error: Schema.String,
+	}),
+	Schema.TaggedStruct("Log", {
+		deploymentId: Schema.String,
+		phase: Schema.Literals(["deploy", "start"]),
+		text: Schema.String,
+	}),
+]);
+export type Report = typeof Report.Type;

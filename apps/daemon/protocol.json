@@ -1,0 +1,138 @@
+{
+	"title": "Protocol",
+	"type": "object",
+	"required": ["registration", "registered", "desired", "report"],
+	"properties": {
+		"registration": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"token": { "type": "string" },
+				"hostname": { "type": "string" },
+				"cpus": {
+					"type": "integer",
+					"minimum": -9007199254740991,
+					"maximum": 9007199254740991
+				},
+				"memoryMegabytes": {
+					"type": "integer",
+					"minimum": -9007199254740991,
+					"maximum": 9007199254740991
+				}
+			},
+			"required": ["token", "hostname", "cpus", "memoryMegabytes"],
+			"additionalProperties": true
+		},
+		"registered": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"serverId": { "type": "string" },
+				"credential": { "type": "string" }
+			},
+			"required": ["serverId", "credential"],
+			"additionalProperties": true
+		},
+		"desired": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"workloads": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"deploymentId": { "type": "string" },
+							"serviceId": { "type": "string" },
+							"projectId": { "type": "string" },
+							"name": { "type": "string" },
+							"image": { "type": "string" },
+							"port": {
+								"anyOf": [
+									{
+										"type": "integer",
+										"minimum": -9007199254740991,
+										"maximum": 9007199254740991
+									},
+									{ "type": "null" }
+								]
+							},
+							"environment": {
+								"type": "object",
+								"additionalProperties": { "type": "string" }
+							},
+							"volumePath": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							}
+						},
+						"required": [
+							"deploymentId",
+							"serviceId",
+							"projectId",
+							"name",
+							"image",
+							"port",
+							"environment",
+							"volumePath"
+						],
+						"additionalProperties": true
+					}
+				}
+			},
+			"required": ["workloads"],
+			"additionalProperties": true
+		},
+		"report": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Load"] },
+						"freePercent": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991
+						}
+					},
+					"required": ["_tag", "freePercent"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Progress"] },
+						"deploymentId": { "type": "string" },
+						"step": {
+							"type": "string",
+							"enum": ["pulling", "starting", "live"]
+						}
+					},
+					"required": ["_tag", "deploymentId", "step"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Failed"] },
+						"deploymentId": { "type": "string" },
+						"error": { "type": "string" }
+					},
+					"required": ["_tag", "deploymentId", "error"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Log"] },
+						"deploymentId": { "type": "string" },
+						"phase": { "type": "string", "enum": ["deploy", "start"] },
+						"text": { "type": "string" }
+					},
+					"required": ["_tag", "deploymentId", "phase", "text"],
+					"additionalProperties": false
+				}
+			]
+		}
+	}
+}

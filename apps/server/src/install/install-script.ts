@@ -1,0 +1,49 @@
+export const makeInstallScript = (url: string) => `#!/bin/sh
+set -eu
+
+token="\${1:?Copy the whole command from Folium, including the code at the end}"
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Run this as root: put sudo before sh" >&2
+	exit 1
+fi
+if [ "$(uname -m)" != "x86_64" ]; then
+	echo "Folium only runs on x86_64 machines for now" >&2
+	exit 1
+fi
+
+if ! command -v docker >/dev/null; then
+	echo "Installing Docker"
+	curl -fsSL https://get.docker.com | sh
+fi
+
+echo "Installing Folium"
+curl -fsSL "${url}/install/foliumd" -o /usr/local/bin/foliumd.new
+chmod 755 /usr/local/bin/foliumd.new
+mv /usr/local/bin/foliumd.new /usr/local/bin/foliumd
+
+mkdir -p /etc/folium
+umask 077
+cat > /etc/folium/env <<EOF
+FOLIUM_URL=${url}
+FOLIUM_TOKEN=$token
+EOF
+cat > /etc/systemd/system/foliumd.service <<EOF
+[Unit]
+Description=Folium
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/folium/env
+ExecStart=/usr/local/bin/foliumd
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable foliumd
+systemctl restart foliumd
+echo "Done. This server is connecting to Folium"
+`;

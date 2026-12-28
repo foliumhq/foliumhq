@@ -27,7 +27,7 @@ export type DatabaseError = EffectDrizzleQueryError | SqlError;
 
 export class Reader extends Context.Service<
 	Reader,
-	Pick<Database, "select" | "selectDistinct" | "$count">
+	Pick<Database, "select" | "selectDistinct" | "selectDistinctOn" | "$count">
 >()("live/Reader") {}
 
 export class Writer extends Context.Service<
@@ -67,6 +67,9 @@ export class Live extends Context.Service<
 		query<A, E, R>(
 			effect: Effect.Effect<A, E, R>,
 		): Stream.Stream<A, Exclude<E, DatabaseError>, Exclude<R, Reader>>;
+		read<A, E, R>(
+			effect: Effect.Effect<A, E, R>,
+		): Effect.Effect<A, Exclude<E, DatabaseError>, Exclude<R, Reader>>;
 		mutation<A, E, R>(
 			effect: Effect.Effect<A, E, R>,
 		): Effect.Effect<
@@ -169,7 +172,20 @@ export class Live extends Context.Service<
 				),
 			);
 
+			const read = <A, E, R>(
+				effect: Effect.Effect<A, E, R>,
+				subscription?: Subscription,
+			) =>
+				effect.pipe(
+					readSql.withTransaction,
+					Effect.provideContext(
+						Context.add(queryContext, CurrentSubscription, subscription),
+					),
+					dieOnDatabaseError,
+				);
+
 			return Live.of({
+				read: (effect) => read(effect),
 				query: (effect) =>
 					Stream.unwrap(
 						Effect.gen(function* () {
@@ -185,18 +201,11 @@ export class Live extends Context.Service<
 							);
 							yield* Queue.offer(reruns, undefined);
 
-							const run = effect.pipe(
-								readSql.withTransaction,
-								Effect.provideContext(
-									Context.add(queryContext, CurrentSubscription, subscription),
-								),
-								dieOnDatabaseError,
-							);
 							return Stream.fromQueue(reruns).pipe(
 								Stream.tap(() =>
 									Effect.sync(() => subscription.changes.clear()),
 								),
-								Stream.mapEffect(() => run),
+								Stream.mapEffect(() => read(effect, subscription)),
 								Stream.changes,
 							);
 						}),

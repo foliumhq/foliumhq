@@ -22,6 +22,10 @@ export const makeTestPostgres = () => {
 			"-p",
 			"127.0.0.1::5432",
 			"postgres:18-alpine",
+			"timeout",
+			"600",
+			"docker-entrypoint.sh",
+			"postgres",
 		);
 		const address = yield* docker("port", container, "5432");
 		postgres.container = container;

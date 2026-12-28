@@ -19,6 +19,16 @@ jobs:
       - run: bun run unused
       - run: bunx turbo run check-types test build
 
+  daemon:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    defaults:
+      run:
+        working-directory: apps/daemon
+    steps:
+      - uses: useblacksmith/checkout@v1
+      - run: cargo fmt --check
+      - run: cargo clippy --locked -- -D warnings
+
   e2e:
     runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:
