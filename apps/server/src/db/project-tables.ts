@@ -1,0 +1,64 @@
+import type { ServiceKind, ServiceSource } from "@foliumhq/api/project";
+import { sql } from "drizzle-orm";
+import {
+	boolean,
+	index,
+	integer,
+	jsonb,
+	snakeCase,
+	primaryKey,
+	text,
+	timestamp,
+	unique,
+} from "drizzle-orm/pg-core";
+import { organizations } from "./auth-tables";
+
+const id = text()
+	.primaryKey()
+	.default(sql`gen_random_uuid()`);
+const createdAt = timestamp({ withTimezone: true }).notNull().defaultNow();
+
+export const projects = snakeCase.table(
+	"projects",
+	{
+		id,
+		organizationId: text()
+			.notNull()
+			.references(() => organizations.id, { onDelete: "cascade" }),
+		name: text().notNull(),
+		createdAt,
+	},
+	(table) => [index().on(table.organizationId)],
+);
+
+export const services = snakeCase.table(
+	"services",
+	{
+		id,
+		projectId: text()
+			.notNull()
+			.references(() => projects.id, { onDelete: "cascade" }),
+		name: text().notNull(),
+		kind: text().$type<ServiceKind>().notNull(),
+		source: jsonb().$type<ServiceSource>().notNull(),
+		port: integer(),
+		column: integer().notNull(),
+		row: integer().notNull(),
+		isPlacementAutomatic: boolean().notNull().default(true),
+		createdAt,
+	},
+	(table) => [unique().on(table.projectId, table.name)],
+);
+
+export const connections = snakeCase.table(
+	"connections",
+	{
+		from: text()
+			.notNull()
+			.references(() => services.id, { onDelete: "cascade" }),
+		to: text()
+			.notNull()
+			.references(() => services.id, { onDelete: "cascade" }),
+	},
+	(table) => [primaryKey({ columns: [table.from, table.to] })],
+);

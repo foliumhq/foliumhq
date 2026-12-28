@@ -1,0 +1,26 @@
+import { Auth, CurrentUser, Unauthorized } from "@foliumhq/api/auth";
+import { Effect, Layer } from "effect";
+import { ServerConfig } from "../config";
+import { BetterAuth } from "./better-auth";
+
+export const AuthLive = Layer.effect(
+	Auth,
+	Effect.gen(function* () {
+		const auth = yield* BetterAuth;
+		const { publicUrl } = yield* ServerConfig;
+
+		return Effect.fn("Auth")(function* (effect, { headers }) {
+			const { origin = publicUrl.origin, cookie = "" } = headers;
+			if (origin !== publicUrl.origin) return yield* new Unauthorized();
+
+			const session = yield* Effect.tryPromise(() =>
+				auth.api.getSession({ headers: new Headers({ cookie }) }),
+			).pipe(Effect.orDie);
+			if (session === null) return yield* new Unauthorized();
+
+			return yield* Effect.provideService(effect, CurrentUser, {
+				id: session.user.id,
+			});
+		});
+	}),
+);

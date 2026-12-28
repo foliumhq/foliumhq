@@ -5,6 +5,7 @@ import { Routes } from "./routes";
 
 const Server = BunHttpServer.layerConfig({
 	port: Config.Port("PORT").pipe(Config.withDefault(3000)),
+	gracefulShutdownTimeout: Config.succeed("1 second" as const),
 });
 
 HttpRouter.serve(Routes).pipe(
