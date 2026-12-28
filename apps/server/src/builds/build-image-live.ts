@@ -46,6 +46,7 @@ export const BuildImageLive = buildImage.toLayer({
 		deploymentId,
 		repo,
 		branch,
+		commit: known,
 		plan,
 	}) {
 		const live = yield* Live;
@@ -54,7 +55,7 @@ export const BuildImageLive = buildImage.toLayer({
 		const fs = yield* FileSystem.FileSystem;
 		const { imagesPath } = yield* ServerConfig;
 
-		const commit = yield* gitHub.readHead(repo, branch);
+		const commit = known ?? (yield* gitHub.readHead(repo, branch));
 		yield* live.mutation(
 			Effect.gen(function* () {
 				const db = yield* Writer;
@@ -65,7 +66,7 @@ export const BuildImageLive = buildImage.toLayer({
 			}),
 		);
 		yield* fs.makeDirectory(imagesPath, { recursive: true });
-		yield* builder.build({
+		const port = yield* builder.build({
 			repo,
 			sha: commit.sha,
 			plan,
@@ -73,14 +74,19 @@ export const BuildImageLive = buildImage.toLayer({
 			imagePath: getImagePath(imagesPath, deploymentId),
 			onOutput: (output) => live.mutation(saveOutput(deploymentId, output)),
 		});
+		return { port };
 	}),
-	onSuccess: Effect.fn("BuildImage.onSuccess")(function* ({ deploymentId }) {
+	onSuccess: Effect.fn("BuildImage.onSuccess")(function* (
+		{ deploymentId },
+		{ port },
+	) {
 		const db = yield* Writer;
 		for (const building of yield* findBuilding(deploymentId)) {
 			yield* db
 				.update(deployments)
 				.set({
 					image: getImageTag(deploymentId),
+					port,
 					build: yield* endPhase(building.deployments.build, "done"),
 				})
 				.where(eq(deployments.id, deploymentId));

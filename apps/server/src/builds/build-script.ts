@@ -45,6 +45,7 @@ fi
 
 mkdir ~/image
 docker save "$TAG" --output ~/image/image.tar
+docker image inspect "$TAG" --format '{{range $port, $_ := .Config.ExposedPorts}}{{println $port}}{{end}}' >~/image/ports
 echo "Image ready, $(du -m ~/image/image.tar | cut -f1) MB"
 nohup python3 -m http.server ${IMAGE_PORT} --bind 127.0.0.1 --directory ~/image >/dev/null 2>&1 &
 `;

@@ -130,6 +130,10 @@ pub async fn keep_applied(
 pub async fn deploy(docker: Docker, folium: Folium, workload: Workload, reports: Reports) {
     let name = get_name(&workload);
     if let Err(error) = start(&docker, &folium, &workload, &name, &reports).await {
+        if workload.is_live {
+            eprintln!("Couldn’t bring {name} back: {error}");
+            return;
+        }
         let _ = remove_container(&docker, &name).await;
         let _ = reports.send(Report::Failed {
             deployment_id: workload.deployment_id,
@@ -170,7 +174,10 @@ async fn start(
             },
         )?;
         match &workload.download_path {
-            Some(path) => folium.load_image(docker, path).await?,
+            Some(path) if !has_image(docker, &workload.image).await => {
+                folium.load_image(docker, path).await?
+            }
+            Some(_) => {}
             None => pull(docker, &workload.image).await?,
         }
         log(Phase::Deploy, "Image ready".into())?;
@@ -180,15 +187,25 @@ async fn start(
         create(docker, workload, name).await?;
     }
     progress(Step::Starting)?;
+    let created = docker.inspect_container(name, None).await?;
+    let earlier_restarts = created.restart_count.unwrap_or(0);
     docker.start_container(name, None).await?;
+    if workload.is_live {
+        return Ok(());
+    }
 
-    let health = wait_until_healthy(docker, workload, name).await;
+    let health = wait_until_healthy(docker, workload, name, earlier_restarts).await;
     for line in read_logs(docker, name).await? {
         log(Phase::Start, line)?;
     }
     health?;
     progress(Step::Live)?;
     Ok(())
+}
+
+async fn has_image(docker: &Docker, image: &str) -> bool {
+    let options = None::<InspectImageOptions>;
+    docker.inspect_image(image, options).await.is_ok()
 }
 
 pub async fn pull(docker: &Docker, image: &str) -> Result<()> {
@@ -239,6 +256,7 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
     let volume = workload.volume_path.as_ref();
     let body = ContainerCreateBody {
         image: Some(workload.image.clone()),
+        cmd: workload.command.clone(),
         env: Some(
             environment
                 .map(|(key, value)| format!("{key}={value}"))
@@ -280,13 +298,18 @@ fn get_address(workload: &Workload, container: &ContainerInspectResponse) -> Opt
     format!("{ip}:{port}").parse().ok()
 }
 
-async fn wait_until_healthy(docker: &Docker, workload: &Workload, name: &str) -> Result<()> {
+async fn wait_until_healthy(
+    docker: &Docker,
+    workload: &Workload,
+    name: &str,
+    earlier_restarts: i64,
+) -> Result<()> {
     for attempt in 0..START_ATTEMPTS {
         sleep(Duration::from_secs(1)).await;
         let container = docker.inspect_container(name, None).await?;
         let restarts = container.restart_count.unwrap_or(0);
         let state = container.state.clone().unwrap_or_default();
-        if restarts > 0 || state.running != Some(true) {
+        if restarts > earlier_restarts || state.running != Some(true) {
             return Err("It stopped right after starting. The logs say why.".into());
         }
         match get_address(workload, &container) {

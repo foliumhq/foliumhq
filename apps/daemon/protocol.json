@@ -1,13 +1,14 @@
 {
 	"title": "Protocol",
 	"type": "object",
-	"required": ["registration", "registered", "desired", "report"],
+	"required": ["registration", "desired", "report"],
 	"properties": {
 		"registration": {
 			"$schema": "http://json-schema.org/draft-07/schema#",
 			"type": "object",
 			"properties": {
 				"token": { "type": "string" },
+				"credential": { "type": "string" },
 				"hostname": { "type": "string" },
 				"cpus": {
 					"type": "integer",
@@ -20,17 +21,13 @@
 					"maximum": 9007199254740991
 				}
 			},
-			"required": ["token", "hostname", "cpus", "memoryMegabytes"],
-			"additionalProperties": true
-		},
-		"registered": {
-			"$schema": "http://json-schema.org/draft-07/schema#",
-			"type": "object",
-			"properties": {
-				"serverId": { "type": "string" },
-				"credential": { "type": "string" }
-			},
-			"required": ["serverId", "credential"],
+			"required": [
+				"token",
+				"credential",
+				"hostname",
+				"cpus",
+				"memoryMegabytes"
+			],
 			"additionalProperties": true
 		},
 		"desired": {
@@ -61,6 +58,13 @@
 									{ "type": "null" }
 								]
 							},
+							"isLive": { "type": "boolean" },
+							"command": {
+								"anyOf": [
+									{ "type": "array", "items": { "type": "string" } },
+									{ "type": "null" }
+								]
+							},
 							"environment": {
 								"type": "object",
 								"additionalProperties": { "type": "string" }
@@ -85,6 +89,7 @@
 							"image",
 							"downloadPath",
 							"port",
+							"isLive",
 							"environment",
 							"volumePath",
 							"tunnelDomains",

@@ -1,3 +1,4 @@
+import { Deployment } from "@foliumhq/api/deployment";
 import * as Action from "@foliumhq/live/action";
 import { Schema } from "effect";
 import { BuildPlan } from "../repos/app";
@@ -7,6 +8,8 @@ export const buildImage = Action.make("BuildImage", {
 		deploymentId: Schema.String,
 		repo: Schema.String,
 		branch: Schema.String,
+		commit: Deployment.fields.commit,
 		plan: BuildPlan,
 	},
+	success: Schema.Struct({ port: Schema.NullOr(Schema.Int) }),
 });

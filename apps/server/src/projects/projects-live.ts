@@ -143,6 +143,14 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	}) {
 		const db = yield* Writer;
 		const service = yield* findService(serviceId);
+		const isSameServer =
+			serverIds.length === service.serverIds.length &&
+			serverIds.every((id) => service.serverIds.includes(id));
+		const isUnchanged =
+			isAutomatic === service.isPlacementAutomatic &&
+			(isAutomatic || isSameServer);
+		if (isUnchanged) return;
+
 		const [current] = service.serverIds;
 		const isLeaving = current !== undefined && !serverIds.includes(current);
 		const hasData = service.volumePath !== null;

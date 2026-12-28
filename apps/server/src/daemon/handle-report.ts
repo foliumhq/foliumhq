@@ -7,6 +7,7 @@ import {
 	serverHeartbeats,
 	servers,
 } from "../db/deploy-tables";
+import { services } from "../db/project-tables";
 import { beginPhase, endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
 import { failDomains } from "../domains/fail-domains";
@@ -123,6 +124,12 @@ export const handleReport = Effect.fn("handleReport")(function* (
 		}
 		if (report.step === "live") {
 			yield* update({ status: "live", start: yield* endPhase(start, "done") });
+			if (running.port !== null) {
+				yield* db
+					.update(services)
+					.set({ port: running.port })
+					.where(eq(services.id, serviceId));
+			}
 			const { hasAddress } = yield* publishService(serviceId, serverId);
 			yield* db
 				.update(deployments)

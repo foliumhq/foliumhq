@@ -58,7 +58,12 @@ impl Proxy {
             .workloads
             .iter()
             .any(|workload| !workload.public_domains.is_empty());
-        if has_public || self.applied.contains_key(PUBLIC_PROXY) {
+        if !has_public {
+            self.applied.remove(PUBLIC_PROXY);
+            if docker.inspect_container(PUBLIC_PROXY, None).await.is_ok() {
+                remove_container(docker, PUBLIC_PROXY).await?;
+            }
+        } else {
             let routes = get_routes(desired, |workload| &workload.public_domains);
             let server = json!({ "listen": [":443"], "routes": routes });
             if let Err(error) = self.serve(docker, desired, PUBLIC_PROXY, server).await {

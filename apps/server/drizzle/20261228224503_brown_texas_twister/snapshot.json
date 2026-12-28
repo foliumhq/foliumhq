@@ -1,0 +1,79 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "a4545221-b14e-48a3-80a9-f4f8d1bf3ac6",
+	"prevIds": ["fc7523a9-09eb-4440-bafc-a28d5d21beab"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "deployments", "port"],
+			"writes": [
+				"s|col|public.deployments.port",
+				"n|col|public.deployments.port",
+				"e|col|public.deployments.port"
+			],
+			"reads": ["n|tbl|public.deployments", "n|sch|public"]
+		},
+		{
+			"statementType": "alter_column",
+			"statementTarget": ["column", "public", "services", "column"],
+			"writes": [
+				"s|colprop|public.services.column.type",
+				"s|colprop|public.services.column.default"
+			],
+			"reads": [
+				"n|tbl|public.services",
+				"n|sch|public",
+				"n|col|public.services.column"
+			],
+			"sqlHash": "37a71f2291429ad7"
+		},
+		{
+			"statementType": "alter_column",
+			"statementTarget": ["column", "public", "services", "row"],
+			"writes": [
+				"s|colprop|public.services.row.type",
+				"s|colprop|public.services.row.default"
+			],
+			"reads": [
+				"n|tbl|public.services",
+				"n|sch|public",
+				"n|col|public.services.row"
+			],
+			"sqlHash": "b40e9898b42e9fc6"
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "port",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "alter",
+			"key": "columns\u0000[\"public\",\"services\",\"column\"]",
+			"set": {
+				"type": "double precision"
+			}
+		},
+		{
+			"op": "alter",
+			"key": "columns\u0000[\"public\",\"services\",\"row\"]",
+			"set": {
+				"type": "double precision"
+			}
+		}
+	]
+}

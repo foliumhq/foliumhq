@@ -38,7 +38,7 @@ const Config = Layer.unwrap(
 
 const Workers = Layer.mergeAll(
 	buildImage.toLayer({
-		run: () => Effect.void,
+		run: () => Effect.succeed({ port: null }),
 		onFailure: () => Effect.void,
 	}),
 	readRepo.toLayer({
@@ -164,6 +164,26 @@ test(
 				}),
 			);
 			expect(error._tag).toBe("Unavailable");
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"a dropped card keeps its exact place",
+	() =>
+		Effect.gen(function* () {
+			const { client, projectId } = yield* signIn("dave");
+			const readService = client.Project({ projectId }).pipe(
+				Stream.take(1),
+				Stream.runCollect,
+				Effect.map(([project]) => project?.services[0]),
+			);
+			yield* client.AddImage({ projectId, image: "nginx" });
+			const added = yield* readService;
+			const position = { column: 0.198, row: 1.503 };
+			yield* client.MoveService({ serviceId: added?.id ?? "", position });
+			const moved = yield* readService;
+			expect(moved?.position).toEqual(position);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

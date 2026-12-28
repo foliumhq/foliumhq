@@ -2,6 +2,7 @@ import type { ServiceKind, ServiceSource } from "@foliumhq/api/project";
 import { sql } from "drizzle-orm";
 import {
 	boolean,
+	doublePrecision,
 	index,
 	integer,
 	jsonb,
@@ -43,8 +44,8 @@ export const services = snakeCase.table(
 		kind: text().$type<ServiceKind>().notNull(),
 		source: jsonb().$type<ServiceSource>().notNull(),
 		port: integer(),
-		column: integer().notNull(),
-		row: integer().notNull(),
+		column: doublePrecision().notNull(),
+		row: doublePrecision().notNull(),
 		isPlacementAutomatic: boolean().notNull().default(true),
 		serverIds: text().array().notNull().default([]),
 		environment: jsonb().$type<Record<string, string>>().notNull().default({}),

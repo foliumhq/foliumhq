@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
-import { Registered, Registration } from "./protocol";
+import { Registration } from "./protocol";
 
 export class TokenExpired extends Schema.TaggedError<
 	TokenExpired,
@@ -10,7 +10,6 @@ export class TokenExpired extends Schema.TaggedError<
 export class DaemonApi extends HttpApiGroup.make("daemon").add(
 	HttpApiEndpoint.post("register", "/api/daemon/register", {
 		payload: Registration,
-		success: Registered,
 		error: TokenExpired,
 	}),
 ) {}
