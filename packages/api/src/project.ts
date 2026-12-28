@@ -1,0 +1,110 @@
+import { Schema } from "effect";
+import { RpcGroup } from "effect/rpc";
+import { authMutation, authQuery } from "./auth";
+import { Deployment } from "./deployment";
+import { Domain } from "./domain";
+import { NotFound } from "./not-found";
+
+export const CanvasPosition = Schema.Struct({
+	column: Schema.Finite,
+	row: Schema.Finite,
+});
+export type CanvasPosition = typeof CanvasPosition.Type;
+
+export const DatabaseEngine = Schema.Literals(["postgres", "redis"]);
+export type DatabaseEngine = typeof DatabaseEngine.Type;
+
+export const ServiceSource = Schema.Union([
+	Schema.TaggedStruct("Repo", {
+		repo: Schema.String,
+		branch: Schema.String,
+		directory: Schema.String,
+		summary: Schema.String,
+	}),
+	Schema.TaggedStruct("Image", { image: Schema.String }),
+	Schema.TaggedStruct("Database", {
+		engine: DatabaseEngine,
+		version: Schema.String,
+	}),
+]);
+export type ServiceSource = typeof ServiceSource.Type;
+
+export const ServiceKind = Schema.Literals([
+	"site",
+	"api",
+	"worker",
+	"database",
+	"job",
+]);
+export type ServiceKind = typeof ServiceKind.Type;
+
+export const Placement = Schema.Struct({
+	isAutomatic: Schema.Boolean,
+	serverIds: Schema.Array(Schema.String),
+});
+export type Placement = typeof Placement.Type;
+
+export const Service = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	kind: ServiceKind,
+	source: ServiceSource,
+	port: Schema.NullOr(Schema.Int),
+	position: CanvasPosition,
+	placement: Placement,
+	domains: Schema.Array(Domain),
+	deployment: Schema.NullOr(Deployment),
+});
+export type Service = typeof Service.Type;
+
+export const Project = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	organizationId: Schema.String,
+	services: Schema.Array(Service),
+	connections: Schema.Array(
+		Schema.Struct({ from: Schema.String, to: Schema.String }),
+	),
+	imports: Schema.Array(
+		Schema.Struct({
+			id: Schema.String,
+			repo: Schema.String,
+			status: Schema.Literals(["reading", "failed"]),
+			error: Schema.NullOr(Schema.String),
+		}),
+	),
+});
+export type Project = typeof Project.Type;
+
+export class ProjectsRpc extends RpcGroup.make(
+	authQuery("Project", {
+		payload: { projectId: Schema.String },
+		success: Project,
+		error: NotFound,
+	}),
+	authMutation("DeployRepo", {
+		payload: { projectId: Schema.String, repo: Schema.String },
+		success: Schema.Void,
+		error: NotFound,
+	}),
+	authMutation("AddDatabase", {
+		payload: { projectId: Schema.String, engine: DatabaseEngine },
+		success: Schema.Void,
+		error: NotFound,
+	}),
+	authMutation("AddImage", {
+		payload: { projectId: Schema.String, image: Schema.String },
+		success: Schema.Void,
+		error: NotFound,
+	}),
+	authMutation("SetPlacement", {
+		payload: { serviceId: Schema.String, placement: Placement },
+		success: Schema.Void,
+		error: NotFound,
+	}),
+	authMutation("MoveService", {
+		payload: { serviceId: Schema.String, position: CanvasPosition },
+		success: Schema.Void,
+		error: NotFound,
+	}),
+) {}

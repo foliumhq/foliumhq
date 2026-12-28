@@ -1,0 +1,19 @@
+{
+	"name": "@foliumhq/api",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"scripts": {
+		"check-types": "effect-tsgo tsc --noEmit"
+	},
+	"dependencies": {
+		"@foliumhq/live": "workspace:*",
+		"effect": "catalog:"
+	},
+	"devDependencies": {
+		"@foliumhq/config": "workspace:*"
+	}
+}

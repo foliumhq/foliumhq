@@ -7,6 +7,7 @@ Bun + Turborepo, scaffolded with [Better T Stack](https://better-t-stack.dev). T
 - `apps/web`: the Cloudflare Worker that serves the dashboard build at foliumhq.com, locally on port 3003
 - `packages/ui`: the design system, see its [README](packages/ui/README.md)
 - `packages/live`: live queries, mutations and actions on Postgres, see its [README](packages/live/README.md)
+- `packages/api`: the schemas and calls the dashboard and the server share
 - `packages/config`: the shared TypeScript config
 
 To run two checkouts at once, give each app its own `PORT` in `apps/<app>/.env.local`.
