@@ -4,6 +4,7 @@ import { authMutation, authQuery } from "./auth";
 import { Deployment } from "./deployment";
 import { Domain } from "./domain";
 import { NotFound } from "./not-found";
+import { Unavailable } from "./unavailable";
 
 export const CanvasPosition = Schema.Struct({
 	column: Schema.Finite,
@@ -85,7 +86,7 @@ export class ProjectsRpc extends RpcGroup.make(
 	authMutation("DeployRepo", {
 		payload: { projectId: Schema.String, repo: Schema.String },
 		success: Schema.Void,
-		error: NotFound,
+		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	authMutation("AddDatabase", {
 		payload: { projectId: Schema.String, engine: DatabaseEngine },

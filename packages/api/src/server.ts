@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth, authMutation, authQuery } from "./auth";
 import { NotFound } from "./not-found";
+import { Unavailable } from "./unavailable";
 
 export const CloudProvider = Schema.Literals(["vultr", "digitalocean", "aws"]);
 export type CloudProvider = typeof CloudProvider.Type;
@@ -41,7 +42,7 @@ export class ServersRpc extends RpcGroup.make(
 	authMutation("CreateServer", {
 		payload: { organizationId: Schema.String, provider: CloudProvider },
 		success: Schema.Struct({ authorizeUrl: Schema.NullOr(Schema.String) }),
-		error: NotFound,
+		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	authMutation("CreateInstallCommand", {
 		payload: { organizationId: Schema.String },

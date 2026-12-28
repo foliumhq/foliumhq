@@ -1,4 +1,5 @@
 import { ProjectsRpc } from "@foliumhq/api/project";
+import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { asc, eq, getTableColumns } from "drizzle-orm";
@@ -25,9 +26,7 @@ const databases = {
 	},
 };
 
-export const LiveProjectsRpc = ProjectsRpc.omit("DeployRepo");
-
-export const ProjectsLive = LiveHandlers.toLayer(LiveProjectsRpc)({
+export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	Project: Effect.fn("Project")(function* ({ projectId }) {
 		const db = yield* Reader;
 		const project = yield* findProject(projectId);
@@ -59,6 +58,8 @@ export const ProjectsLive = LiveHandlers.toLayer(LiveProjectsRpc)({
 			imports: [],
 		};
 	}),
+	DeployRepo: () =>
+		new Unavailable({ message: "Deploying a repo isn’t ready yet" }),
 	AddDatabase: Effect.fn("AddDatabase")(function* ({ projectId, engine }) {
 		const { version, port, volumePath, passwordVariable } = databases[engine];
 		const password = SecureRandom.randomHexUnsafe(24);

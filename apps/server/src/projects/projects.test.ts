@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Auth, CurrentUser } from "@foliumhq/api/auth";
+import { ProjectsRpc } from "@foliumhq/api/project";
 import { SessionRpc } from "@foliumhq/api/session";
 import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
@@ -9,7 +10,7 @@ import { createWorkspace } from "../auth/create-workspace";
 import { users } from "../db/auth-tables";
 import { Database } from "../db/database";
 import { SessionLive } from "../session/session-live";
-import { LiveProjectsRpc, ProjectsLive } from "./projects-live";
+import { ProjectsLive } from "./projects-live";
 
 const postgres = makeTestPostgres();
 
@@ -43,9 +44,7 @@ const signIn = Effect.fn(function* (id: string) {
 			yield* createWorkspace(id);
 		}),
 	);
-	const client = yield* RpcTest.makeClient(
-		SessionRpc.merge(LiveProjectsRpc),
-	).pipe(
+	const client = yield* RpcTest.makeClient(SessionRpc.merge(ProjectsRpc)).pipe(
 		Effect.provideService(Auth, (effect) =>
 			Effect.provideService(effect, CurrentUser, { id }),
 		),

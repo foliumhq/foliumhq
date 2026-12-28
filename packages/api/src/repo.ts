@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth, authMutation } from "./auth";
 import { NotFound } from "./not-found";
+import { Unavailable } from "./unavailable";
 
 export const Repo = Schema.Struct({
 	fullName: Schema.String,
@@ -31,6 +32,6 @@ export class GitHubRpc extends RpcGroup.make(
 	authMutation("ConnectGitHub", {
 		payload: { organizationId: Schema.String },
 		success: Schema.Struct({ authorizeUrl: Schema.String }),
-		error: NotFound,
+		error: Schema.Union([NotFound, Unavailable]),
 	}),
 ) {}

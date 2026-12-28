@@ -1,6 +1,7 @@
 import { CurrentUser } from "@foliumhq/api/auth";
 import { NotFound } from "@foliumhq/api/not-found";
-import { ServersRpc } from "@foliumhq/api/server";
+import { ServerOffersRpc, ServersRpc } from "@foliumhq/api/server";
+import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -23,9 +24,7 @@ const checkMember = Effect.fn("checkMember")(function* (id: string) {
 	}
 });
 
-export const LiveServersRpc = ServersRpc.omit("CreateServer");
-
-export const ServersLive = LiveHandlers.toLayer(LiveServersRpc)({
+export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 	Servers: Effect.fn("Servers")(function* ({ organizationId }) {
 		const db = yield* Reader;
 		yield* checkMember(organizationId);
@@ -35,6 +34,8 @@ export const ServersLive = LiveHandlers.toLayer(LiveServersRpc)({
 			.where(eq(servers.organizationId, organizationId))
 			.orderBy(asc(servers.createdAt));
 	}),
+	CreateServer: () =>
+		new Unavailable({ message: "Creating a server isn’t ready yet" }),
 	CreateInstallCommand: Effect.fn("CreateInstallCommand")(function* ({
 		organizationId,
 	}) {
@@ -51,4 +52,8 @@ export const ServersLive = LiveHandlers.toLayer(LiveServersRpc)({
 			command: `curl -fsSL ${apiUrl.origin}/install | sh -s -- ${token}`,
 		};
 	}),
+});
+
+export const ServerOffersLive = ServerOffersRpc.toLayer({
+	ServerOffers: () => Effect.succeed([]),
 });

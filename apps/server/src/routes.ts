@@ -1,5 +1,4 @@
-import { DeploymentLogsRpc, DeploymentsRpc } from "@foliumhq/api/deployment";
-import { SessionRpc } from "@foliumhq/api/session";
+import { FoliumRpc } from "@foliumhq/api/folium-rpc";
 import { Layer } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 import { RpcSerialization, RpcServer } from "effect/rpc";
@@ -17,19 +16,16 @@ import {
 	DeploymentLogsLive,
 	DeploymentsLive,
 } from "./deployments/deployments-live";
+import { DomainsLive } from "./domains/domains-live";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
-import { LiveProjectsRpc, ProjectsLive } from "./projects/projects-live";
-import { LiveServersRpc, ServersLive } from "./servers/servers-live";
+import { ProjectsLive } from "./projects/projects-live";
+import { GitHubLive, ReposLive } from "./repos/repos-live";
+import { ServerOffersLive, ServersLive } from "./servers/servers-live";
 import { SessionLive } from "./session/session-live";
 
 const Rpc = RpcServer.layerHttp({
-	group: SessionRpc.merge(
-		LiveProjectsRpc,
-		DeploymentsRpc,
-		DeploymentLogsRpc,
-		LiveServersRpc,
-	),
+	group: FoliumRpc,
 	path: "/rpc",
 	protocol: "websocket",
 }).pipe(
@@ -39,6 +35,10 @@ const Rpc = RpcServer.layerHttp({
 		DeploymentsLive,
 		DeploymentLogsLive,
 		ServersLive,
+		ServerOffersLive,
+		ReposLive,
+		GitHubLive,
+		DomainsLive,
 		AuthLive,
 	]),
 	Layer.provide(RpcSerialization.layerNdjson),
