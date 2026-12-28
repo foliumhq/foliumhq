@@ -88,6 +88,11 @@ export class ProjectsRpc extends RpcGroup.make(
 		success: Schema.Void,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
+	authMutation("RemoveImport", {
+		payload: { importId: Schema.String },
+		success: Schema.Void,
+		error: NotFound,
+	}),
 	authMutation("AddDatabase", {
 		payload: { projectId: Schema.String, engine: DatabaseEngine },
 		success: Schema.Void,
@@ -101,7 +106,7 @@ export class ProjectsRpc extends RpcGroup.make(
 	authMutation("SetPlacement", {
 		payload: { serviceId: Schema.String, placement: Placement },
 		success: Schema.Void,
-		error: NotFound,
+		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	authMutation("MoveService", {
 		payload: { serviceId: Schema.String, position: CanvasPosition },

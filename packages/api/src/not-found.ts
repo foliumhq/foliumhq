@@ -10,6 +10,7 @@ export class NotFound extends Schema.TaggedError<
 		"service",
 		"deployment",
 		"domain",
+		"import",
 	]),
 	id: Schema.String,
 }) {}

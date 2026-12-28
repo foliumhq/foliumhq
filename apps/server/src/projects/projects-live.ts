@@ -1,3 +1,4 @@
+import { NotFound } from "@foliumhq/api/not-found";
 import { ProjectsRpc } from "@foliumhq/api/project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
@@ -85,6 +86,17 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			yield* readRepo.schedule({ importId, projectId, repo });
 		}
 	}),
+	RemoveImport: Effect.fn("RemoveImport")(function* ({ importId: id }) {
+		const db = yield* Writer;
+		const [found] = yield* db.select().from(imports).where(eq(imports.id, id));
+		if (found === undefined) {
+			return yield* new NotFound({ entity: "import", id });
+		}
+		yield* findProject(found.projectId).pipe(
+			Effect.mapError(() => new NotFound({ entity: "import", id })),
+		);
+		yield* db.delete(imports).where(eq(imports.id, id));
+	}),
 	AddDatabase: Effect.fn("AddDatabase")(function* ({ projectId, engine }) {
 		const { version, port, volumePath, passwordVariable } = databases[engine];
 		const password = SecureRandom.randomHexUnsafe(24);
@@ -108,14 +120,26 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			port: null,
 		});
 	}),
-	SetPlacement: Effect.fn("SetPlacement")(function* ({ serviceId, placement }) {
+	SetPlacement: Effect.fn("SetPlacement")(function* ({
+		serviceId,
+		placement: { isAutomatic, serverIds },
+	}) {
 		const db = yield* Writer;
-		yield* findService(serviceId);
+		const service = yield* findService(serviceId);
+		const [current] = service.serverIds;
+		const isLeaving = current !== undefined && !serverIds.includes(current);
+		const hasData = service.volumePath !== null;
+		if (hasData && isLeaving && !isAutomatic) {
+			return yield* new Unavailable({
+				message:
+					"Moving a database isn’t ready yet. Its data would stay behind",
+			});
+		}
 		yield* db
 			.update(services)
 			.set({
-				isPlacementAutomatic: placement.isAutomatic,
-				serverIds: [...placement.serverIds],
+				isPlacementAutomatic: isAutomatic,
+				serverIds: hasData && isLeaving ? service.serverIds : [...serverIds],
 			})
 			.where(eq(services.id, serviceId));
 		yield* startDeployment(serviceId);

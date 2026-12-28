@@ -23,8 +23,10 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 		.select({
 			id: deployments.id,
 			image: deployments.image,
+			serviceId: services.id,
 			isAutomatic: services.isPlacementAutomatic,
 			serverIds: services.serverIds,
+			volumePath: services.volumePath,
 		})
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
@@ -37,11 +39,18 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 			),
 		);
 
-	for (const { id, image, isAutomatic, serverIds } of unplaced) {
-		const server = online.find(
-			(candidate) => isAutomatic || serverIds.includes(candidate.id),
-		);
+	for (const { id, image, serviceId, ...placement } of unplaced) {
+		const { isAutomatic, serverIds, volumePath } = placement;
+		const current = online.find((server) => serverIds.includes(server.id));
+		const hasDataElsewhere = volumePath !== null && serverIds.length > 0;
+		const canMove = isAutomatic && !hasDataElsewhere;
+		const server = current ?? (canMove ? online[0] : undefined);
 		if (image === null || server === undefined) continue;
+
+		yield* db
+			.update(services)
+			.set({ serverIds: [server.id] })
+			.where(eq(services.id, serviceId));
 		yield* db
 			.update(deployments)
 			.set({ serverId: server.id, deploy: yield* beginPhase(server.name) })

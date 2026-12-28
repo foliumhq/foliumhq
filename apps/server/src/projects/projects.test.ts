@@ -1,15 +1,19 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Auth, CurrentUser } from "@foliumhq/api/auth";
+import { DeploymentsRpc } from "@foliumhq/api/deployment";
 import { ProjectsRpc } from "@foliumhq/api/project";
 import { SessionRpc } from "@foliumhq/api/session";
 import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
+import { eq } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
 import { buildImage } from "../builds/build-image";
-import { users } from "../db/auth-tables";
+import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
+import { servers } from "../db/deploy-tables";
+import { DeploymentsLive } from "../deployments/deployments-live";
 import { readRepo } from "../repos/read-repo";
 import { SessionLive } from "../session/session-live";
 import { ProjectsLive } from "./projects-live";
@@ -42,7 +46,7 @@ const Workers = Layer.mergeAll(
 		onFailure: () => Effect.void,
 	}),
 );
-const Server = Layer.mergeAll(SessionLive, ProjectsLive).pipe(
+const Server = Layer.mergeAll(SessionLive, ProjectsLive, DeploymentsLive).pipe(
 	Layer.provide(Workers),
 	Layer.provideMerge(Database),
 	Layer.provide(Config),
@@ -57,7 +61,9 @@ const signIn = Effect.fn(function* (id: string) {
 			yield* createWorkspace(id);
 		}),
 	);
-	const client = yield* RpcTest.makeClient(SessionRpc.merge(ProjectsRpc)).pipe(
+	const client = yield* RpcTest.makeClient(
+		SessionRpc.merge(ProjectsRpc, DeploymentsRpc),
+	).pipe(
 		Effect.provideService(Auth, (effect) =>
 			Effect.provideService(effect, CurrentUser, { id }),
 		),
@@ -97,6 +103,67 @@ test(
 				"NotFound",
 				"NotFound",
 			]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"a database stays on the server that has its data",
+	() =>
+		Effect.gen(function* () {
+			const { client, projectId } = yield* signIn("carol");
+			const live = yield* Live;
+			const saveServer = (id: string, freePercent: number) =>
+				live.mutation(
+					Effect.gen(function* () {
+						const db = yield* Writer;
+						const [member] = yield* db
+							.select()
+							.from(members)
+							.where(eq(members.userId, "carol"));
+						const { organizationId = "" } = member ?? {};
+						yield* db.insert(servers).values({
+							id,
+							organizationId,
+							name: id,
+							status: "online",
+							freePercent,
+							credentialHash: id,
+						});
+					}),
+				);
+			const getService = Effect.gen(function* () {
+				const [project] = yield* client
+					.Project({ projectId })
+					.pipe(Stream.take(1), Stream.runCollect);
+				const service = project?.services[0];
+				return {
+					serviceId: service?.id ?? "",
+					serverIds: service?.placement.serverIds,
+					where: service?.deployment?.deploy.where,
+				};
+			});
+
+			yield* saveServer("first", 50);
+			yield* client.AddDatabase({ projectId, engine: "postgres" });
+			const { serviceId } = yield* getService;
+			yield* saveServer("emptier", 90);
+			yield* client.Redeploy({ serviceId });
+			const placed = { serviceId, serverIds: ["first"], where: "first" };
+			expect(yield* getService).toEqual(placed);
+
+			yield* client.SetPlacement({
+				serviceId,
+				placement: { isAutomatic: true, serverIds: [] },
+			});
+			expect(yield* getService).toEqual(placed);
+			const error = yield* Effect.flip(
+				client.SetPlacement({
+					serviceId,
+					placement: { isAutomatic: false, serverIds: ["emptier"] },
+				}),
+			);
+			expect(error._tag).toBe("Unavailable");
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );
