@@ -10,10 +10,13 @@ import { ConfigProvider, Effect, Layer, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
 import { buildImage } from "../builds/build-image";
+import { findDesired } from "../daemon/find-desired";
 import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
-import { servers } from "../db/deploy-tables";
+import { deployments, servers } from "../db/deploy-tables";
+import { services } from "../db/project-tables";
 import { DeploymentsLive } from "../deployments/deployments-live";
+import { pending } from "../deployments/phase";
 import { readRepo } from "../repos/read-repo";
 import { SessionLive } from "../session/session-live";
 import { ProjectsLive } from "./projects-live";
@@ -184,6 +187,62 @@ test(
 			yield* client.MoveService({ serviceId: added?.id ?? "", position });
 			const moved = yield* readService;
 			expect(moved?.position).toEqual(position);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"an app is told to listen on the port Folium checks",
+	() =>
+		Effect.gen(function* () {
+			const { projectId } = yield* signIn("erin");
+			const live = yield* Live;
+			const id = "exposed-8080-before";
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					const [member] = yield* db
+						.select()
+						.from(members)
+						.where(eq(members.userId, "erin"));
+					yield* db.insert(servers).values({
+						id,
+						organizationId: member?.organizationId ?? "",
+						name: id,
+						status: "online",
+						credentialHash: id,
+					});
+					yield* db.insert(services).values({
+						id,
+						projectId,
+						name: id,
+						kind: "api",
+						source: {
+							_tag: "Repo",
+							repo: "erin/app",
+							branch: "main",
+							directory: "",
+							summary: "",
+						},
+						port: 8080,
+						environment: { PORT: "3000" },
+						column: 0,
+						row: 0,
+					});
+					yield* db.insert(deployments).values({
+						serviceId: id,
+						serverId: id,
+						image: "app",
+						build: pending,
+						deploy: pending,
+						start: pending,
+					});
+				}),
+			);
+			const { workloads } = yield* live.read(findDesired(id));
+			expect(workloads).toMatchObject([
+				{ port: 8080, environment: { PORT: "8080" } },
+			]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );
