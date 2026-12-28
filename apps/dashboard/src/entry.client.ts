@@ -1,17 +1,16 @@
 import { Effect, Layer } from "effect";
 import { Router } from "effect/ui";
-import { BrowserRouter, HtmlHydrate } from "effect/ui/html";
-import { App } from "./app";
-import { AppRoute } from "./routes";
+import { BrowserHost, BrowserRouter } from "effect/ui/html";
+import { Dashboard } from "./dashboard";
+import { DashboardRoute } from "./routes";
 
 const root = document.getElementById("app");
-const state = document.getElementById("state")?.textContent;
-if (root === null || state == null) {
-	throw new Error("The server-rendered page is missing");
-}
-
-HtmlHydrate.hydrate(App, Router.props(AppRoute), root, JSON.parse(state)).pipe(
-	Layer.provide(BrowserRouter.layer({ routes: AppRoute })),
+if (!root) throw new Error("Missing dashboard root");
+BrowserHost.mount(Dashboard, Router.props(DashboardRoute), root).pipe(
+	Layer.provide(
+		BrowserRouter.layerHash({ routes: DashboardRoute, restore: false }),
+	),
 	Layer.launch,
+	Effect.scoped,
 	Effect.runFork,
 );

@@ -12,7 +12,9 @@
 		"check-types": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {
+		"@foliumhq/protocol": "workspace:*",
 		"@foliumhq/ui": "workspace:*",
+		"better-auth": "^1.7.32",
 		"effect": "catalog:",
 		"lucide": "^1.96.0"
 	},

@@ -1,0 +1,43 @@
+{
+	"title": "Report",
+	"type": "object",
+	"properties": {
+		"revision": {
+			"type": "string",
+			"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+			"format": "uuid"
+		},
+		"status": {
+			"type": "string",
+			"enum": ["starting", "live", "failed"]
+		},
+		"active": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"revision": {
+							"type": "string",
+							"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+							"format": "uuid"
+						},
+						"port": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 65535,
+							"format": "uint16"
+						}
+					},
+					"required": ["revision", "port"],
+					"additionalProperties": true
+				},
+				{
+					"type": "null"
+				}
+			]
+		}
+	},
+	"required": ["revision", "status", "active"],
+	"additionalProperties": true,
+	"definitions": {}
+}

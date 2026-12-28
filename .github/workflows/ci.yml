@@ -19,6 +19,28 @@ jobs:
       - run: bun run unused
       - run: bunx turbo run check-types test build
 
+  deployment:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: useblacksmith/checkout@v1
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run --filter @foliumhq/protocol generate
+      - run: git diff --exit-code -- apps/daemon/schema
+      - run: bun test apps/server/src/deployment
+        env:
+          FOLIUM_TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres
+      - run: cargo fmt --check && cargo test --locked
+        working-directory: apps/daemon
+
   e2e:
     runs-on: blacksmith-2vcpu-ubuntu-2604
     steps:

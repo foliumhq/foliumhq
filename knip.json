@@ -2,10 +2,10 @@
 	"$schema": "./node_modules/knip/schema.json",
 	"ignoreDependencies": ["@effect/language-service"],
 	"workspaces": {
-		"apps/dashboard": { "entry": ["src/entry.server.ts"] },
+		"apps/site": { "entry": ["src/entry.server.ts"] },
 		"apps/web": {
 			"entry": ["e2e.config.ts", "tests/**/*.e2e.ts"],
-			"ignoreDependencies": ["dashboard"]
+			"ignoreDependencies": ["site"]
 		},
 		"packages/ui": { "includeEntryExports": true }
 	}

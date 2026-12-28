@@ -1,12 +1,18 @@
 import tailwindcss from "@tailwindcss/vite";
-import { plugin as effectUi } from "effect/ui/html/HtmlServerVite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-	plugins: [tailwindcss(), effectUi({ entry: "/src/entry.server.ts" })],
+	appType: "mpa",
+	plugins: [tailwindcss()],
 	server: {
 		port: Number(process.env.PORT ?? 3002),
 		strictPort: true,
+		proxy: {
+			"/api": {
+				target: process.env.FOLIUM_API ?? "http://127.0.0.1:3000",
+				ws: true,
+			},
+		},
 		allowedHosts: [".ts.net"],
 	},
 });

@@ -22,6 +22,7 @@ export const FlowArgs = Schema.Struct({
 	layout: Schema.String,
 	interaction: Schema.Literals(["locked", "drag", "full"]),
 	isDraggable: Schema.Boolean,
+	animateLayout: Schema.optional(Schema.Boolean),
 });
 export type FlowArgs = typeof FlowArgs.Type;
 
@@ -96,7 +97,7 @@ export class Flow {
 		const isLocking = hasNewInteraction && args.interaction === "locked";
 		if (hasNewInteraction) this.listen();
 		if (isLocking || args.layout !== previous.layout) {
-			this.fit(FIT_DURATION_IN_MS);
+			this.fit(args.animateLayout === false ? 0 : FIT_DURATION_IN_MS);
 		}
 	}
 
@@ -255,7 +256,9 @@ export class Flow {
 	private readonly revealFocusedNode = ({ target }: FocusEvent) => {
 		if (!(target instanceof HTMLElement)) return;
 		if (!target.matches(":focus-visible")) return;
-		const node = this.nodeLookup.get(target.dataset.flowNode ?? "");
+		const node = this.nodeLookup.get(
+			target.closest<HTMLElement>("[data-flow-node]")?.dataset.flowNode ?? "",
+		);
 		if (node === undefined) return;
 		const { width, height } = this.size;
 		const isVisible = getNodesInside(

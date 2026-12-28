@@ -18,7 +18,7 @@ jobs:
           PR: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
         run: |
           gh api --paginate "$PR/files" --jq '.[].filename' > files
-          if ! grep -v '\.test\.ts$' files | grep -qE '^(apps/dashboard/(src/|public/|index\.html)|packages/ui/src/)'; then
+          if ! grep -v '\.test\.ts$' files | grep -qE '^(apps/(dashboard|site)/(src/|public/|index\.html)|packages/ui/src/)'; then
             exit 0
           fi
           gh api "$PR" -H 'Accept: application/vnd.github.html+json' --jq .body_html > body

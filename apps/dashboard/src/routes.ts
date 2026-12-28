@@ -1,12 +1,9 @@
-import { Schema } from "effect";
-import { Route } from "effect/ui";
+import { Project } from "@foliumhq/protocol/deployment";
+import { Route, Router } from "effect/ui";
 
-export const AppRoute = Route.union({
-	Index: Route.make("/"),
-	Pricing: Route.make("/pricing"),
-	Project: Route.make("/p/:id", {
-		params: { id: Schema.String },
-	}),
+export const DashboardRoute = Route.union({
+	Projects: Route.make("/"),
+	Project: Route.make("/projects/:id", { params: { id: Project.fields.id } }),
 	NotFound: Route.make("/*"),
 });
-export type AppRoute = typeof AppRoute.Type;
+export const Navigation = Router.navigable(DashboardRoute);

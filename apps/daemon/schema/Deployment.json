@@ -1,0 +1,29 @@
+{
+	"title": "Deployment",
+	"type": "object",
+	"properties": {
+		"serviceId": {
+			"type": "string",
+			"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+			"format": "uuid"
+		},
+		"revision": {
+			"type": "string",
+			"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+			"format": "uuid"
+		},
+		"image": {
+			"type": "string",
+			"pattern": "^[a-z0-9][a-zA-Z0-9._:/@-]{0,254}$"
+		},
+		"port": {
+			"type": "integer",
+			"minimum": 1,
+			"maximum": 65535,
+			"format": "uint16"
+		}
+	},
+	"required": ["serviceId", "revision", "image", "port"],
+	"additionalProperties": true,
+	"definitions": {}
+}

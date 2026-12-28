@@ -1,0 +1,10 @@
+{
+	"extends": "@foliumhq/config/tsconfig.base.json",
+	"compilerOptions": {
+		"lib": ["ESNext", "DOM", "DOM.Iterable"],
+		"types": ["vite/client", "bun", "effect/ui/html/HtmlServerViteDocument"],
+		"exactOptionalPropertyTypes": true,
+		"noEmit": true
+	},
+	"include": ["src", "vite.config.ts"]
+}

@@ -1,0 +1,24 @@
+{
+	"name": "site",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#*": "./src/*.ts"
+	},
+	"scripts": {
+		"dev": "bun --env-file=.env.local run vite",
+		"build": "vite build",
+		"test": "bun test",
+		"check-types": "effect-tsgo tsc --noEmit"
+	},
+	"dependencies": {
+		"@foliumhq/ui": "workspace:*",
+		"effect": "catalog:",
+		"lucide": "^1.96.0"
+	},
+	"devDependencies": {
+		"@foliumhq/config": "workspace:*",
+		"@tailwindcss/vite": "^4.3.5",
+		"vite": "^8.4.6"
+	}
+}

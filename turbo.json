@@ -6,6 +6,7 @@
 		"build": {
 			"dependsOn": ["^build"],
 			"inputs": ["$TURBO_DEFAULT$", ".env*"],
+			"env": ["VITE_DASHBOARD_URL"],
 			"outputs": ["dist/**"]
 		},
 		"test": {},

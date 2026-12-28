@@ -57,3 +57,4 @@ temp
 !/CLAUDE.md
 !/README.md
 !/packages/ui/README.md
+/apps/daemon/target/

@@ -11,9 +11,14 @@
 	},
 	"dependencies": {
 		"@effect/platform-bun": "catalog:",
-		"effect": "catalog:"
+		"@effect/sql-pg": "4.2.2",
+		"@foliumhq/protocol": "workspace:*",
+		"better-auth": "^1.7.32",
+		"effect": "catalog:",
+		"pg": "^8.23.1"
 	},
 	"devDependencies": {
-		"@foliumhq/config": "workspace:*"
+		"@foliumhq/config": "workspace:*",
+		"@types/pg": "^8.23.1"
 	}
 }
