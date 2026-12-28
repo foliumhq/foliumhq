@@ -11,6 +11,7 @@ import {
 	timestamp,
 	unique,
 } from "drizzle-orm/pg-core";
+import type { BuildPlan } from "../repos/app";
 import { organizations } from "./auth-tables";
 
 const id = text()
@@ -48,6 +49,7 @@ export const services = snakeCase.table(
 		serverIds: text().array().notNull().default([]),
 		environment: jsonb().$type<Record<string, string>>().notNull().default({}),
 		volumePath: text(),
+		plan: jsonb().$type<BuildPlan>(),
 		createdAt,
 	},
 	(table) => [unique().on(table.projectId, table.name)],

@@ -47,6 +47,9 @@
 							"projectId": { "type": "string" },
 							"name": { "type": "string" },
 							"image": { "type": "string" },
+							"downloadPath": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
 							"port": {
 								"anyOf": [
 									{
@@ -71,6 +74,7 @@
 							"projectId",
 							"name",
 							"image",
+							"downloadPath",
 							"port",
 							"environment",
 							"volumePath"

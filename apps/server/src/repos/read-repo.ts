@@ -1,0 +1,98 @@
+import * as Action from "@foliumhq/live/action";
+import { Writer } from "@foliumhq/live/live";
+import { eq, max } from "drizzle-orm";
+import { Effect, Schema } from "effect";
+import { imports } from "../db/deploy-tables";
+import { connections, services } from "../db/project-tables";
+import { startDeployment } from "../deployments/start-deployment";
+import { getFreeName } from "../projects/get-free-name";
+import { App } from "./app";
+import { GitHub, RepoUnreadable } from "./github";
+
+const PORT = 3000;
+
+export const readRepo = Action.make("ReadRepo", {
+	payload: {
+		importId: Schema.String,
+		projectId: Schema.String,
+		repo: Schema.String,
+	},
+	success: Schema.Struct({
+		repo: Schema.String,
+		branch: Schema.String,
+		commit: Schema.Struct({
+			sha: Schema.String,
+			message: Schema.String,
+			branch: Schema.String,
+		}),
+		apps: Schema.Array(App),
+	}),
+});
+
+export const ReadRepoLive = readRepo.toLayer({
+	run: Effect.fn("ReadRepo")(function* ({ repo }) {
+		const gitHub = yield* GitHub;
+		const found = yield* gitHub.readRepo(repo);
+		if (found.apps.length === 0) {
+			return yield* new RepoUnreadable({
+				message: `Couldn’t find an app to run in ${found.repo}`,
+			});
+		}
+		return found;
+	}),
+	onSuccess: Effect.fn("ReadRepo.onSuccess")(function* (
+		{ importId, projectId },
+		{ repo, branch, commit, apps },
+	) {
+		const db = yield* Writer;
+		const removed = yield* db
+			.delete(imports)
+			.where(eq(imports.id, importId))
+			.returning();
+		if (removed.length === 0) return;
+
+		const [last] = yield* db
+			.select({ column: max(services.column) })
+			.from(services)
+			.where(eq(services.projectId, projectId));
+		const firstColumn = (last?.column ?? -1) + 1;
+		const added: Array<{ id: string; kind: App["kind"] }> = [];
+		for (const [index, app] of apps.entries()) {
+			const { name, kind, directory, summary, plan } = app;
+			const rows = yield* db
+				.insert(services)
+				.values({
+					projectId,
+					name: yield* getFreeName(projectId, name),
+					kind,
+					source: { _tag: "Repo", repo, branch, directory, summary },
+					plan,
+					port: PORT,
+					environment: { PORT: `${PORT}` },
+					column: firstColumn + index,
+					row: 0,
+				})
+				.returning({ id: services.id, kind: services.kind });
+			added.push(...rows);
+		}
+
+		const [api, ...otherApis] = added.filter(({ kind }) => kind === "api");
+		const sites = added.filter(({ kind }) => kind === "site");
+		if (api !== undefined && otherApis.length === 0 && sites.length > 0) {
+			yield* db
+				.insert(connections)
+				.values(sites.map(({ id }) => ({ from: id, to: api.id })));
+		}
+		for (const { id } of added) yield* startDeployment(id, commit);
+	}),
+	onFailure: Effect.fn("ReadRepo.onFailure")(function* (
+		{ importId },
+		{ message },
+	) {
+		const db = yield* Writer;
+		yield* db
+			.update(imports)
+			.set({ status: "failed", error: message })
+			.where(eq(imports.id, importId));
+	}),
+});

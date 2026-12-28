@@ -9,6 +9,10 @@ export const ServerConfig = Config.all({
 		Config.withDefault("../daemon/target/release/foliumd"),
 	),
 	authSecret: Config.Redacted("AUTH_SECRET"),
+	gitHubToken: Config.option(Config.Redacted("GITHUB_TOKEN")),
+	boatApiKey: Config.option(Config.Redacted("BOAT_API_KEY")),
+	buildEmails: Config.option(Config.String("BUILD_EMAILS")),
+	imagesPath: Config.String("IMAGES_PATH").pipe(Config.withDefault("images")),
 	databaseUrl: Config.Redacted("DATABASE_URL"),
 	hasPasswordSignIn: Config.Boolean("PASSWORD_SIGN_IN").pipe(
 		Config.withDefault(false),

@@ -1,11 +1,17 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { Effect, Layer, Schedule, Schema, Stream } from "effect";
-import { HttpRouter, HttpServerResponse } from "effect/http";
+import {
+	HttpRouter,
+	type HttpServerRequest,
+	HttpServerResponse,
+} from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { Socket } from "effect/socket";
 import { Api } from "../api";
-import { serverHeartbeats, servers } from "../db/deploy-tables";
+import { getImagePath } from "../builds/get-image";
+import { ServerConfig } from "../config";
+import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
 import { findWorkloads } from "./find-workloads";
 import { handleReport } from "./handle-report";
 import { hashToken } from "./hash-token";
@@ -26,6 +32,11 @@ export const RegisterHttp = HttpApiBuilder.group(
 	}),
 );
 
+const getCredential = ({ headers }: HttpServerRequest.HttpServerRequest) => {
+	const { authorization = "" } = headers;
+	return authorization.replace("Bearer ", "");
+};
+
 const findServer = Effect.fn("findServer")(function* (credential: string) {
 	const db = yield* Reader;
 	const [server] = yield* db
@@ -41,9 +52,7 @@ export const DaemonSocket = HttpRouter.use((router) =>
 
 		yield* router.add("GET", "/api/daemon/socket", (request) =>
 			Effect.gen(function* () {
-				const { authorization = "" } = request.headers;
-				const credential = authorization.replace("Bearer ", "");
-				const server = yield* live.read(findServer(credential));
+				const server = yield* live.read(findServer(getCredential(request)));
 				if (server === undefined) {
 					return HttpServerResponse.empty({ status: 401 });
 				}
@@ -72,6 +81,44 @@ export const DaemonSocket = HttpRouter.use((router) =>
 				);
 				return HttpServerResponse.empty();
 			}).pipe(Effect.scoped),
+		);
+	}),
+);
+
+const findImage = Effect.fn("findImage")(function* (
+	credential: string,
+	deploymentId: string,
+) {
+	const db = yield* Reader;
+	const [image] = yield* db
+		.select({ id: deployments.id })
+		.from(deployments)
+		.innerJoin(servers, eq(servers.id, deployments.serverId))
+		.where(
+			and(
+				eq(deployments.id, deploymentId),
+				eq(servers.credentialHash, hashToken(credential)),
+			),
+		);
+	return image;
+});
+
+export const ImageHttp = HttpRouter.use((router) =>
+	Effect.gen(function* () {
+		const live = yield* Live;
+		const { imagesPath } = yield* ServerConfig;
+
+		yield* router.add("GET", "/api/daemon/images/:id", (request) =>
+			Effect.gen(function* () {
+				const { id = "" } = yield* HttpRouter.params;
+				const image = yield* live.read(findImage(getCredential(request), id));
+				if (image === undefined) {
+					return HttpServerResponse.empty({ status: 404 });
+				}
+				return yield* HttpServerResponse.file(
+					getImagePath(imagesPath, image.id),
+				);
+			}),
 		);
 	}),
 );

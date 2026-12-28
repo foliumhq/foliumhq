@@ -30,6 +30,8 @@ export const findWorkloads = Effect.fn("findWorkloads")(function* (
 			projectId,
 			name,
 			image,
+			downloadPath:
+				service.source._tag === "Repo" ? `/api/daemon/images/${id}` : null,
 			port,
 			environment,
 			volumePath,

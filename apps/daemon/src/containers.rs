@@ -16,6 +16,7 @@ use tokio::{net::TcpStream, sync::mpsc::UnboundedSender, time::sleep};
 
 use crate::{
     Result,
+    folium::Folium,
     protocol::{ProtocolReportPhase as Phase, ProtocolReportStep as Step, Report, Workload},
 };
 
@@ -56,9 +57,9 @@ pub async fn remove_unwanted(docker: &Docker, workloads: &[Workload]) -> Result<
     Ok(())
 }
 
-pub async fn deploy(docker: Docker, workload: Workload, reports: Reports) {
+pub async fn deploy(docker: Docker, folium: Folium, workload: Workload, reports: Reports) {
     let name = format!("folium-{}-{:.8}", workload.name, workload.deployment_id);
-    if let Err(error) = start(&docker, &workload, &name, &reports).await {
+    if let Err(error) = start(&docker, &folium, &workload, &name, &reports).await {
         let _ = remove_container(&docker, &name).await;
         let _ = reports.send(Report::Failed {
             deployment_id: workload.deployment_id,
@@ -67,7 +68,13 @@ pub async fn deploy(docker: Docker, workload: Workload, reports: Reports) {
     }
 }
 
-async fn start(docker: &Docker, workload: &Workload, name: &str, reports: &Reports) -> Result<()> {
+async fn start(
+    docker: &Docker,
+    folium: &Folium,
+    workload: &Workload,
+    name: &str,
+    reports: &Reports,
+) -> Result<()> {
     let progress = |step| {
         reports.send(Report::Progress {
             deployment_id: workload.deployment_id.clone(),
@@ -84,8 +91,18 @@ async fn start(docker: &Docker, workload: &Workload, name: &str, reports: &Repor
 
     if docker.inspect_container(name, None).await.is_err() {
         progress(Step::Pulling)?;
-        log(Phase::Deploy, format!("Pulling {}", workload.image))?;
-        pull(docker, &workload.image).await?;
+        log(
+            Phase::Deploy,
+            if workload.download_path.is_some() {
+                "Receiving the image from Folium".into()
+            } else {
+                format!("Pulling {}", workload.image)
+            },
+        )?;
+        match &workload.download_path {
+            Some(path) => folium.load_image(docker, path).await?,
+            None => pull(docker, &workload.image).await?,
+        }
         log(Phase::Deploy, "Image ready".into())?;
         if workload.volume_path.is_some() {
             remove_previous(docker, workload).await?;

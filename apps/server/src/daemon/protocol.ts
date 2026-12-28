@@ -6,6 +6,7 @@ export const Workload = Schema.Struct({
 	projectId: Schema.String,
 	name: Schema.String,
 	image: Schema.String,
+	downloadPath: Schema.NullOr(Schema.String),
 	port: Schema.NullOr(Schema.Int),
 	environment: Schema.Record(Schema.String, Schema.String),
 	volumePath: Schema.NullOr(Schema.String),

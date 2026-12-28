@@ -1,5 +1,6 @@
 mod connection;
 mod containers;
+mod folium;
 mod protocol;
 mod register;
 
@@ -14,9 +15,10 @@ async fn main() -> Result<()> {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let credential = register::load_credential(&url, &state_dir)?;
+    let folium = folium::Folium { url, credential };
 
     loop {
-        if let Err(error) = connection::run(&url, &credential).await {
+        if let Err(error) = connection::run(&folium).await {
             eprintln!("Disconnected from Folium: {error}");
         }
         tokio::time::sleep(Duration::from_secs(2)).await;

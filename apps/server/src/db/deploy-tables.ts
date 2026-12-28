@@ -1,4 +1,5 @@
 import type { Deployment, LogLine } from "@foliumhq/api/deployment";
+import type { Project } from "@foliumhq/api/project";
 import type { Server } from "@foliumhq/api/server";
 import { sql } from "drizzle-orm";
 import {
@@ -11,7 +12,7 @@ import {
 	timestamp,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./auth-tables";
-import { services } from "./project-tables";
+import { projects, services } from "./project-tables";
 
 const id = text()
 	.primaryKey()
@@ -95,4 +96,22 @@ export const deploymentLogs = snakeCase.table(
 		at: timestamp({ withTimezone: true }).notNull().defaultNow(),
 	},
 	(table) => [index().on(table.deploymentId, table.line)],
+);
+
+export const imports = snakeCase.table(
+	"imports",
+	{
+		id,
+		projectId: text()
+			.notNull()
+			.references(() => projects.id, { onDelete: "cascade" }),
+		repo: text().notNull(),
+		status: text()
+			.$type<Project["imports"][number]["status"]>()
+			.notNull()
+			.default("reading"),
+		error: text(),
+		createdAt,
+	},
+	(table) => [index().on(table.projectId)],
 );

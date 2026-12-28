@@ -5,9 +5,13 @@ import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { asc, eq, getTableColumns } from "drizzle-orm";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
+import { imports } from "../db/deploy-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
 import { startDeployment } from "../deployments/start-deployment";
+import { checkCanBuild } from "../repos/check-can-build";
+import { parseRepo } from "../repos/parse-repo";
+import { readRepo } from "../repos/read-repo";
 import { addService } from "./add-service";
 import { findProject, findService } from "./find-owned";
 
@@ -41,6 +45,11 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.innerJoin(services, eq(services.id, connections.from))
 			.where(eq(services.projectId, projectId));
 		const latest = yield* findLatestDeployments(projectId);
+		const reading = yield* db
+			.select()
+			.from(imports)
+			.where(eq(imports.projectId, projectId))
+			.orderBy(asc(imports.createdAt));
 
 		return {
 			...project,
@@ -55,11 +64,27 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 				}),
 			),
 			connections: links,
-			imports: [],
+			imports: reading,
 		};
 	}),
-	DeployRepo: () =>
-		new Unavailable({ message: "Deploying a repo isn’t ready yet" }),
+	DeployRepo: Effect.fn("DeployRepo")(function* ({ projectId, repo: input }) {
+		const db = yield* Writer;
+		yield* findProject(projectId);
+		yield* checkCanBuild();
+		const repo = parseRepo(input);
+		if (repo === undefined) {
+			return yield* new Unavailable({
+				message: "Type a repo as owner/name, or paste its GitHub address",
+			});
+		}
+		const started = yield* db
+			.insert(imports)
+			.values({ projectId, repo })
+			.returning({ importId: imports.id });
+		for (const { importId } of started) {
+			yield* readRepo.schedule({ importId, projectId, repo });
+		}
+	}),
 	AddDatabase: Effect.fn("AddDatabase")(function* ({ projectId, engine }) {
 		const { version, port, volumePath, passwordVariable } = databases[engine];
 		const password = SecureRandom.randomHexUnsafe(24);

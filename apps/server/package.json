@@ -12,6 +12,7 @@
 		"check-types": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {
+		"@distilled.cloud/boat-dev": "1.0.0-rc.23",
 		"@effect/platform-bun": "catalog:",
 		"@effect/sql-pg": "catalog:",
 		"@foliumhq/api": "workspace:*",

@@ -23,7 +23,8 @@ export class ActionFailed extends Data.TaggedError("ActionFailed")<{
 }> {}
 
 const getMessage = (cause: Cause.Cause<unknown>) => {
-	if (Cause.hasInterruptsOnly(cause)) return "The server stopped midway";
+	if (Cause.hasInterruptsOnly(cause))
+		return "Interrupted by a restart. Try again";
 	const error = Cause.squash(cause);
 	const source = Cause.isUnknownError(error) ? error.cause : error;
 	return source instanceof Error ? source.message : String(source);

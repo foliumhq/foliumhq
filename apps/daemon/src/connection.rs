@@ -11,6 +11,7 @@ use tokio_tungstenite::{
 
 use crate::{
     Result, containers,
+    folium::Folium,
     protocol::{ProtocolDesired, Report},
 };
 
@@ -22,10 +23,10 @@ fn get_load(system: &mut System) -> Report {
     }
 }
 
-pub async fn run(url: &str, credential: &str) -> Result<()> {
-    let address = url.replacen("http", "ws", 1) + "/api/daemon/socket";
+pub async fn run(folium: &Folium) -> Result<()> {
+    let address = folium.url.replacen("http", "ws", 1) + "/api/daemon/socket";
     let mut request = address.into_client_request()?;
-    let authorization = format!("Bearer {credential}").parse()?;
+    let authorization = format!("Bearer {}", folium.credential).parse()?;
     request.headers_mut().insert("authorization", authorization);
 
     let (socket, _) = connect_async(request).await?;
@@ -63,7 +64,7 @@ pub async fn run(url: &str, credential: &str) -> Result<()> {
                     containers::remove_unwanted(&docker, &desired.workloads).await?;
                     for workload in desired.workloads {
                         tasks.entry(workload.deployment_id.clone()).or_insert_with(|| {
-                            tokio::spawn(containers::deploy(docker.clone(), workload, reports.clone()))
+                            tokio::spawn(containers::deploy(docker.clone(), folium.clone(), workload, reports.clone()))
                         });
                     }
                 }

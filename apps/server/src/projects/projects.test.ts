@@ -7,8 +7,10 @@ import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { ConfigProvider, Effect, Layer, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
+import { buildImage } from "../builds/build-image";
 import { users } from "../db/auth-tables";
 import { Database } from "../db/database";
+import { readRepo } from "../repos/read-repo";
 import { SessionLive } from "../session/session-live";
 import { ProjectsLive } from "./projects-live";
 
@@ -30,7 +32,18 @@ const Config = Layer.unwrap(
 	),
 );
 
+const Workers = Layer.mergeAll(
+	buildImage.toLayer({
+		run: () => Effect.void,
+		onFailure: () => Effect.void,
+	}),
+	readRepo.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+);
 const Server = Layer.mergeAll(SessionLive, ProjectsLive).pipe(
+	Layer.provide(Workers),
 	Layer.provideMerge(Database),
 	Layer.provide(Config),
 );

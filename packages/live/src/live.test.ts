@@ -301,7 +301,7 @@ test(
 				yield* Layer.build(Layer.fresh(Calls));
 				yield* Effect.sleep("2 seconds");
 				expect(yield* Queue.takeAll(events)).toEqual([
-					"The server stopped midway",
+					"Interrupted by a restart. Try again",
 				]);
 			}),
 		),
