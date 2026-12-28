@@ -6,6 +6,7 @@ Bun + Turborepo, scaffolded with [Better T Stack](https://better-t-stack.dev). T
 - `apps/dashboard`: the site and the workspace, one [Effect UI](https://effect.website) app, on port 3002. Demo data only, provided in `src/demo-backend.ts`
 - `apps/web`: the Cloudflare Worker that serves the dashboard build at foliumhq.com, locally on port 3003
 - `packages/ui`: the design system, see its [README](packages/ui/README.md)
+- `packages/live`: live queries, mutations and actions on Postgres, see its [README](packages/live/README.md)
 - `packages/config`: the shared TypeScript config
 
 To run two checkouts at once, give each app its own `PORT` in `apps/<app>/.env.local`.
@@ -15,6 +16,6 @@ bun install
 bun run dev
 bun run test
 bun run e2e          # Real browser at desktop and phone widths, saves a video of each test
-bun run check-types  # Types, plus Effect's own checks
+bun run check-types  # Types, plus Effect's own checks: no async, fetch, timers or process.env
 bun run check        # Oxlint, Oxfmt and Knip (dead code), fixes what it can
 ```

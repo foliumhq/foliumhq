@@ -1,0 +1,22 @@
+{
+	"name": "@foliumhq/live",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"scripts": {
+		"check-types": "effect-tsgo tsc --noEmit",
+		"test": "bun test"
+	},
+	"dependencies": {
+		"@effect/sql-pg": "catalog:",
+		"drizzle-orm": "1.0.0-rc.6",
+		"effect": "catalog:"
+	},
+	"devDependencies": {
+		"@effect/platform-bun": "catalog:",
+		"@foliumhq/config": "workspace:*"
+	}
+}

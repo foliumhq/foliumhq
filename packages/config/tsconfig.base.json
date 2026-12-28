@@ -24,8 +24,38 @@
 				"ignoreEffectSuggestionsInTscExitCode": false,
 				"diagnosticSeverity": {
 					"experimentalApiUsage": "off",
-					"unstableApiUsage": "off"
-				}
+					"unstableApiUsage": "off",
+					"asyncFunction": "error",
+					"cryptoRandomUUID": "error",
+					"cryptoRandomUUIDInEffect": "error",
+					"extendsNativeError": "error",
+					"globalConsole": "error",
+					"globalConsoleInEffect": "error",
+					"globalDate": "error",
+					"globalDateInEffect": "error",
+					"globalFetch": "error",
+					"globalFetchInEffect": "error",
+					"globalRandom": "error",
+					"globalRandomInEffect": "error",
+					"globalTimers": "error",
+					"globalTimersInEffect": "error",
+					"newPromise": "error",
+					"nodeBuiltinImport": "error",
+					"processEnv": "error",
+					"processEnvInEffect": "error",
+					"promiseAllInEffect": "error",
+					"promiseRaceInEffect": "error"
+				},
+				"overrides": [
+					{
+						"include": ["../../apps/web/tests/**/*.ts"],
+						"options": { "diagnosticSeverity": { "asyncFunction": "off" } }
+					},
+					{
+						"include": ["../../apps/dashboard/vite.config.ts"],
+						"options": { "diagnosticSeverity": { "processEnv": "off" } }
+					}
+				]
 			}
 		]
 	}
