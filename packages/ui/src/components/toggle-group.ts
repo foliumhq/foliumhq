@@ -27,7 +27,7 @@ const toggleGroupItemVariants = cva(
 	},
 );
 
-export type ToggleGroupOption<V extends string> = {
+type ToggleGroupOption<V extends string> = {
 	value: V;
 	label: string;
 	icon: IconNode;

@@ -2,7 +2,7 @@ import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import { getEdgePath } from "@foliumhq/ui/flow/get-edge-path";
 import type { Html } from "effect/ui/html";
 
-export type Wire = {
+type Wire = {
 	id: string;
 	from: FlowNode;
 	to: FlowNode;

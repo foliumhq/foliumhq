@@ -31,7 +31,7 @@ import { WorkspaceControls } from "./workspace-controls";
 const IDLE_STEP = -1;
 const ZOOM_STEP = 1.25;
 
-export const ProjectWorkspaceMessage = UiSchema.TaggedEnum({
+const ProjectWorkspaceMessage = UiSchema.TaggedEnum({
 	SelectedGrouping: { grouping: Grouping },
 	ClickedServiceCard: { key: Schema.String },
 	EnteredServiceCard: { serviceId: Schema.String },
@@ -94,7 +94,7 @@ const settleRegroup = HtmlCommand.waitForAnimations(CanvasRef, () =>
 	ProjectWorkspaceMessage.CompletedRegroup(),
 );
 
-export const ProjectWorkspaceNoDeps = Html.component({
+const ProjectWorkspaceNoDeps = Html.component({
 	name: "ProjectWorkspace",
 	props: Schema.Struct({
 		projectId: Schema.String,
