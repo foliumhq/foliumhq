@@ -1,0 +1,89 @@
+import { Writer } from "@foliumhq/live/live";
+import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { Effect, Option } from "effect";
+import { SecureRandom } from "effect/crypto";
+import { ServerConfig } from "../config";
+import { domains } from "../db/domain-tables";
+import { services } from "../db/project-tables";
+import { publishDomain } from "./publish-domain";
+import { toSubdomain } from "./to-subdomain";
+
+const getFreeAddress = Effect.fn("getFreeAddress")(function* (
+	repo: string,
+	appsDomain: string,
+) {
+	const db = yield* Writer;
+	const { subdomain, isReserved } = toSubdomain(repo);
+	const address = `${subdomain}.${appsDomain}`;
+	const taken = yield* db
+		.select()
+		.from(domains)
+		.where(eq(domains.name, address));
+	if (taken.length === 0 && !isReserved) return address;
+	return `${subdomain}-${SecureRandom.randomHexUnsafe(3)}.${appsDomain}`;
+});
+
+const addFoliumAddress = Effect.fn("addFoliumAddress")(function* (
+	serviceId: string,
+) {
+	const db = yield* Writer;
+	const { apps } = yield* ServerConfig.pipe(Effect.orDie);
+	const [service] = yield* db
+		.select()
+		.from(services)
+		.where(eq(services.id, serviceId));
+	if (service?.kind !== "site" || service.source._tag !== "Repo") return;
+	const existing = yield* db
+		.select()
+		.from(domains)
+		.where(and(eq(domains.serviceId, serviceId), eq(domains.isFolium, true)));
+	if (existing.length > 0 || Option.isNone(apps)) return;
+
+	yield* db.insert(domains).values({
+		serviceId,
+		name: yield* getFreeAddress(service.source.repo, apps.value.domain),
+		isFolium: true,
+		status: "issuing",
+	});
+});
+
+export const publishService = Effect.fn("publishService")(function* (
+	serviceId: string,
+	serverId: string,
+) {
+	const db = yield* Writer;
+	yield* addFoliumAddress(serviceId);
+	const addresses = yield* db
+		.select()
+		.from(domains)
+		.where(eq(domains.serviceId, serviceId));
+	yield* db
+		.update(domains)
+		.set({ serverId, status: "waiting-dns", error: null })
+		.where(
+			and(
+				eq(domains.serviceId, serviceId),
+				eq(domains.isFolium, false),
+				or(isNull(domains.serverId), ne(domains.serverId, serverId)),
+			),
+		);
+	const unpublished = yield* db
+		.update(domains)
+		.set({ serverId, status: "issuing", error: null })
+		.where(
+			and(
+				eq(domains.serviceId, serviceId),
+				eq(domains.isFolium, true),
+				or(
+					ne(domains.status, "live"),
+					isNull(domains.serverId),
+					ne(domains.serverId, serverId),
+				),
+			),
+		)
+		.returning();
+	for (const { id, name } of unpublished) {
+		yield* publishDomain.schedule({ domainId: id, serverId, name });
+	}
+	return { hasAddress: addresses.length > 0 };
+});

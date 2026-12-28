@@ -4,20 +4,28 @@ use bollard::{
     Docker,
     models::{
         ContainerCreateBody, ContainerInspectResponse, EndpointSettings, HostConfig,
-        NetworkCreateRequest, NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
+        NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
     },
     query_parameters::{
         CreateContainerOptionsBuilder, CreateImageOptionsBuilder, InspectImageOptions,
-        ListContainersOptionsBuilder, LogsOptionsBuilder, RemoveContainerOptionsBuilder,
+        ListContainersOptionsBuilder, ListImagesOptionsBuilder, LogsOptionsBuilder,
+        RemoveContainerOptionsBuilder, RemoveImageOptions,
     },
 };
 use futures_util::{StreamExt, TryStreamExt};
-use tokio::{net::TcpStream, sync::mpsc::UnboundedSender, time::sleep};
+use tokio::{
+    net::TcpStream,
+    sync::{mpsc::UnboundedSender, watch::Receiver},
+    time::{sleep, timeout},
+};
 
 use crate::{
     Result,
     folium::Folium,
-    protocol::{ProtocolReportPhase as Phase, ProtocolReportStep as Step, Report, Workload},
+    protocol::{
+        ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step, Report, Workload,
+    },
+    proxy::{Proxy, ensure_network},
 };
 
 const DEPLOYMENT_LABEL: &str = "folium.deployment";
@@ -26,7 +34,15 @@ const START_ATTEMPTS: u32 = 60;
 
 type Reports = UnboundedSender<Report>;
 
-async fn remove_container(docker: &Docker, id: &str) -> Result<()> {
+pub fn get_name(workload: &Workload) -> String {
+    format!("folium-{}-{:.8}", workload.name, workload.deployment_id)
+}
+
+pub fn get_network(workload: &Workload) -> String {
+    format!("folium-{}", workload.project_id)
+}
+
+pub async fn remove_container(docker: &Docker, id: &str) -> Result<()> {
     let options = RemoveContainerOptionsBuilder::new().force(true).build();
     docker.remove_container(id, Some(options)).await?;
     Ok(())
@@ -45,20 +61,74 @@ async fn list_labels(docker: &Docker) -> Result<Vec<(String, HashMap<String, Str
         .collect())
 }
 
-pub async fn remove_unwanted(docker: &Docker, workloads: &[Workload]) -> Result<()> {
-    for (id, labels) in list_labels(docker).await? {
-        let is_wanted = workloads
-            .iter()
-            .any(|workload| labels.get(DEPLOYMENT_LABEL) == Some(&workload.deployment_id));
-        if !is_wanted {
-            remove_container(docker, &id).await?;
-        }
+async fn list_built_images(docker: &Docker) -> Result<Vec<String>> {
+    let filters = HashMap::from([("reference", vec!["folium/*"])]);
+    let options = ListImagesOptionsBuilder::new().filters(&filters).build();
+    let images = docker.list_images(Some(options)).await?;
+    Ok(images
+        .into_iter()
+        .flat_map(|image| image.repo_tags)
+        .collect())
+}
+
+async fn remove_unwanted(
+    docker: &Docker,
+    applied: &ProtocolDesired,
+    desired: &Receiver<ProtocolDesired>,
+) -> Result<()> {
+    let mut containers = list_labels(docker).await?;
+    let mut images = list_built_images(docker).await?;
+    {
+        let latest = desired.borrow();
+        let wanted: Vec<&Workload> = applied.workloads.iter().chain(&latest.workloads).collect();
+        containers.retain(|(_, labels)| {
+            let deployment_id = labels.get(DEPLOYMENT_LABEL);
+            !wanted
+                .iter()
+                .any(|workload| Some(&workload.deployment_id) == deployment_id)
+        });
+        images.retain(|image| !wanted.iter().any(|workload| workload.image == *image));
+    }
+    for (id, _) in containers {
+        docker.stop_container(&id, None).await?;
+        remove_container(docker, &id).await?;
+    }
+    for image in images {
+        docker
+            .remove_image(&image, None::<RemoveImageOptions>, None)
+            .await?;
     }
     Ok(())
 }
 
+pub async fn keep_applied(
+    docker: Docker,
+    mut desired: Receiver<ProtocolDesired>,
+    reports: Reports,
+) {
+    let mut proxy = Proxy::default();
+    loop {
+        let latest = desired.borrow_and_update().clone();
+        let applied = async {
+            proxy.apply(&docker, &latest, &reports).await?;
+            remove_unwanted(&docker, &latest, &desired).await
+        };
+        let retry_seconds = match applied.await {
+            Ok(()) => 60,
+            Err(error) => {
+                eprintln!("Couldn’t apply what Folium asked for: {error}");
+                5
+            }
+        };
+        let changed = timeout(Duration::from_secs(retry_seconds), desired.changed());
+        if let Ok(Err(_)) = changed.await {
+            return;
+        }
+    }
+}
+
 pub async fn deploy(docker: Docker, folium: Folium, workload: Workload, reports: Reports) {
-    let name = format!("folium-{}-{:.8}", workload.name, workload.deployment_id);
+    let name = get_name(&workload);
     if let Err(error) = start(&docker, &folium, &workload, &name, &reports).await {
         let _ = remove_container(&docker, &name).await;
         let _ = reports.send(Report::Failed {
@@ -121,7 +191,7 @@ async fn start(
     Ok(())
 }
 
-async fn pull(docker: &Docker, image: &str) -> Result<()> {
+pub async fn pull(docker: &Docker, image: &str) -> Result<()> {
     let has_tag = image
         .rsplit('/')
         .next()
@@ -158,14 +228,8 @@ async fn remove_previous(docker: &Docker, workload: &Workload) -> Result<()> {
 }
 
 async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> {
-    let network = format!("folium-{}", workload.project_id);
-    if docker.inspect_network(&network, None).await.is_err() {
-        let request = NetworkCreateRequest {
-            name: network.clone(),
-            ..Default::default()
-        };
-        docker.create_network(request).await?;
-    }
+    let network = get_network(workload);
+    ensure_network(docker, &network).await?;
 
     let endpoint = EndpointSettings {
         aliases: Some(vec![workload.name.clone()]),

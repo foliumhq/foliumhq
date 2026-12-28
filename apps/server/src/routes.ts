@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { FoliumRpc } from "@foliumhq/api/folium-rpc";
 import { Layer } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 import { Api } from "./api";
@@ -21,7 +21,11 @@ import {
 	DeploymentLogsLive,
 	DeploymentsLive,
 } from "./deployments/deployments-live";
+import { Cloudflare } from "./domains/cloudflare";
+import { DomainChecks } from "./domains/domain-checks";
 import { DomainsLive } from "./domains/domains-live";
+import { PublishDomainLive } from "./domains/publish-domain";
+import { MovedDeployments } from "./domains/retire-moved";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
 import { ProjectsLive } from "./projects/projects-live";
@@ -61,13 +65,20 @@ export const Routes = Layer.mergeAll(
 	Http,
 	AuthHttp,
 	InstallHttp,
-	DaemonSocket,
+	DaemonSocket.pipe(HttpRouter.provideRequest(PublishDomainLive)),
 	ImageHttp,
 	ImageCleanup,
 	OfflineServers,
+	MovedDeployments,
+	DomainChecks,
 	Rpc,
 ).pipe(
-	Layer.provide([BetterAuth.layer, GitHub.layer, Builder.layer]),
+	Layer.provide([
+		BetterAuth.layer,
+		GitHub.layer,
+		Builder.layer,
+		Cloudflare.layer,
+	]),
 	Layer.provide(Database),
 	Layer.provide([FetchHttpClient.layer, BunServices.layer]),
 );

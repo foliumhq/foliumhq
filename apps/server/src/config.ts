@@ -13,6 +13,12 @@ export const ServerConfig = Config.all({
 	boatApiKey: Config.option(Config.Redacted("BOAT_API_KEY")),
 	buildEmails: Config.option(Config.String("BUILD_EMAILS")),
 	imagesPath: Config.String("IMAGES_PATH").pipe(Config.withDefault("images")),
+	apps: Config.option(
+		Config.all({
+			domain: Config.String("APPS_DOMAIN"),
+			cloudflareToken: Config.Redacted("CLOUDFLARE_API_TOKEN"),
+		}),
+	),
 	databaseUrl: Config.Redacted("DATABASE_URL"),
 	hasPasswordSignIn: Config.Boolean("PASSWORD_SIGN_IN").pipe(
 		Config.withDefault(false),

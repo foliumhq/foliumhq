@@ -6,7 +6,8 @@ import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { asc, eq, getTableColumns } from "drizzle-orm";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { imports } from "../db/deploy-tables";
+import { imports, servers } from "../db/deploy-tables";
+import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
 import { startDeployment } from "../deployments/start-deployment";
@@ -45,6 +46,13 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.from(connections)
 			.innerJoin(services, eq(services.id, connections.from))
 			.where(eq(services.projectId, projectId));
+		const addresses = yield* db
+			.select({ ...getTableColumns(domains), address: servers.address })
+			.from(domains)
+			.innerJoin(services, eq(services.id, domains.serviceId))
+			.leftJoin(servers, eq(servers.id, domains.serverId))
+			.where(eq(services.projectId, projectId))
+			.orderBy(asc(domains.createdAt));
 		const latest = yield* findLatestDeployments(projectId);
 		const reading = yield* db
 			.select()
@@ -59,7 +67,16 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 					...service,
 					position: { column, row },
 					placement: { isAutomatic: isPlacementAutomatic, serverIds },
-					domains: [],
+					domains: addresses
+						.filter(({ serviceId }) => serviceId === service.id)
+						.map(({ address, ...domain }) => ({
+							...domain,
+							dnsHost: null,
+							records:
+								domain.isFolium || address === null
+									? []
+									: [{ type: "A" as const, name: domain.name, value: address }],
+						})),
 					deployment:
 						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
 				}),

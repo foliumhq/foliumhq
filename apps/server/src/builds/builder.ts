@@ -132,14 +132,14 @@ const make = Effect.gen(function* () {
 			const request = HttpClientRequest.get(url).pipe(
 				HttpClientRequest.setHeader("cookie", `_port_auth=${token}`),
 			);
-			const response = yield* http.execute(request).pipe(
-				Effect.filterOrFail(
-					({ status }) => status === 200,
+			yield* http.execute(request).pipe(
+				Effect.filterOrFail(({ status }) => status === 200),
+				Effect.flatMap(({ stream }) => Stream.run(stream, fs.sink(imagePath))),
+				Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }),
+				Effect.mapError(
 					() => new BuildFailed({ message: "Couldn’t fetch the built image" }),
 				),
-				Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }),
 			);
-			yield* Stream.run(response.stream, fs.sink(imagePath));
 		},
 		Effect.scoped,
 		Effect.timeoutOrElse({

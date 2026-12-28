@@ -1,0 +1,497 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "fc7523a9-09eb-4440-bafc-a28d5d21beab",
+	"prevIds": ["f3c1cf36-0d07-4ae0-8617-00c30fbb2498"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "domains"],
+			"writes": [
+				"s|tbl|public.domains",
+				"n|tbl|public.domains",
+				"e|tbl|public.domains",
+				"n|rel|public.domains",
+				"n|type|public.domains",
+				"n|rel|public.domains_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "tunnels"],
+			"writes": [
+				"s|tbl|public.tunnels",
+				"n|tbl|public.tunnels",
+				"e|tbl|public.tunnels",
+				"n|rel|public.tunnels",
+				"n|type|public.tunnels",
+				"n|rel|public.tunnels_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "servers", "address"],
+			"writes": [
+				"s|col|public.servers.address",
+				"n|col|public.servers.address",
+				"e|col|public.servers.address"
+			],
+			"reads": ["n|tbl|public.servers", "n|sch|public"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"domains",
+				"domains_service_id_index"
+			],
+			"writes": [
+				"s|idx|public.domains_service_id_index",
+				"n|idx|public.domains_service_id_index",
+				"e|idx|public.domains_service_id_index",
+				"n|rel|public.domains_service_id_index"
+			],
+			"reads": [
+				"n|tbl|public.domains",
+				"n|sch|public",
+				"n|col|public.domains.service_id"
+			]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": ["index", "public", "domains", "domains_name_index"],
+			"writes": [
+				"s|idx|public.domains_name_index",
+				"n|idx|public.domains_name_index",
+				"e|idx|public.domains_name_index",
+				"n|rel|public.domains_name_index"
+			],
+			"reads": [
+				"n|tbl|public.domains",
+				"n|sch|public",
+				"n|col|public.domains.name"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "domains"],
+			"writes": [
+				"s|fk|public.domains.domains_service_id_services_id_fkey",
+				"n|fk|public.domains.domains_service_id_services_id_fkey",
+				"e|fk|public.domains.domains_service_id_services_id_fkey",
+				"n|con|public.domains.domains_service_id_services_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.domains",
+				"n|sch|public",
+				"n|tbl|public.services",
+				"n|sch|public",
+				"n|col|public.domains.service_id",
+				"n|col|public.services.id",
+				"e|uniqueness|public.services.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "domains"],
+			"writes": [
+				"s|fk|public.domains.domains_server_id_servers_id_fkey",
+				"n|fk|public.domains.domains_server_id_servers_id_fkey",
+				"e|fk|public.domains.domains_server_id_servers_id_fkey",
+				"n|con|public.domains.domains_server_id_servers_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.domains",
+				"n|sch|public",
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.domains.server_id",
+				"n|col|public.servers.id",
+				"e|uniqueness|public.servers.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "tunnels"],
+			"writes": [
+				"s|fk|public.tunnels.tunnels_server_id_servers_id_fkey",
+				"n|fk|public.tunnels.tunnels_server_id_servers_id_fkey",
+				"e|fk|public.tunnels.tunnels_server_id_servers_id_fkey",
+				"n|con|public.tunnels.tunnels_server_id_servers_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.tunnels",
+				"n|sch|public",
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.tunnels.server_id",
+				"n|col|public.servers.id",
+				"e|uniqueness|public.servers.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "domains",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "tunnels",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "address",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "gen_random_uuid()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "service_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "server_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "name",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "is_folium",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "status",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "error",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "verified_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "published_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "created_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "tunnels",
+				"name": "server_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "tunnels",
+				"name": "tunnel_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "tunnels",
+				"name": "token",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "domains_service_id_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "service_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "domains_name_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "name",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "domains_service_id_services_id_fkey",
+				"nameExplicit": false,
+				"columns": ["service_id"],
+				"schemaTo": "public",
+				"tableTo": "services",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "domains_server_id_servers_id_fkey",
+				"nameExplicit": false,
+				"columns": ["server_id"],
+				"schemaTo": "public",
+				"tableTo": "servers",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "tunnels",
+				"name": "tunnels_server_id_servers_id_fkey",
+				"nameExplicit": false,
+				"columns": ["server_id"],
+				"schemaTo": "public",
+				"tableTo": "servers",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "domains_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "tunnels",
+				"name": "tunnels_pkey",
+				"columns": ["server_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		}
+	]
+}

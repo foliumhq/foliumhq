@@ -2,6 +2,7 @@ mod connection;
 mod containers;
 mod folium;
 mod protocol;
+mod proxy;
 mod register;
 
 use std::{env, error::Error, time::Duration};

@@ -1,5 +1,5 @@
 import { Writer } from "@foliumhq/live/live";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import {
 	deploymentLogs,
@@ -9,6 +9,8 @@ import {
 } from "../db/deploy-tables";
 import { beginPhase, endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
+import { failDomains } from "../domains/fail-domains";
+import { publishService } from "../domains/publish-service";
 import type { Report } from "./protocol";
 
 const findRunning = Effect.fn("findRunning")(function* (
@@ -57,6 +59,22 @@ const saveLoad = Effect.fn("saveLoad")(function* (
 	}
 });
 
+const saveAddress = Effect.fn("saveAddress")(function* (
+	serverId: string,
+	address: string,
+) {
+	const db = yield* Writer;
+	yield* db
+		.update(servers)
+		.set({ address })
+		.where(
+			and(
+				eq(servers.id, serverId),
+				or(isNull(servers.address), ne(servers.address, address)),
+			),
+		);
+});
+
 export const handleReport = Effect.fn("handleReport")(function* (
 	serverId: string,
 	report: Report,
@@ -65,6 +83,11 @@ export const handleReport = Effect.fn("handleReport")(function* (
 	if (report._tag === "Load") {
 		return yield* saveLoad(serverId, report.freePercent);
 	}
+
+	if (report._tag === "Address") {
+		return yield* saveAddress(serverId, report.address);
+	}
+	if (report._tag === "PortsTaken") return yield* failDomains(serverId);
 
 	const { deploymentId } = report;
 	for (const running of yield* findRunning(serverId, deploymentId)) {
@@ -100,6 +123,7 @@ export const handleReport = Effect.fn("handleReport")(function* (
 		}
 		if (report.step === "live") {
 			yield* update({ status: "live", start: yield* endPhase(start, "done") });
+			const { hasAddress } = yield* publishService(serviceId, serverId);
 			yield* db
 				.update(deployments)
 				.set({ status: "replaced" })
@@ -107,6 +131,7 @@ export const handleReport = Effect.fn("handleReport")(function* (
 					and(
 						eq(deployments.serviceId, serviceId),
 						eq(deployments.status, "live"),
+						hasAddress ? eq(deployments.serverId, serverId) : undefined,
 						ne(deployments.id, deploymentId),
 					),
 				);

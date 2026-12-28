@@ -40,6 +40,7 @@ export const servers = snakeCase.table(
 		status: text().$type<Server["status"]>().notNull(),
 		freePercent: integer().notNull().default(100),
 		error: text(),
+		address: text(),
 		credentialHash: text().notNull().unique(),
 		createdAt,
 	},

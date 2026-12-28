@@ -10,6 +10,8 @@ export const Workload = Schema.Struct({
 	port: Schema.NullOr(Schema.Int),
 	environment: Schema.Record(Schema.String, Schema.String),
 	volumePath: Schema.NullOr(Schema.String),
+	tunnelDomains: Schema.Array(Schema.String),
+	publicDomains: Schema.Array(Schema.String),
 });
 export type Workload = typeof Workload.Type;
 
@@ -26,10 +28,16 @@ export const Registered = Schema.Struct({
 	credential: Schema.String,
 });
 
-export const Desired = Schema.Struct({ workloads: Schema.Array(Workload) });
+export const Desired = Schema.Struct({
+	serverId: Schema.String,
+	workloads: Schema.Array(Workload),
+	tunnelToken: Schema.NullOr(Schema.String),
+});
 
 export const Report = Schema.Union([
 	Schema.TaggedStruct("Load", { freePercent: Schema.Int }),
+	Schema.TaggedStruct("Address", { address: Schema.String }),
+	Schema.TaggedStruct("PortsTaken", {}),
 	Schema.TaggedStruct("Progress", {
 		deploymentId: Schema.String,
 		step: Schema.Literals(["pulling", "starting", "live"]),

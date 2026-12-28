@@ -12,7 +12,7 @@ import { Api } from "../api";
 import { getImagePath } from "../builds/get-image";
 import { ServerConfig } from "../config";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
-import { findWorkloads } from "./find-workloads";
+import { findDesired } from "./find-desired";
 import { handleReport } from "./handle-report";
 import { hashToken } from "./hash-token";
 import { Desired, Report } from "./protocol";
@@ -60,8 +60,8 @@ export const DaemonSocket = HttpRouter.use((router) =>
 				const socket = yield* request.upgrade;
 				const { write } = yield* socket.writer;
 				const pull = yield* Socket.readerString(socket);
-				yield* live.query(findWorkloads(server.id)).pipe(
-					Stream.mapEffect((workloads) => encodeDesired({ workloads })),
+				yield* live.query(findDesired(server.id)).pipe(
+					Stream.mapEffect((desired) => encodeDesired(desired)),
 					Stream.runForEach(write),
 					Effect.forkScoped,
 				);
