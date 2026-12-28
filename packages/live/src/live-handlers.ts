@@ -36,22 +36,25 @@ type ScheduledActions<H> = {
 		: never;
 }[keyof H];
 
-export const toLayer = <R extends Rpc.Any, H extends Handlers<R>>(
-	group: RpcGroup.RpcGroup<R>,
-	handlers: H,
-): Layer.Layer<Rpc.ToHandler<R>, never, Live | ScheduledActions<H>> => {
-	const build = Effect.map(Live, (live) => {
-		const entries = [...group.requests].map(([tag, rpc]) => {
-			const { successSchema } = rpc as unknown as Rpc.AnyWithProps;
-			const isQuery = RpcSchema.isStreamSchema(successSchema);
-			const handler = (handlers as Handlers<R>)[tag as R["_tag"]] as Handler<R>;
-			const run = (payload: Rpc.Payload<R>) =>
-				isQuery
-					? live.query(handler(payload))
-					: live.mutation(handler(payload));
-			return [tag, run];
+export const toLayer =
+	<R extends Rpc.Any>(group: RpcGroup.RpcGroup<R>) =>
+	<H extends Handlers<R>>(
+		handlers: H,
+	): Layer.Layer<Rpc.ToHandler<R>, never, Live | ScheduledActions<H>> => {
+		const build = Effect.map(Live, (live) => {
+			const entries = [...group.requests].map(([tag, rpc]) => {
+				const { successSchema } = rpc as unknown as Rpc.AnyWithProps;
+				const isQuery = RpcSchema.isStreamSchema(successSchema);
+				const handler = (handlers as Handlers<R>)[
+					tag as R["_tag"]
+				] as Handler<R>;
+				const run = (payload: Rpc.Payload<R>) =>
+					isQuery
+						? live.query(handler(payload))
+						: live.mutation(handler(payload));
+				return [tag, run];
+			});
+			return Object.fromEntries(entries) as RpcGroup.HandlersFrom<R>;
 		});
-		return Object.fromEntries(entries) as RpcGroup.HandlersFrom<R>;
-	});
-	return group.toLayer(build) as Layer.Layer<Rpc.ToHandler<R>, never, Live>;
-};
+		return group.toLayer(build) as Layer.Layer<Rpc.ToHandler<R>, never, Live>;
+	};

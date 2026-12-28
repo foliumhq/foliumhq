@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { BunHttpServer, BunServices, BunSocket } from "@effect/platform-bun";
+import { BunHttpServer, BunSocket } from "@effect/platform-bun";
 import { PgClient } from "@effect/sql-pg";
 import { eq, sql as raw } from "drizzle-orm";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
@@ -13,13 +13,11 @@ import {
 	Queue,
 	Random,
 	Redacted,
-	Schedule,
 	Schema,
 	Scope,
 	Stream,
 } from "effect";
 import { HttpRouter } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
 	RpcClient,
 	RpcGroup,
@@ -32,6 +30,7 @@ import { Live, Reader, Writer } from "./live";
 import * as LiveClient from "./live-client";
 import * as LiveHandlers from "./live-handlers";
 import * as LiveRpc from "./live-rpc";
+import { makeTestPostgres } from "./test-postgres";
 
 const services = pgTable("services", {
 	id: text().primaryKey(),
@@ -41,6 +40,7 @@ const services = pgTable("services", {
 
 const pullImage = Action.make("PullImage", {
 	payload: { id: Schema.String, image: Schema.String },
+	success: Schema.String,
 });
 
 const PullImageLive = pullImage.toLayer({
@@ -83,7 +83,7 @@ class ServicesRpc extends RpcGroup.make(
 	}),
 ) {}
 
-const ServicesLive = LiveHandlers.toLayer(ServicesRpc, {
+const ServicesLive = LiveHandlers.toLayer(ServicesRpc)({
 	Image: Effect.fn("Image")(function* ({ id }) {
 		const db = yield* Reader;
 		const [service] = yield* db
@@ -111,43 +111,14 @@ const ServicesLive = LiveHandlers.toLayer(ServicesRpc, {
 	}),
 });
 
-let container = "";
-let url = "";
+const postgres = makeTestPostgres();
 
-const docker = (...args: ReadonlyArray<string>) =>
-	Effect.gen(function* () {
-		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-		const output = yield* spawner.string(ChildProcess.make("docker", args));
-		return output.trim();
-	}).pipe(Effect.provide(BunServices.layer));
+beforeAll(() => Effect.runPromise(postgres.start), 120_000);
 
-const startPostgres = Effect.gen(function* () {
-	container = yield* docker(
-		"run",
-		"-d",
-		"--rm",
-		"-e",
-		"POSTGRES_PASSWORD=live",
-		"-p",
-		"127.0.0.1::5432",
-		"postgres:18-alpine",
-	);
-	const address = yield* docker("port", container, "5432");
-	url = `postgres://postgres:live@${address}/postgres`;
-	yield* docker("exec", container, "pg_isready", "-h", "127.0.0.1").pipe(
-		Effect.repeat({
-			until: (output) => output.endsWith("accepting connections"),
-			schedule: Schedule.spaced("200 millis"),
-		}),
-	);
-});
-
-beforeAll(() => Effect.runPromise(startPostgres), 120_000);
-
-afterAll(() => Effect.runPromise(docker("stop", "-t", "1", container)));
+afterAll(() => Effect.runPromise(postgres.stop));
 
 const Database = Layer.unwrap(
-	Effect.sync(() => PgClient.layer({ url: Redacted.make(url) })),
+	Effect.sync(() => PgClient.layer({ url: Redacted.make(postgres.getUrl()) })),
 );
 const Tables = Layer.effectDiscard(
 	Effect.gen(function* () {

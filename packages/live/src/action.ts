@@ -32,12 +32,14 @@ const getMessage = (cause: Cause.Cause<unknown>) => {
 export const make = <
 	const Name extends string,
 	Payload extends Schema.Struct.Fields,
+	Success extends Schema.Top = Schema.Void,
 >(
 	name: Name,
-	{ payload }: { readonly payload: Payload },
+	{ payload }: { readonly payload: Payload; readonly success?: Success },
 ) => {
 	const options = { name, schema: Schema.Struct(payload) };
 	type Input = (typeof options.schema)["Type"];
+	type Result = Success["Type"];
 	const handler = Context.Service<Handler<Name>, true>(`live/Action/${name}`);
 
 	return {
@@ -48,7 +50,6 @@ export const make = <
 			yield* queue.offer(input);
 		}, Effect.orDie),
 		toLayer: <
-			A,
 			E,
 			R,
 			SuccessR extends MutationServices = never,
@@ -58,8 +59,8 @@ export const make = <
 			onSuccess = () => Effect.void,
 			onFailure,
 		}: {
-			readonly run: (input: Input) => Effect.Effect<A, E, R>;
-			readonly onSuccess?: (input: Input, result: A) => Mutation<SuccessR>;
+			readonly run: (input: Input) => Effect.Effect<Result, E, R>;
+			readonly onSuccess?: (input: Input, result: Result) => Mutation<SuccessR>;
 			readonly onFailure: (
 				input: Input,
 				error: ActionFailed,

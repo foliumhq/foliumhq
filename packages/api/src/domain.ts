@@ -33,7 +33,7 @@ export class DomainsRpc extends RpcGroup.make(
 	}),
 	authMutation("ConnectDnsHost", {
 		payload: { domainId: Schema.String },
-		success: Schema.Struct({ authorizeUrl: Schema.String }),
+		success: Schema.Struct({ authorizeUrl: Schema.NullOr(Schema.String) }),
 		error: NotFound,
 	}),
 	authMutation("RemoveDomain", {

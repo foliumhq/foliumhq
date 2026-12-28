@@ -44,6 +44,11 @@ export class DeploymentsRpc extends RpcGroup.make(
 		success: Schema.Array(Deployment),
 		error: NotFound,
 	}),
+	authMutation("Redeploy", {
+		payload: { serviceId: Schema.String },
+		success: Schema.Void,
+		error: NotFound,
+	}),
 	authMutation("CancelDeployment", {
 		payload: { deploymentId: Schema.String },
 		success: Schema.Void,

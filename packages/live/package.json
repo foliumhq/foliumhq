@@ -11,12 +11,12 @@
 		"test": "bun test"
 	},
 	"dependencies": {
+		"@effect/platform-bun": "catalog:",
 		"@effect/sql-pg": "catalog:",
 		"drizzle-orm": "1.0.0-rc.6",
 		"effect": "catalog:"
 	},
 	"devDependencies": {
-		"@effect/platform-bun": "catalog:",
 		"@foliumhq/config": "workspace:*"
 	}
 }
