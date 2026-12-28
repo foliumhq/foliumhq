@@ -37,7 +37,7 @@ FOLIUM_TOKEN=your-invite-code
 
 Run `bun run dev` at the root. The API migrates Postgres at startup. The dashboard proxies `/api` to port 3000. Set `FOLIUM_API` in `apps/dashboard/.env.local` if the API uses a different address. Set `BETTER_AUTH_URL` to the exact dashboard origin.
 
-The marketing site's **Sign in** link opens the standalone dashboard. Set `VITE_DASHBOARD_URL` in `apps/site/.env.local` to override the default dashboard URL, `http://localhost:3002` in development or `https://app.foliumhq.com` in production. Serve `apps/dashboard/dist` separately and proxy `/api` on that origin to the server with WebSocket upgrades enabled.
+Set `VITE_DASHBOARD_URL` when building the marketing site to enable **Sign in** and **Open workspace**. Development defaults to `http://localhost:3002`. Without a configured URL the production site links to the demo. Serve `apps/dashboard/dist` separately and proxy `/api` on that origin to the server with WebSocket upgrades enabled.
 
 Open the [dashboard](http://localhost:3002), choose **Create account** and enter the invite code from `FOLIUM_TOKEN`. Create a project with **New project**, then choose **Connect server**. Save the server token shown once. Repeat for each new server.
 
@@ -58,7 +58,9 @@ On the project canvas, click **Add service**. Choose a server, stage a Docker im
 
 To move a service, edit its server, stage the change and deploy. The previous container keeps serving until the destination reports healthy. An offline source daemon removes its old container when it reconnects. Moving a service starts a new container and does not copy local files or redirect traffic to its new loopback address.
 
-The daemon uses a local image if present or pulls a public image. Use a new tag or digest for each build. The app must return HTTP 2xx or 3xx at `/` within 30 seconds. Failed replacements leave the previous container running.
+To stop and remove a deployed service, open its editor and confirm **Remove service**. An offline daemon removes the container when it reconnects.
+
+The daemon uses a local image if present or pulls a public image. Untagged images default to `latest`. Use a new tag or digest for each build. The app must return HTTP 2xx or 3xx at `/` within 30 seconds. Failed replacements leave the previous container running.
 
 Postgres keeps every approved revision. A new subscriber gets the current snapshot, then changes after commit. A reconnect skips superseded revisions per service. Docker events wake the daemon when a live container exits.
 

@@ -22,6 +22,7 @@ const Message = UiSchema.TaggedEnum({
 	ClickedAdd: {},
 	ClickedEdit: { service: Service },
 	ClosedEditor: {},
+	RequestedRemove: {},
 	SelectedServer: { serverId: Schema.String },
 	TypedName: { name: Schema.String },
 	TypedImage: { image: Schema.String },
@@ -92,6 +93,7 @@ const Canvas = Html.component({
 						port: "80",
 						serverId: defaultServer,
 						target: null,
+						removing: false,
 					},
 					error: "",
 				}),
@@ -105,10 +107,15 @@ const Canvas = Html.component({
 						port: String(application.port),
 						serverId: application.serverId ?? defaultServer,
 						target: { id: service.id, version: service.version },
+						removing: false,
 					},
 					error: "",
 				});
 			},
+			RequestedRemove: () =>
+				editor
+					? $.evolve({ editor: { ...editor, removing: true }, error: "" })
+					: model,
 			ClosedEditor: () => $.evolve({ editor: null, error: "" }),
 			SelectedServer: ({ serverId }) =>
 				editor ? $.evolve({ editor: { ...editor, serverId } }) : model,
@@ -120,6 +127,8 @@ const Canvas = Html.component({
 				editor ? $.evolve({ editor: { ...editor, port } }) : model,
 			Submitted: () => {
 				if (!editor) return model;
+				if (editor.target && editor.removing)
+					return save({ _tag: "Remove", ...editor.target });
 				const application = {
 					image: editor.image.trim(),
 					port: Number(editor.port),
@@ -169,9 +178,8 @@ const Canvas = Html.component({
 		);
 		const disabled = waiting || h.isRunning(ChangeEnvironment);
 		const target = editor?.target;
-		const stale =
-			target &&
-			services.find((s) => s.id === target.id)?.version !== target.version;
+		const editing = services.find((s) => s.id === target?.id);
+		const stale = target && editing?.version !== target.version;
 		const columns = compact
 			? 1
 			: Math.min(3, Math.ceil(Math.sqrt(services.length)));
@@ -277,7 +285,9 @@ const Canvas = Html.component({
 					onName: (name) => Message.TypedName({ name }),
 					onImage: (image) => Message.TypedImage({ image }),
 					onPort: (port) => Message.TypedPort({ port }),
-					onStage: Message.Submitted(),
+					canRemove: Boolean(editing?.desired),
+					onRemove: Message.RequestedRemove(),
+					onSubmit: Message.Submitted(),
 				}),
 		);
 	},

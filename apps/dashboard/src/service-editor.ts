@@ -8,6 +8,7 @@ import type { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 
 export const Editor = Schema.Struct({
+	removing: Schema.Boolean,
 	target: Schema.NullOr(
 		Schema.Struct({ id: Schema.String, version: Schema.String }),
 	),
@@ -28,7 +29,9 @@ export type ServiceEditorProps<M> = {
 	onImage: (image: string) => M;
 	onPort: (port: string) => M;
 	onClose: M;
-	onStage: M;
+	canRemove: boolean;
+	onRemove: M;
+	onSubmit: M;
 };
 
 export function ServiceEditor<M>(
@@ -44,7 +47,9 @@ export function ServiceEditor<M>(
 		onImage,
 		onPort,
 		onClose,
-		onStage,
+		canRemove,
+		onRemove,
+		onSubmit,
 	}: ServiceEditorProps<M>,
 ) {
 	return Dialog(h, {
@@ -78,87 +83,108 @@ export function ServiceEditor<M>(
 										.children(editor.target ? editor.name : "Add service"),
 									h.form
 										.class("grid gap-4")
-										.on("submit", onStage)
+										.on("submit", onSubmit)
 										.children(
-											h.label(
-												"Docker image",
-												dialog
-													.initialFocus(h.input)
-													.attrs({
-														required: "",
-														placeholder: "nginx:alpine",
-														autocapitalize: "none",
-														spellcheck: "false",
-													})
-													.value(editor.image)
-													.on("input", ({ value }) => onImage(value)),
-											),
-											h.div.class("flex gap-3").children(
-												!editor.target &&
-													h.label.class("min-w-0 flex-1").children(
-														"Name",
-														h.input
-															.attrs({
-																placeholder: suggestedName,
-																autocapitalize: "none",
-																spellcheck: "false",
-															})
-															.value(editor.name)
-															.on("input", ({ value }) => onName(value)),
-													),
-												h.label.class("w-24").children(
-													"Port",
-													h.input
-														.attrs({
-															type: "number",
-															required: "",
-															min: "1",
-															max: "65535",
-														})
-														.value(editor.port)
-														.on("input", ({ value }) => onPort(value)),
-												),
-											),
-											servers.length > 0 &&
-												h.label(
-													"Server",
-													h.select
-														.attr("required", "")
-														.value(editor.serverId ?? "")
-														.on("change", ({ value }) => onServer(value))
-														.children(
-															!editor.serverId &&
-																h.option
-																	.attr("value", "")
-																	.children("Choose server"),
-															servers.map((server) =>
-																h.option
-																	.key(server.id)
-																	.attr("value", server.id)
-																	.children(server.name),
+											editor.removing
+												? h.p("Remove this service and stop its container?")
+												: [
+														h.label(
+															"Docker image",
+															dialog
+																.initialFocus(h.input)
+																.attrs({
+																	required: "",
+																	placeholder: "nginx:alpine",
+																	autocapitalize: "none",
+																	spellcheck: "false",
+																})
+																.value(editor.image)
+																.on("input", ({ value }) => onImage(value)),
+														),
+														h.div.class("flex gap-3").children(
+															!editor.target &&
+																h.label.class("min-w-0 flex-1").children(
+																	"Name",
+																	h.input
+																		.attrs({
+																			placeholder: suggestedName,
+																			autocapitalize: "none",
+																			spellcheck: "false",
+																		})
+																		.value(editor.name)
+																		.on("input", ({ value }) => onName(value)),
+																),
+															h.label.class("w-24").children(
+																"Port",
+																h.input
+																	.attrs({
+																		type: "number",
+																		required: "",
+																		min: "1",
+																		max: "65535",
+																	})
+																	.value(editor.port)
+																	.on("input", ({ value }) => onPort(value)),
 															),
 														),
-												),
+														servers.length > 0 &&
+															h.label(
+																"Server",
+																h.select
+																	.attr("required", "")
+																	.value(editor.serverId ?? "")
+																	.on("change", ({ value }) => onServer(value))
+																	.children(
+																		!editor.serverId &&
+																			h.option
+																				.attr("value", "")
+																				.children("Choose server"),
+																		servers.map((server) =>
+																			h.option
+																				.key(server.id)
+																				.attr("value", server.id)
+																				.children(server.name),
+																		),
+																	),
+															),
+													],
 											error && h.p.attr("role", "alert").children(error),
-											h.div.class("mt-1 flex justify-end gap-2").children(
-												dialog
-													.close(
+											h.div
+												.class("mt-1 flex flex-wrap justify-end gap-2")
+												.children(
+													canRemove &&
+														!editor.removing &&
 														h.button
+															.attr("type", "button")
 															.class(
-																buttonVariants({
-																	variant: "ghost",
-																	size: "sm",
-																}),
+																"mr-auto cursor-pointer text-xs text-destructive",
 															)
-															.attr("type", "button"),
-													)
-													.children("Cancel"),
-												h.button
-													.class(buttonVariants({ size: "sm" }))
-													.attr("type", "submit")
-													.disabled(disabled)
-													.children("Stage changes"),
-											),
+															.disabled(disabled)
+															.on("click", onRemove)
+															.children("Remove service"),
+
+													dialog
+														.close(
+															h.button
+																.class(
+																	buttonVariants({
+																		variant: "ghost",
+																		size: "sm",
+																	}),
+																)
+																.attr("type", "button"),
+														)
+														.children("Cancel"),
+													h.button
+														.class(buttonVariants({ size: "sm" }))
+														.attr("type", "submit")
+														.disabled(disabled)
+														.children(
+															editor.removing
+																? "Confirm removal"
+																: "Stage changes",
+														),
+												),
 										),
 								),
 						),

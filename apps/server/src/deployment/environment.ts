@@ -50,12 +50,16 @@ export const openEnvironment = Effect.gen(function* () {
 			return sql`INSERT INTO services (workspace_id,project_id,name,staged,staged_server_id)
 				SELECT workspace_id,id,${input.name},${sql.json(application)},${serverId}::uuid FROM projects
 				WHERE workspace_id=${workspaceId} AND id=${projectId} AND ${placement(serverId)}
-				ON CONFLICT (project_id,name) DO NOTHING RETURNING id`;
+				ON CONFLICT (project_id,name) WHERE removed_at IS NULL DO NOTHING RETURNING id`;
 		}
-		const service = sql`workspace_id=${workspaceId} AND project_id=${projectId} AND id=${input.id}`;
+		const service = sql`workspace_id=${workspaceId} AND project_id=${projectId} AND id=${input.id} AND removed_at IS NULL`;
 		if (input._tag === "Move")
 			return sql`UPDATE services SET position=${sql.json(input.position)} WHERE ${service} RETURNING id`;
 		const target = sql`${service} AND version = ${input.version}`;
+		if (input._tag === "Remove") {
+			return sql`UPDATE services SET removed_at=now(),desired=NULL,actual=NULL,staged=NULL,staged_server_id=NULL,version=gen_random_uuid()
+				WHERE ${target} AND desired IS NOT NULL RETURNING id`;
+		}
 		if (input._tag === "Deploy") {
 			return sql`
 				WITH release AS (

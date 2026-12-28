@@ -72,7 +72,7 @@ export const openWorkspaces = Effect.gen(function* () {
 				FROM services s LEFT JOIN deployments d ON d.revision=s.desired
 				LEFT JOIN deployments a ON a.revision=(s.actual #>> '{active,revision}')::uuid
 				CROSS JOIN LATERAL (VALUES(s.staged_server_id),(d.server_id),(a.server_id)) placement(server_id)
-				WHERE s.project_id=p.id
+				WHERE s.project_id=p.id AND s.removed_at IS NULL
 			) counts WHERE p.workspace_id=w.id),'[]') AS projects,
 			COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name) ORDER BY name)
 				FROM servers WHERE workspace_id=w.id),'[]') AS servers,
@@ -84,7 +84,7 @@ export const openWorkspaces = Effect.gen(function* () {
 			) ORDER BY s.created_at,s.id)
 				FROM services s LEFT JOIN deployments d ON d.revision=s.desired
 				LEFT JOIN deployments a ON a.revision=(s.actual #>> '{active,revision}')::uuid AND a.service_id=s.id
-				WHERE s.workspace_id=w.id AND s.project_id=${projectId}),'[]') AS services
+				WHERE s.workspace_id=w.id AND s.project_id=${projectId} AND s.removed_at IS NULL),'[]') AS services
 		FROM workspaces w WHERE w.id=${workspaceId}
 	`.pipe(
 			Effect.flatMap(([row]) =>

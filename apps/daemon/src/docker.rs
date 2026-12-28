@@ -46,7 +46,12 @@ pub async fn remove(docker: &Docker, revision: Uuid) -> Result<()> {
 }
 
 async fn create(docker: &Docker, deployment: &Deployment) -> Result<()> {
-    let image = deployment.image.to_string();
+    let mut image = deployment.image.to_string();
+    let name = image.rsplit('/').next().unwrap_or_default();
+    if !name.contains([':', '@']) {
+        image.push_str(":latest");
+    }
+    ensure!(!image.ends_with([':', '@']), "Missing image tag or digest");
     match docker
         .inspect_image(
             &image,

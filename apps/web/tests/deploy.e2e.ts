@@ -3,10 +3,6 @@ import { expect } from "e2e";
 
 test("a visitor simulates a deploy in the demo", async ({ app, screen }) => {
 	await app.open("/");
-	await expect(screen.getByRole("link", "Sign in")).toHaveAttribute(
-		"href",
-		/^https?:\/\//u,
-	);
 	await screen.getByRole("link", "Try the demo").first().tap();
 	await expect(screen.getByRole("button", "Back to site")).toBeVisible();
 

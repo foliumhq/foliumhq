@@ -11,7 +11,13 @@ export const openAuth = Effect.gen(function* () {
 	const secret = yield* Config.NonEmptyString("BETTER_AUTH_SECRET");
 	const invitation = yield* Config.NonEmptyString("FOLIUM_TOKEN");
 	const database = yield* Effect.acquireRelease(
-		Effect.sync(() => new Pool({ connectionString })),
+		Effect.sync(() => {
+			const pool = new Pool({ connectionString });
+			pool.on("error", (error) =>
+				console.error("Postgres connection lost", error.message),
+			);
+			return pool;
+		}),
 		(pool) => Effect.promise(() => pool.end()),
 	);
 	const auth = betterAuth({

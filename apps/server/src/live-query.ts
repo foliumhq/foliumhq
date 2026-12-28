@@ -35,7 +35,7 @@ export const liveQuery = Effect.gen(function* () {
 		Effect.retry(
 			Schedule.min([
 				Schedule.exponential("1 second"),
-				Schedule.spaced("30 seconds"),
+				Schedule.spaced("5 seconds"),
 			]),
 		),
 		Effect.forkScoped,

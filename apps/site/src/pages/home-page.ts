@@ -5,7 +5,7 @@ import { Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import { ArrowRight } from "lucide";
-import { Hero } from "#components/site/hero";
+import { Hero, HeroLaunchRef } from "#components/site/hero";
 import { pageHead } from "#components/site/page-head";
 import { Questions } from "#components/site/questions";
 import { SiteFooter } from "#components/site/site-footer";
@@ -22,7 +22,7 @@ const Slot = Schema.Struct({
 	height: Schema.Finite,
 });
 
-const Opener = Schema.Literals(["header", "workspace"]);
+const Opener = Schema.Literals(["header", "hero", "workspace"]);
 type Opener = typeof Opener.Type;
 
 export const HomePageMessage = UiSchema.TaggedEnum({
@@ -40,6 +40,7 @@ const SlotRef = Html.ref("WorkspaceSlot", "section");
 
 const openerRefs = {
 	header: HeaderLaunchRef,
+	hero: HeroLaunchRef,
 	workspace: null,
 } satisfies Record<Opener, unknown>;
 
@@ -161,6 +162,7 @@ export const HomePage = Html.component({
 			h.main(
 				Hero(h, {
 					isInert: isExpanded,
+					onLaunch: HomePageMessage.RequestedWorkspace({ opener: "hero" }),
 					onWatch: HomePageMessage.ClickedWatch(),
 				}),
 				h.section

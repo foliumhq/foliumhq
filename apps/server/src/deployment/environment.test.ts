@@ -92,7 +92,8 @@ test.skipIf(!database)(
 			});
 			const [both] = yield* pull;
 			const other = both.at(-1);
-			expect(other?.desired?.serviceId).toBe(b.id);
+			if (!other) throw new Error("Missing second service");
+			expect(other.desired?.serviceId).toBe(b.id);
 			yield* environment.change({
 				_tag: "Stage",
 				id: a.id,
@@ -138,7 +139,30 @@ test.skipIf(!database)(
 				Effect.flatMap(Effect.fromOption),
 			);
 			expect(latest).toEqual(updated);
-			expect(latest.find((s) => s.id === a.id)?.desired?.port).toBe(8080);
+			const current = latest.find((s) => s.id === a.id);
+			if (!current?.desired) throw new Error("Missing replacement");
+			expect(current.desired.port).toBe(8080);
+			expect(
+				yield* environment.change({
+					_tag: "Remove",
+					id: a.id,
+					version: a.version,
+				}),
+			).toHaveLength(0);
+			yield* environment.change({
+				_tag: "Remove",
+				id: a.id,
+				version: current.version,
+			});
+			const [remaining] = yield* pull;
+			expect(remaining).toEqual([other]);
+			const assigned = yield* Stream.runHead(
+				db.watchServer(workspace, token),
+			).pipe(Effect.flatMap(Effect.fromOption));
+			expect(assigned?.map((d) => d.serviceId)).toEqual([b.id]);
+			expect(
+				yield* environment.change({ _tag: "Add", name: a.name, application }),
+			).toHaveLength(1);
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(PgClient.layer({ url: Redacted.make(database) })),

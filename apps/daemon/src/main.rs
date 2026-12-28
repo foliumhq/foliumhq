@@ -177,7 +177,7 @@ async fn reconcile(
                 result?;
                 deployments.borrow_and_update().clone()
             },
-            () = monitor(&docker, live.as_ref()) => {
+            () = monitor(&docker, live.as_ref(), active.is_some()) => {
                 let Some(app) = &live else { continue };
                 Some(app.clone())
             }
@@ -252,10 +252,13 @@ async fn reconcile(
     }
 }
 
-async fn monitor(docker: &Docker, live: Option<&Deployment>) {
+async fn monitor(docker: &Docker, live: Option<&Deployment>, healthy: bool) {
     let Some(app) = live else {
         return std::future::pending().await;
     };
+    if !healthy {
+        return sleep(Duration::from_secs(5)).await;
+    }
     if let Err(error) = docker::wait_for_change(docker, app.revision).await {
         eprintln!("Docker events: {error}");
         sleep(Duration::from_secs(5)).await;

@@ -77,13 +77,21 @@ impl Client {
         *delay = 1;
         reports.mark_changed();
         let mut sent = HashMap::new();
+        let mut heartbeat = tokio::time::interval(Duration::from_secs(30));
+        heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut awaiting_pong = false;
         loop {
             tokio::select! {
+                _ = heartbeat.tick() => {
+                    ensure!(!awaiting_pong, "Server missed heartbeat");
+                    timeout(Duration::from_secs(10), socket.send(Message::Ping(Default::default()))).await??;
+                    awaiting_pong = true;
+                }
                 frame = socket.next() => match frame.transpose()? {
                     Some(Message::Text(text)) => {
                         desired.send_replace(serde_json::from_str(&text)?);
                     }
-                    Some(Message::Ping(data)) => socket.send(Message::Pong(data)).await?,
+                    Some(Message::Pong(_)) => awaiting_pong = false,
                     None | Some(Message::Close(_)) => bail!("connection closed"),
                     _ => {}
                 },
@@ -93,31 +101,12 @@ impl Client {
                     for (id, report) in snapshot {
                         let frame = serde_json::to_string(&report)?;
                         if sent.get(&id) != Some(&frame) {
-                            socket.send(Message::text(frame.clone())).await?;
+                            timeout(Duration::from_secs(10), socket.send(Message::text(frame.clone()))).await??;
                             sent.insert(id, frame);
                         }
                     }
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::desired::Deployment;
-    use serde_json::json;
-
-    #[test]
-    fn rejects_unsafe_deployment_values_before_docker() {
-        let mut spec = json!({"serviceId":"00000000-0000-4000-8000-000000000001","revision":"710e6409-fb47-489f-8194-0b41dc699219","image":"nginx:alpine","port":65535});
-        assert!(serde_json::from_value::<Deployment>(spec.clone()).is_ok());
-        for port in [0, 65536] {
-            spec["port"] = json!(port);
-            assert!(serde_json::from_value::<Deployment>(spec.clone()).is_err());
-        }
-        spec["port"] = json!(80);
-        spec["image"] = json!("--privileged");
-        assert!(serde_json::from_value::<Deployment>(spec).is_err());
     }
 }

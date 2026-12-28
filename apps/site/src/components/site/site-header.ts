@@ -30,7 +30,7 @@ export function SiteHeader<M>(
 				h.a.class("max-sm:hidden").attr("href", "/#how").children("Product"),
 				h.a.class("max-sm:hidden").attr("href", "/pricing").children("Pricing"),
 				h.a.class("max-sm:hidden").attr("href", "/#questions").children("FAQ"),
-				h.a.attr("href", dashboardUrl).children("Sign in"),
+				dashboardUrl && h.a.attr("href", dashboardUrl).children("Sign in"),
 				onLaunch === undefined
 					? launch
 					: launch.on("click", onLaunch, { preventDefault: true }),

@@ -131,5 +131,11 @@ export const migrate = Migrator.make({})({
 			yield* sql`CREATE INDEX deployments_server ON deployments(server_id,service_id)`;
 			yield* sql`ALTER TABLE projects DROP COLUMN server_id`;
 		}),
+		"0005_remove_service": Effect.gen(function* () {
+			const sql = yield* SqlClient.SqlClient;
+			yield* sql`ALTER TABLE services ADD COLUMN removed_at timestamptz,
+				DROP CONSTRAINT services_project_id_name_key`;
+			yield* sql`CREATE UNIQUE INDEX service_names ON services(project_id,name) WHERE removed_at IS NULL`;
+		}),
 	}),
 });

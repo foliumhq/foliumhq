@@ -89,6 +89,7 @@ export const Change = Schema.Union([
 	Schema.TaggedStruct("Move", { id: Revision, position: Position }),
 	Schema.TaggedStruct("Stage", { ...target, application: Staged }),
 	Schema.TaggedStruct("Discard", target),
+	Schema.TaggedStruct("Remove", target),
 	Schema.TaggedStruct("Deploy", target),
 ]);
 export type Change = typeof Change.Type;
