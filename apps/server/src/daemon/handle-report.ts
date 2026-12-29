@@ -13,6 +13,7 @@ import { placeDeployments } from "../deployments/place-deployments";
 import { failDomains } from "../domains/fail-domains";
 import { publishService } from "../domains/publish-service";
 import type { Report } from "./protocol";
+import { saveMesh } from "./save-mesh";
 
 const findRunning = Effect.fn("findRunning")(function* (
 	serverId: string,
@@ -74,14 +75,6 @@ const saveAddress = Effect.fn("saveAddress")(function* (
 				or(isNull(servers.address), ne(servers.address, address)),
 			),
 		);
-});
-
-const saveMesh = Effect.fn("saveMesh")(function* (
-	serverId: string,
-	mesh: { readonly meshKey: string; readonly localAddress: string },
-) {
-	const db = yield* Writer;
-	yield* db.update(servers).set(mesh).where(eq(servers.id, serverId));
 });
 
 export const handleReport = Effect.fn("handleReport")(function* (

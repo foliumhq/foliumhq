@@ -88,7 +88,9 @@ pub fn apply(mesh: &Mesh, key: &Key) -> Result<()> {
         .map_err(|_| "Connecting to the other servers crashed")??;
 
     for network in &mesh.networks {
-        ensure_tunnel(mesh, network)?;
+        if let Err(error) = ensure_tunnel(mesh, network) {
+            eprintln!("Couldn’t connect {}: {error}", get_bridge(network.number));
+        }
     }
     Ok(())
 }

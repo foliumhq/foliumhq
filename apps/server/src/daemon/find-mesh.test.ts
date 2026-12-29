@@ -7,9 +7,9 @@ import { organizations } from "../db/auth-tables";
 import { Database } from "../db/database";
 import { deployments, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
-import { assignPrivateAddresses } from "../deployments/assign-private-addresses";
 import { pending } from "../deployments/phase";
 import { findDesired } from "./find-desired";
+import { saveMesh } from "./save-mesh";
 
 const postgres = makeTestPostgres();
 
@@ -47,7 +47,6 @@ const saveServers = Effect.gen(function* () {
 			status: "online" as const,
 			credentialHash: id,
 			address: `${id}-address`,
-			meshKey: `${id}-key`,
 		})),
 	);
 });
@@ -81,7 +80,6 @@ const saveProject = Effect.fn(function* (
 			start: pending,
 		});
 	}
-	yield* assignPrivateAddresses(projectId);
 });
 
 test(
@@ -94,6 +92,14 @@ test(
 			yield* live.mutation(
 				saveProject("secret", { vault: "cloud", admin: "idle" }),
 			);
+			for (const id of ["home", "cloud", "idle"]) {
+				yield* live.mutation(
+					saveMesh(id, {
+						meshKey: `${id}-key`,
+						localAddress: "192.168.0.2",
+					}),
+				);
+			}
 			const home = yield* live.read(findDesired("home"));
 			const cloud = yield* live.read(findDesired("cloud"));
 			const getAddress = (name: string) =>

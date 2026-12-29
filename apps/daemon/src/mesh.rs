@@ -36,9 +36,10 @@ pub struct Saved {
 impl Saved {
     pub fn load(state_dir: &str) -> Result<Self> {
         let path = Path::new(state_dir).join("mesh-key");
-        let key = match fs::read_to_string(&path) {
-            Ok(key) => Key::from_base64(&key)?,
-            Err(_) => {
+        let saved_key = fs::read_to_string(&path).ok();
+        let key = match saved_key.and_then(|key| Key::from_base64(&key).ok()) {
+            Some(key) => key,
+            None => {
                 let key = Key::generate_private();
                 write_private(&path, &key.to_base64())?;
                 key
@@ -128,14 +129,24 @@ async fn watch(key: &Key, desired: &mut Receiver<Option<ProtocolDesired>>) -> Re
 
 async fn apply(docker: &Docker, key: &Key, desired: &ProtocolDesired) -> Result<()> {
     let mesh = &desired.mesh;
-    remove_unwanted(docker, mesh).await?;
+    if let Err(error) = remove_unwanted(docker, mesh).await {
+        eprintln!("Couldn’t remove an old network: {error}");
+    }
     if mesh.networks.is_empty() {
         spawn_blocking(link::remove).await??;
     } else {
+        let mut networks = Vec::new();
         for network in &mesh.networks {
-            ensure_network(docker, network).await?;
+            match ensure_network(docker, network).await {
+                Ok(()) => networks.push(network.clone()),
+                Err(error) => eprintln!("Couldn’t create {}: {error}", get_name(network)),
+            }
         }
-        let (key, mesh) = (key.clone(), mesh.clone());
+        let key = key.clone();
+        let mesh = Mesh {
+            networks,
+            ..mesh.clone()
+        };
         spawn_blocking(move || link::apply(&mesh, &key)).await??;
     }
 

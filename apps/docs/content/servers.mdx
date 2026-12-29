@@ -67,6 +67,7 @@ When a project has services on more than one server, Folium connects those serve
 - Traffic goes straight from one server to the other, encrypted, and never through Folium.
 - Each server makes its own private key and never sends it. Folium only passes along the public ones.
 - Only services in the same project reach each other. The network doesn't open anything else on your servers.
+- Keeping projects apart relies on trusting your servers: someone with root on a connected server could reach other projects on the servers it's connected to.
 - Folium decides which servers are in the network, so whoever controls your Folium controls that too.
 
 Both servers can keep every port closed, but each has to find the other. That works when they have a public address, share a local network, or sit behind a router that keeps port `51840` as it is. If both are behind stricter routers, they can't connect yet. To check a server, run `journalctl -u foliumd` and `ip netns exec folium wg` on it (`wg` is in the `wireguard-tools` package).
