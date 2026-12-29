@@ -30,6 +30,8 @@ import { PublishDomainLive } from "./domains/publish-domain";
 import { MovedDeployments } from "./domains/retire-moved";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
+import { PreviewHttp } from "./previews/preview-http";
+import { Previews } from "./previews/take-next-preview";
 import { ProjectsLive } from "./projects/projects-live";
 import { GitHub } from "./repos/github";
 import { ReadRepoLive } from "./repos/read-repo";
@@ -74,6 +76,8 @@ export const Routes = Layer.mergeAll(
 	MovedDeployments,
 	DomainChecks,
 	PurgeDeleted,
+	PreviewHttp,
+	Previews,
 	Rpc,
 ).pipe(
 	Layer.provide([

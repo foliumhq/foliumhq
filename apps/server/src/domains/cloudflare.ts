@@ -27,10 +27,9 @@ const make = Effect.gen(function* () {
 	);
 	const { apps } = yield* ServerConfig;
 
-	const call = Effect.fnUntraced(function* <A>(
+	const send = Effect.fnUntraced(function* (
 		method: HttpMethod.HttpMethod,
 		path: string,
-		schema: Schema.Codec<A, unknown>,
 		body?: unknown,
 	) {
 		if (Option.isNone(apps)) {
@@ -46,15 +45,22 @@ const make = Effect.gen(function* () {
 				? (request) => request
 				: HttpClientRequest.bodyJsonUnsafe(body),
 		);
-		const { result } = yield* http
-			.execute(request)
-			.pipe(
-				Effect.flatMap(
-					HttpClientResponse.schemaBodyJson(Schema.Struct({ result: schema })),
-				),
-				Effect.scoped,
-				Effect.timeout("15 seconds"),
-			);
+		return yield* http.execute(request);
+	});
+
+	const call = Effect.fnUntraced(function* <A>(
+		method: HttpMethod.HttpMethod,
+		path: string,
+		schema: Schema.Codec<A, unknown>,
+		body?: unknown,
+	) {
+		const { result } = yield* send(method, path, body).pipe(
+			Effect.flatMap(
+				HttpClientResponse.schemaBodyJson(Schema.Struct({ result: schema })),
+			),
+			Effect.scoped,
+			Effect.timeout("15 seconds"),
+		);
 		return result;
 	});
 
@@ -176,7 +182,31 @@ const make = Effect.gen(function* () {
 		}
 	});
 
-	return { openTunnel, pointToTunnel, removeAddress, closeTunnel };
+	const takeScreenshot = Effect.fn("Cloudflare.takeScreenshot")(function* (
+		url: string,
+	) {
+		const { account } = yield* findZone();
+		const path = `/accounts/${account.id}/browser-run/screenshot`;
+		const image = yield* send("POST", path, {
+			url,
+			viewport: { width: 1280, height: 720, deviceScaleFactor: 0.8 },
+			gotoOptions: { waitUntil: "networkidle2", timeout: 20_000 },
+			screenshotOptions: { type: "webp", quality: 80 },
+		}).pipe(
+			Effect.flatMap(({ arrayBuffer }) => arrayBuffer),
+			Effect.scoped,
+			Effect.timeout("1 minute"),
+		);
+		return Buffer.from(image);
+	});
+
+	return {
+		openTunnel,
+		pointToTunnel,
+		removeAddress,
+		closeTunnel,
+		takeScreenshot,
+	};
 });
 
 export class Cloudflare extends Context.Service<
