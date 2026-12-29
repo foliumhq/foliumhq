@@ -29,6 +29,14 @@ export const saveSettings = Effect.fn("saveSettings")(function* (
 			message: "Write the health check as a path, like /health",
 		});
 	}
+	const isTooLong =
+		(startCommand?.length ?? 0) > 2_000 || (healthPath?.length ?? 0) > 500;
+	if (isTooLong) {
+		return yield* new Unavailable({
+			message:
+				"That’s too long. A start command fits 2,000 characters and a health check 500",
+		});
+	}
 	const branch = toSetting(newBranch ?? null);
 	const source =
 		service.source._tag === "Repo" && branch !== null
