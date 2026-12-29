@@ -18,6 +18,7 @@ export type DemoState = {
 	projects: ReadonlyArray<Project>;
 	servers: ReadonlyArray<Server & { organizationId: string }>;
 	logs: ReadonlyMap<string, ReadonlyArray<LogLine>>;
+	variables: ReadonlyMap<string, string>;
 	deploymentCount: number;
 };
 
@@ -502,6 +503,19 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						...service,
 						placement,
 					})),
+				);
+			}),
+			Variables: ({ serviceId }) =>
+				watch(({ variables }) => variables.get(serviceId) ?? ""),
+			SetVariables: Effect.fnUntraced(function* ({ serviceId, variables }) {
+				const { service } = yield* findService(serviceId);
+				yield* SubscriptionRef.update(state, (current) => ({
+					...current,
+					variables: new Map(current.variables).set(serviceId, variables),
+				}));
+				yield* startDeployment(
+					serviceId,
+					service.deployment === null ? null : service.deployment.commit,
 				);
 			}),
 			MoveService: Effect.fnUntraced(function* ({ serviceId, position }) {

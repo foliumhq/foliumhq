@@ -3,18 +3,27 @@ import { Button } from "@foliumhq/ui/components/button";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import type { Html } from "effect/ui/html";
+import { isDeploying } from "#domain/projects/service-status";
 
 export type ServiceActionsProps<M> = {
 	service: Service;
 	node: FlowNode;
 	isAbove: boolean;
 	onAddDomain: M;
+	onOpenVariables: M;
 	onRedeploy: M;
 };
 
 export function ServiceActions<M>(
 	h: Html.H<M>,
-	{ service, node, isAbove, onAddDomain, onRedeploy }: ServiceActionsProps<M>,
+	{
+		service,
+		node,
+		isAbove,
+		onAddDomain,
+		onOpenVariables,
+		onRedeploy,
+	}: ServiceActionsProps<M>,
 ) {
 	const domain = service.domains.find(({ status }) => status === "live");
 	const hasOwnDomain = service.domains.some(({ isFolium }) => !isFolium);
@@ -35,12 +44,20 @@ export function ServiceActions<M>(
 				})
 					.attrs({ target: "_blank", rel: "noreferrer" })
 					.children("Open site"),
-			Button(h, {
-				variant: "outline",
-				size: "sm",
-				onPress: onRedeploy,
-			}).children("Redeploy"),
-			service.port !== null &&
+			!isDeploying(service) &&
+				Button(h, {
+					variant: "outline",
+					size: "sm",
+					onPress: onRedeploy,
+				}).children("Redeploy"),
+			service.kind !== "database" &&
+				Button(h, {
+					variant: "outline",
+					size: "sm",
+					onPress: onOpenVariables,
+				}).children("Variables"),
+			!isDeploying(service) &&
+				service.port !== null &&
 				service.kind !== "database" &&
 				Button(h, {
 					variant: hasOwnDomain ? "outline" : "default",

@@ -8,8 +8,21 @@
 - `BUILD_EMAILS`: who can deploy a repo, separated by commas, or `*` for everyone. Without it, nobody can. A listed email also has to be verified, which GitHub sign-in does and email sign-up doesn't, so use `*` in development
 - `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN`: give each site a free address, like `my-repo.<APPS_DOMAIN>`. The domain has to be on Cloudflare. The token needs Zone Read and DNS Edit on that domain, and Cloudflare Tunnel Edit on the account
 - `GITHUB_TOKEN`: raises GitHub's limit from 60 to 5,000 requests an hour
+- `DASHBOARD_PATH`: the folder with the built dashboard, `dist` and `dist-server`. Without it, only the API is served
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: turn on GitHub sign-in
 
 Sites are served through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) opened by each server, so servers need no public IP and no open ports. A free Cloudflare plan fits 200 sites. A person's own domain points straight at their server instead, which gets the certificate itself and needs ports 80 and 443 open.
 
 Servers download the daemon from here, so build it first: `cargo build --release` in `apps/daemon`.
+
+## Run Folium on Folium
+
+The `Dockerfile` at the root of the repo builds one image with the API, the dashboard and the daemon, on port 3000. It runs on any machine with Docker, and Folium can deploy it like any other repo:
+
+1. Start the image by hand on the server with `API_URL=http://localhost:3000`, and add that server from the dashboard
+2. Deploy the Folium repo and give it a domain. Paste the same variables without `API_URL`, and with `PUBLIC_URL` set to that domain
+3. Set `FOLIUM_URL` in `/etc/folium/env` to that domain, restart `foliumd`, and stop the copy you started
+
+From then on, Redeploy updates Folium. The old version serves until the new one opens its port, which it does only after its migrations. Both use the same database for a moment, so a migration can't remove what the old version still reads.
+
+Keep Folium's own Postgres outside of Folium, and connect to it directly, not through a transaction pooler: live queries use `LISTEN`. If Folium ever breaks itself, step 1 brings it back.

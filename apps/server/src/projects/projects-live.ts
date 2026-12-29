@@ -3,10 +3,10 @@ import { ProjectsRpc } from "@foliumhq/api/project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { asc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { imports, servers } from "../db/deploy-tables";
+import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
@@ -16,6 +16,7 @@ import { parseRepo } from "../repos/parse-repo";
 import { readRepo } from "../repos/read-repo";
 import { addService } from "./add-service";
 import { findProject, findService } from "./find-owned";
+import { findBadLine } from "./parse-variables";
 
 const databases = {
 	postgres: {
@@ -167,6 +168,37 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 				serverIds: hasData && isLeaving ? service.serverIds : [...serverIds],
 			})
 			.where(eq(services.id, serviceId));
+		yield* startDeployment(serviceId);
+	}),
+	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
+		const { variables } = yield* findService(serviceId);
+		return variables;
+	}),
+	SetVariables: Effect.fn("SetVariables")(function* ({ serviceId, variables }) {
+		const db = yield* Writer;
+		const service = yield* findService(serviceId);
+		if (variables === service.variables) return;
+		const badLine = findBadLine(variables);
+		if (badLine !== undefined) {
+			return yield* new Unavailable({
+				message: `“${badLine}” has no value. Write it like NAME=value`,
+			});
+		}
+		yield* db
+			.update(services)
+			.set({ variables })
+			.where(eq(services.id, serviceId));
+		const building = yield* db
+			.select()
+			.from(deployments)
+			.where(
+				and(
+					eq(deployments.serviceId, serviceId),
+					eq(deployments.status, "running"),
+					isNull(deployments.image),
+				),
+			);
+		if (building.length > 0) return;
 		yield* startDeployment(serviceId);
 	}),
 	MoveService: Effect.fn("MoveService")(function* ({ serviceId, position }) {

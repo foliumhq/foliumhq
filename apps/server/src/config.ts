@@ -8,6 +8,7 @@ export const ServerConfig = Config.all({
 	daemonPath: Config.String("DAEMON_PATH").pipe(
 		Config.withDefault("../daemon/target/release/foliumd"),
 	),
+	dashboardPath: Config.option(Config.String("DASHBOARD_PATH")),
 	authSecret: Config.Redacted("AUTH_SECRET"),
 	gitHubToken: Config.option(Config.Redacted("GITHUB_TOKEN")),
 	boatApiKey: Config.option(Config.Redacted("BOAT_API_KEY")),

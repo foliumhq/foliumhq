@@ -3,6 +3,7 @@ node_modules
 .pnp.js
 
 dist
+dist-server
 build
 *.tsbuildinfo
 

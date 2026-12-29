@@ -16,6 +16,7 @@ import {
 	OfflineServers,
 	RegisterHttp,
 } from "./daemon/daemon-http";
+import { DashboardHttp } from "./dashboard-http";
 import { Database } from "./db/database";
 import {
 	DeploymentLogsLive,
@@ -64,6 +65,7 @@ export const Routes = Layer.mergeAll(
 	Http,
 	AuthHttp,
 	InstallHttp,
+	DashboardHttp,
 	DaemonSocket.pipe(HttpRouter.provideRequest(PublishDomainLive)),
 	ImageHttp,
 	ImageCleanup,

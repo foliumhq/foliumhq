@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { deployments } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
 import { services } from "../db/project-tables";
+import { parseVariables } from "../projects/parse-variables";
 import type { Workload } from "./protocol";
 
 const getCommand = ({ source, environment }: typeof services.$inferSelect) => {
@@ -47,9 +48,11 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			const { name, projectId, volumePath } = service;
 			const port = built.port ?? service.port;
 			const isBuilt = service.source._tag === "Repo" && port !== null;
-			const environment = isBuilt
-				? { ...service.environment, PORT: `${port}` }
-				: service.environment;
+			const environment = {
+				...service.environment,
+				...parseVariables(service.variables),
+				...(isBuilt && { PORT: `${port}` }),
+			};
 			const served = addresses.filter(
 				(domain) =>
 					status === "live" &&
