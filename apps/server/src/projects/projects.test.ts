@@ -452,11 +452,14 @@ test(
 				);
 			const web = yield* add("web");
 			const api = yield* add("api");
-			const getServers = client.Project({ projectId }).pipe(
+			const getPlaces = client.Project({ projectId }).pipe(
 				Stream.runHead,
 				Effect.flatMap(Effect.fromOption),
 				Effect.map((project) =>
-					project.services.map(({ placement }) => placement.serverIds),
+					project.services.map(({ deployment }) => [
+						deployment?.status,
+						deployment?.deploy.where,
+					]),
 				),
 			);
 			yield* client.SetVariables({
@@ -473,7 +476,10 @@ test(
 					serviceId: web,
 					placement: { isAutomatic: false, serverIds: [id] },
 				});
-				expect(yield* getServers).toEqual([[id], [id]]);
+				expect(yield* getPlaces).toEqual([
+					["running", id],
+					["running", id],
+				]);
 			}
 
 			yield* client.SetPlacement({
@@ -491,7 +497,10 @@ test(
 			);
 			yield* client.Redeploy({ serviceId: web });
 			yield* client.Redeploy({ serviceId: api });
-			expect(yield* getServers).toEqual([["heidi-1"], ["heidi-1"]]);
+			expect(yield* getPlaces).toEqual([
+				["running", "heidi-1"],
+				["running", "heidi-1"],
+			]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

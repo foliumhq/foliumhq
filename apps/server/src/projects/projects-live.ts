@@ -184,8 +184,8 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 				.update(services)
 				.set({ isPlacementAutomatic, serverIds })
 				.where(eq(services.id, id));
-			yield* redeployCurrent(id);
 		}
+		for (const { id } of moved) yield* redeployCurrent(id);
 		yield* redeployAffected(before, after, serviceId);
 		return { hasChanged: true };
 	}),
