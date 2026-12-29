@@ -3,7 +3,7 @@ import { Layer, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Form, Input } from "effect/ui/kit";
+import { Input } from "effect/ui/kit";
 import { OpenUrl } from "#components/open-url";
 import { SignInWithGitHub, SignInWithPassword } from "../commands/sign-in";
 
@@ -75,43 +75,41 @@ const SignInNoDeps = Html.component({
 				onPress: SignInMessage.ClickedGitHub(),
 			}).children("Continue with GitHub"),
 			import.meta.env.DEV &&
-				Form(h, {
-					key: "password",
-					onEmit: { Submitted: () => SignInMessage.SubmittedPasswordForm() },
-					view: (form) =>
-						form.root(h.form).children(
-							Input(h, {
-								element: h.input.attrs({
-									type: "email",
-									"aria-label": "Email",
-									placeholder: "Email",
-									autocomplete: "email",
-									required: "",
-								}),
-								props: { value: email },
-								onUpdate: ({ value }) =>
-									SignInMessage.UpdatedEmail({ email: value }),
+				h.form
+					.key("password")
+					.on("submit", SignInMessage.SubmittedPasswordForm())
+					.children(
+						Input(h, {
+							element: h.input.attrs({
+								type: "email",
+								"aria-label": "Email",
+								placeholder: "Email",
+								autocomplete: "email",
+								required: "",
 							}),
-							Input(h, {
-								element: h.input.attrs({
-									type: "password",
-									"aria-label": "Password",
-									placeholder: "Password",
-									autocomplete: "current-password",
-									minlength: "8",
-									required: "",
-								}),
-								props: { value: password },
-								onUpdate: ({ value }) =>
-									SignInMessage.UpdatedPassword({ password: value }),
+							props: { value: email },
+							onUpdate: ({ value }) =>
+								SignInMessage.UpdatedEmail({ email: value }),
+						}),
+						Input(h, {
+							element: h.input.attrs({
+								type: "password",
+								"aria-label": "Password",
+								placeholder: "Password",
+								autocomplete: "current-password",
+								minlength: "8",
+								required: "",
 							}),
-							h.button
-								.class(buttonVariants({ variant: "outline", class: "w-full" }))
-								.attr("type", "submit")
-								.disabled(h.isRunning(SignInWithPassword))
-								.children("Continue with email"),
-						),
-				}),
+							props: { value: password },
+							onUpdate: ({ value }) =>
+								SignInMessage.UpdatedPassword({ password: value }),
+						}),
+						h.button
+							.class(buttonVariants({ variant: "outline", class: "w-full" }))
+							.attr("type", "submit")
+							.disabled(h.isRunning(SignInWithPassword))
+							.children("Continue with email"),
+					),
 			hasFailed &&
 				h.p.attr("role", "alert").children("Couldn’t sign you in. Try again."),
 		),

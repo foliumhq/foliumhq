@@ -8,7 +8,7 @@ use tokio::{
         mpsc::{self, UnboundedSender},
         watch,
     },
-    task::{JoinHandle, spawn_blocking},
+    task::{AbortHandle, JoinSet, spawn_blocking},
     time::interval,
 };
 use tokio_tungstenite::{
@@ -58,33 +58,28 @@ pub async fn run(folium: &Folium) -> Result<()> {
     let docker = Docker::connect_with_local_defaults()?;
     let (reports, mut outbox) = mpsc::unbounded_channel();
     let mut latest: Option<watch::Sender<ProtocolDesired>> = None;
-    let mut tasks: HashMap<String, JoinHandle<()>> = HashMap::new();
-    let mut applying: Option<JoinHandle<()>> = None;
+    let mut tasks = JoinSet::new();
+    let mut deploys: HashMap<String, AbortHandle> = HashMap::new();
     let mut system = System::new().map_err(|error| error.to_string())?;
-    let public_address = tokio::spawn(report_address(reports.clone()));
+    tasks.spawn(report_address(reports.clone()));
     let mut load = interval(Duration::from_secs(10));
 
-    let result = loop {
+    loop {
         tokio::select! {
             _ = load.tick() => {
-                let message = serde_json::to_string(&get_load(&mut system))?;
-                if let Err(error) = writer.send(Message::text(message)).await {
-                    break Err(error.into());
-                }
+                reports.send(get_load(&mut system))?;
             }
             Some(report) = outbox.recv() => {
                 let message = serde_json::to_string(&report)?;
-                if let Err(error) = writer.send(Message::text(message)).await {
-                    break Err(error.into());
-                }
+                writer.send(Message::text(message)).await?;
             }
             message = reader.next() => match message {
                 Some(Ok(Message::Text(text))) => {
                     let desired: ProtocolDesired = serde_json::from_str(&text)?;
-                    tasks.retain(|id, task| {
+                    deploys.retain(|id, deploy| {
                         let is_wanted = desired.workloads.iter().any(|workload| workload.deployment_id == *id);
                         if !is_wanted {
-                            task.abort();
+                            deploy.abort();
                         }
                         is_wanted
                     });
@@ -92,24 +87,19 @@ pub async fn run(folium: &Folium) -> Result<()> {
                         latest.send_replace(desired.clone());
                     } else {
                         let (sender, receiver) = watch::channel(desired.clone());
-                        applying = Some(tokio::spawn(containers::keep_applied(docker.clone(), receiver, reports.clone())));
+                        tasks.spawn(containers::keep_applied(docker.clone(), receiver, reports.clone()));
                         latest = Some(sender);
                     }
                     for workload in desired.workloads {
-                        tasks.entry(workload.deployment_id.clone()).or_insert_with(|| {
-                            tokio::spawn(containers::deploy(docker.clone(), folium.clone(), workload, reports.clone()))
+                        deploys.entry(workload.deployment_id.clone()).or_insert_with(|| {
+                            tasks.spawn(containers::deploy(docker.clone(), folium.clone(), workload, reports.clone()))
                         });
                     }
                 }
                 Some(Ok(_)) => {}
-                Some(Err(error)) => break Err(error.into()),
-                None => break Err("Folium closed the connection".into()),
+                Some(Err(error)) => return Err(error.into()),
+                None => return Err("Folium closed the connection".into()),
             }
         }
-    };
-    for task in tasks.values().chain(&applying) {
-        task.abort();
     }
-    public_address.abort();
-    result
 }
