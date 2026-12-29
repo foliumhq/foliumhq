@@ -1,5 +1,4 @@
 import { buttonVariants } from "@foliumhq/ui/components/button";
-import { Dialog } from "@foliumhq/ui/components/dialog";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
@@ -9,27 +8,26 @@ import { WatchVariables } from "../queries/watch-variables";
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
-const VariablesDialogMessage = UiSchema.TaggedEnum({
-	RequestedCloseDialog: {},
+const VariablesFormMessage = UiSchema.TaggedEnum({
 	UpdatedVariables: { variables: Schema.String },
 	SubmittedVariables: { variables: Schema.String },
 	SucceededSetVariables: {},
 	FailedSetVariables: { reason: Schema.String },
 });
 
-const VariablesDialogEvents = UiSchema.TaggedEnum({
-	RequestedClose: {},
+const VariablesFormEvents = UiSchema.TaggedEnum({
+	Saved: {},
 });
 
-const VariablesDialogNoDeps = Html.component({
-	name: "VariablesDialog",
+const VariablesFormNoDeps = Html.component({
+	name: "VariablesForm",
 	props: Schema.Struct({ serviceId: Schema.String }),
 	model: Schema.Struct({
 		edited: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	}),
-	message: VariablesDialogMessage,
-	events: VariablesDialogEvents,
+	message: VariablesFormMessage,
+	events: VariablesFormEvents,
 	queries: {
 		variables: {
 			query: WatchVariables,
@@ -39,7 +37,6 @@ const VariablesDialogNoDeps = Html.component({
 }).make({
 	init: () => ({ edited: null, error: null }),
 	update: {
-		RequestedCloseDialog: ($) => $.emit(VariablesDialogEvents.RequestedClose()),
 		UpdatedVariables: ($, { variables }) =>
 			$.evolve({ edited: variables, error: null }),
 		SubmittedVariables: ($, { variables }) =>
@@ -49,9 +46,9 @@ const VariablesDialogNoDeps = Html.component({
 					variables,
 				}).pipe(
 					Command.match({
-						onSuccess: () => VariablesDialogMessage.SucceededSetVariables(),
+						onSuccess: () => VariablesFormMessage.SucceededSetVariables(),
 						onFailure: (error) =>
-							VariablesDialogMessage.FailedSetVariables({
+							VariablesFormMessage.FailedSetVariables({
 								reason:
 									error._tag === "Unavailable" ? error.message : UNREACHABLE,
 							}),
@@ -59,7 +56,7 @@ const VariablesDialogNoDeps = Html.component({
 				),
 			),
 		SucceededSetVariables: ($) =>
-			$.emit(VariablesDialogEvents.RequestedClose()),
+			$.evolve({ edited: null }).emit(VariablesFormEvents.Saved()),
 		FailedSetVariables: ($, { reason }) => $.evolve({ error: reason }),
 	},
 	view: (h, { edited, error }) => {
@@ -69,52 +66,43 @@ const VariablesDialogNoDeps = Html.component({
 		const variables = edited ?? saved ?? "";
 		const hasFailedToLoad = AsyncResult.isFailure(h.queries.variables);
 
-		return Dialog(h, {
-			key: "variables",
-			title: "Variables",
-			isOpen: true,
-			onRequestClose: VariablesDialogMessage.RequestedCloseDialog(),
-			children: [
-				h.form
-					.class("dialog-variables")
-					.on(
-						"submit",
-						VariablesDialogMessage.SubmittedVariables({ variables }),
-					)
-					.children(
-						h.textarea
-							.attrs({
-								"aria-label": "Variables",
-								placeholder: "NAME=value",
-								autocomplete: "off",
-								autocapitalize: "off",
-								spellcheck: "false",
-							})
-							.disabled(saved === null)
-							.value(variables)
-							.on("input", ({ value }) =>
-								VariablesDialogMessage.UpdatedVariables({ variables: value }),
-							),
-						(error !== null || hasFailedToLoad) &&
-							h.p
-								.class("dialog-error")
-								.attr("role", "alert")
-								.children(error ?? UNREACHABLE),
-						h.button
-							.class(buttonVariants({ size: "sm" }))
-							.attr("type", "submit")
-							.disabled(
-								saved === null ||
-									variables === saved ||
-									h.isRunning(SetVariables),
-							)
-							.children("Save and redeploy"),
+		return h.form
+			.class("variables")
+			.on("submit", VariablesFormMessage.SubmittedVariables({ variables }))
+			.children(
+				h.textarea
+					.attrs({
+						"aria-label": "Variables",
+						placeholder: "NAME=value",
+						autocomplete: "off",
+						autocapitalize: "off",
+						spellcheck: "false",
+					})
+					.disabled(saved === null)
+					.value(variables)
+					.on("input", ({ value }) =>
+						VariablesFormMessage.UpdatedVariables({ variables: value }),
 					),
-			],
-		});
+				h.div.class("variables-save").children(
+					h.button
+						.class(buttonVariants({ size: "sm" }))
+						.attr("type", "submit")
+						.disabled(
+							saved === null ||
+								variables === saved ||
+								h.isRunning(SetVariables),
+						)
+						.children("Save and redeploy"),
+					(error !== null || hasFailedToLoad) &&
+						h.p
+							.class("form-error")
+							.attr("role", "alert")
+							.children(error ?? UNREACHABLE),
+				),
+			);
 	},
 });
 
-export const VariablesDialog = VariablesDialogNoDeps.pipe(
+export const VariablesForm = VariablesFormNoDeps.pipe(
 	Component.provide([WatchVariables.layer, SetVariables.layer]),
 );

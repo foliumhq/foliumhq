@@ -148,7 +148,7 @@ const SettingsDialogNoDeps = Html.component({
 								),
 						),
 						error !== null &&
-							h.p.class("dialog-error").attr("role", "alert").children(error),
+							h.p.class("form-error").attr("role", "alert").children(error),
 						h.button
 							.class(buttonVariants({ size: "sm" }))
 							.attr("type", "submit")
