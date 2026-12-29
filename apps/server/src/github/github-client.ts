@@ -89,7 +89,7 @@ const make = Effect.gen(function* () {
 
 	const userTokens = yield* Cache.make({
 		capacity: 1_000,
-		timeToLive: "1 second",
+		timeToLive: "200 millis",
 		lookup: (userId: string) =>
 			Effect.gen(function* () {
 				const account = yield* live.read(findAccount(userId));
@@ -131,7 +131,7 @@ const make = Effect.gen(function* () {
 			RepoToken,
 			jwt,
 		);
-		const { token } = yield* Effect.acquireRelease(create, ({ token }) =>
+		return yield* Effect.acquireRelease(create, ({ token }) =>
 			HttpClientRequest.delete(
 				"https://api.github.com/installation/token",
 			).pipe(
@@ -142,8 +142,10 @@ const make = Effect.gen(function* () {
 				Effect.timeout("15 seconds"),
 				Effect.ignore,
 			),
+		).pipe(
+			Effect.map(({ token }) => token),
+			noneIfRefused,
 		);
-		return Option.some(token);
 	});
 
 	const canRead = Effect.fn("GitHubClient.canRead")(function* (

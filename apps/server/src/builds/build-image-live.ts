@@ -47,10 +47,12 @@ const saveOutput = Effect.fn("saveOutput")(function* (
 export const BuildImageLive = buildImage.toLayer({
 	run: Effect.fn("BuildImage")(function* ({
 		deploymentId,
-		serviceId,
+		repo: savedRepo,
+		branch,
 		commit: known,
 		plan,
-		...source
+		repoId: savedRepoId = null,
+		userId = null,
 	}) {
 		const live = yield* Live;
 		const gitHub = yield* GitHub;
@@ -58,30 +60,38 @@ export const BuildImageLive = buildImage.toLayer({
 		const fs = yield* FileSystem.FileSystem;
 		const { imagesPath } = yield* ServerConfig;
 
-		if (source.userId !== null) {
+		if (userId !== null) {
 			yield* live
 				.read(checkCanBuild())
-				.pipe(Effect.provideService(CurrentUser, { id: source.userId }));
+				.pipe(Effect.provideService(CurrentUser, { id: userId }));
 		}
 		const { repo, repoId, deploysOnPush, cloneToken, ...head } =
-			yield* gitHub.readHead(source);
+			yield* gitHub.readHead({
+				repo: savedRepo,
+				repoId: savedRepoId,
+				userId,
+				branch,
+			});
 		const commit = known ?? head.commit;
 		yield* live.mutation(
 			Effect.gen(function* () {
 				const db = yield* Writer;
-				yield* db
+				const updated = yield* db
 					.update(deployments)
 					.set({ commit })
-					.where(eq(deployments.id, deploymentId));
-				yield* db
-					.update(services)
-					.set({
-						repoId,
-						deploysOnPush,
-						userId: source.userId,
-						source: sql`jsonb_set(${services.source}, '{repo}', to_jsonb(${repo}::text))`,
-					})
-					.where(eq(services.id, serviceId));
+					.where(eq(deployments.id, deploymentId))
+					.returning({ serviceId: deployments.serviceId });
+				for (const { serviceId } of updated) {
+					yield* db
+						.update(services)
+						.set({
+							repoId,
+							deploysOnPush,
+							userId,
+							source: sql`jsonb_set(${services.source}, '{repo}', to_jsonb(${repo}::text))`,
+						})
+						.where(eq(services.id, serviceId));
+				}
 			}),
 		);
 		yield* fs.makeDirectory(imagesPath, { recursive: true });

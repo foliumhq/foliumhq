@@ -106,7 +106,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.returning({ importId: imports.id });
 		if (started === undefined) return yield* Effect.die("No import was saved");
 		const { importId } = started;
-		yield* readRepo.schedule({ importId, projectId, userId, repo, tree });
+		yield* readRepo.schedule({ importId, projectId, repo, tree, userId });
 		return { importId };
 	}),
 	RemoveImport: Effect.fn("RemoveImport")(function* ({ importId: id }) {

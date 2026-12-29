@@ -6,13 +6,12 @@ import { BuildPlan } from "../repos/app";
 export const buildImage = Action.make("BuildImage", {
 	payload: {
 		deploymentId: Schema.String,
-		serviceId: Schema.String,
-		userId: Schema.NullOr(Schema.String),
 		repo: Schema.String,
-		repoId: Schema.NullOr(Schema.Int),
 		branch: Schema.String,
 		commit: Deployment.fields.commit,
 		plan: BuildPlan,
+		repoId: Schema.optional(Schema.NullOr(Schema.Int)),
+		userId: Schema.optional(Schema.NullOr(Schema.String)),
 	},
 	success: Schema.Struct({ port: Schema.NullOr(Schema.Int) }),
 });

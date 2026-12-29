@@ -16,7 +16,7 @@ cd ~/app
 if [ -n "$CLONE_TOKEN" ]; then
 	git -c credential.helper='!f() { echo username=x-access-token; echo "password=$CLONE_TOKEN"; }; f' \\
 		fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
-	curl -fsS -X DELETE -H @- https://api.github.com/installation/token <<<"Authorization: Bearer $CLONE_TOKEN"
+	curl -fsS --retry 3 -X DELETE -H @- https://api.github.com/installation/token <<<"Authorization: Bearer $CLONE_TOKEN"
 else
 	git fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
 fi

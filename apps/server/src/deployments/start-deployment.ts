@@ -65,13 +65,12 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 		for (const { deploymentId } of started) {
 			yield* buildImage.schedule({
 				deploymentId,
-				serviceId,
-				userId: Option.isSome(user) ? user.value.id : service.userId,
 				repo,
-				repoId: service.repoId,
 				branch,
 				commit,
 				plan,
+				repoId: service.repoId,
+				userId: Option.isSome(user) ? user.value.id : service.userId,
 			});
 		}
 	}

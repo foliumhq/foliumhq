@@ -15,9 +15,9 @@ export const readRepo = Action.make("ReadRepo", {
 	payload: {
 		importId: Schema.String,
 		projectId: Schema.String,
-		userId: Schema.String,
 		repo: Schema.String,
-		tree: Schema.NullOr(Schema.String),
+		tree: Schema.optional(Schema.NullOr(Schema.String)),
+		userId: Schema.optional(Schema.NullOr(Schema.String)),
 	},
 	success: Schema.Struct({
 		repo: Schema.String,
@@ -33,7 +33,7 @@ export const readRepo = Action.make("ReadRepo", {
 });
 
 export const ReadRepoLive = readRepo.toLayer({
-	run: Effect.fn("ReadRepo")(function* ({ userId, repo, tree }) {
+	run: Effect.fn("ReadRepo")(function* ({ repo, tree = null, userId = null }) {
 		const gitHub = yield* GitHub;
 		const found = yield* gitHub.readRepo(userId, repo, tree);
 		if (found.apps.length === 0) {
@@ -44,7 +44,7 @@ export const ReadRepoLive = readRepo.toLayer({
 		return found;
 	}),
 	onSuccess: Effect.fn("ReadRepo.onSuccess")(function* (
-		{ importId, projectId, userId, repo: askedRepo },
+		{ importId, projectId, repo: askedRepo, userId },
 		{ repo, repoId, branch, commit, apps },
 	) {
 		const db = yield* Writer;

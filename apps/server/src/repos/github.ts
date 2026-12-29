@@ -176,8 +176,12 @@ const make = Effect.gen(function* () {
 		});
 	});
 
-	const openAs = Effect.fnUntraced(function* (userId: string, repo: string) {
-		const userToken = yield* client.getUserToken(userId);
+	const openAs = Effect.fnUntraced(function* (
+		userId: string | null,
+		repo: string,
+	) {
+		const userToken =
+			userId === null ? Option.none() : yield* client.getUserToken(userId);
 		if (Option.isSome(userToken)) {
 			const row = yield* client
 				.get(`/repos/${repo}`, RepoRow, userToken)
@@ -196,7 +200,7 @@ const make = Effect.gen(function* () {
 	});
 
 	const readRepo = Effect.fn("GitHub.readRepo")(function* (
-		userId: string,
+		userId: string | null,
 		repo: string,
 		tree: string | null,
 	) {
