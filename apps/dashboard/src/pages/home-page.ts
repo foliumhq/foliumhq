@@ -251,9 +251,10 @@ export const HomePage = Html.component({
 						AccordionItem(h, {
 							title: "Can I use it from my terminal, or with an agent?",
 							children: [
-								"Yes. Install the CLI with ",
-								h.code("curl -fsSL https://foliumhq.com/cli.sh | sh"),
-								". It does what the canvas does, and answers coding agents in JSON.",
+								"Yes. The CLI does what the canvas does, and answers coding agents in JSON. Install it with:",
+								h.code
+									.class("mt-3 block text-foreground text-sm")
+									.children("curl -fsSL https://foliumhq.com/cli.sh | sh"),
 							],
 						}),
 						AccordionItem(h, {
