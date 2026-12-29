@@ -438,7 +438,7 @@ test(
 			);
 			expect(stranded).toMatchObject({
 				message:
-					"This would move api to another server. web uses api, which is on ivan-10. Services on different servers can’t reach each other yet, so web has to run on ivan-10 too",
+					"This would move api to another server. web uses api, which is on ivan-10. Folium keeps services that use each other on one server, so web has to run on ivan-10 too",
 			});
 			yield* placeWeb(true);
 			yield* client.ConnectDatabase({ serviceId, databaseId });
@@ -474,7 +474,7 @@ test(
 			);
 			expect(moved).toMatchObject({
 				message:
-					"api uses postgres, which is on ivan-10. Services on different servers can’t reach each other yet, so api has to run on ivan-10 too",
+					"api uses postgres, which is on ivan-10. Folium keeps services that use each other on one server, so api has to run on ivan-10 too",
 			});
 
 			const { serviceId: outsideId } = yield* other.client.AddImage({

@@ -48,13 +48,13 @@ const findHome = Effect.fn("findHome")(function* (
 		const other = yield* findServerName(apart.serverId);
 		return {
 			homeId: null,
-			error: `${name} uses ${first.name} on ${home} and ${apart.name} on ${other}. Services on different servers can’t reach each other yet`,
+			error: `${name} uses ${first.name} on ${home} and ${apart.name} on ${other}. Folium keeps services that use each other on one server`,
 		};
 	}
 	if (!canMove(service) && !serverIds.includes(first.serverId)) {
 		return {
 			homeId: null,
-			error: `${name} uses ${first.name}, which is on ${home}. Services on different servers can’t reach each other yet, so ${name} has to run on ${home} too`,
+			error: `${name} uses ${first.name}, which is on ${home}. Folium keeps services that use each other on one server, so ${name} has to run on ${home} too`,
 		};
 	}
 	return { homeId: first.serverId, error: null };
