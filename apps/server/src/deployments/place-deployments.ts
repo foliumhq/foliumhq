@@ -17,6 +17,7 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 			and(
 				eq(servers.organizationId, organizationId),
 				eq(servers.status, "online"),
+				isNull(servers.purgeAt),
 			),
 		)
 		.orderBy(desc(servers.freePercent));

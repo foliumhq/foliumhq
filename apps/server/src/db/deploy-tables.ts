@@ -7,6 +7,7 @@ import {
 	index,
 	integer,
 	jsonb,
+	primaryKey,
 	snakeCase,
 	text,
 	timestamp,
@@ -45,6 +46,7 @@ export const servers = snakeCase.table(
 		meshKey: text(),
 		meshNumber: integer().notNull().generatedAlwaysAsIdentity(),
 		credentialHash: text().notNull().unique(),
+		purgeAt: timestamp({ withTimezone: true }),
 		createdAt,
 	},
 	(table) => [index().on(table.organizationId)],
@@ -56,6 +58,17 @@ export const serverHeartbeats = snakeCase.table("server_heartbeats", {
 		.references(() => servers.id, { onDelete: "cascade" }),
 	seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+export const volumeRemovals = snakeCase.table(
+	"volume_removals",
+	{
+		serviceId: text().notNull(),
+		serverId: text()
+			.notNull()
+			.references(() => servers.id, { onDelete: "cascade" }),
+	},
+	(table) => [primaryKey({ columns: [table.serverId, table.serviceId] })],
+);
 
 export const installTokens = snakeCase.table("install_tokens", {
 	tokenHash: text().primaryKey(),
@@ -76,6 +89,7 @@ export const deployments = snakeCase.table(
 		image: text(),
 		port: integer(),
 		privateHost: integer(),
+		startCommand: text(),
 		commit: jsonb().$type<Deployment["commit"]>(),
 		status: text()
 			.$type<Deployment["status"] | "replaced">()
@@ -103,6 +117,15 @@ export const deploymentLogs = snakeCase.table(
 	},
 	(table) => [index().on(table.deploymentId, table.line)],
 );
+
+export const buildOffsets = snakeCase.table("build_offsets", {
+	deploymentId: text()
+		.primaryKey()
+		.references(() => deployments.id, { onDelete: "cascade" }),
+	sandboxId: text().notNull(),
+	stdoutOffset: integer().notNull(),
+	stderrOffset: integer().notNull(),
+});
 
 export const imports = snakeCase.table(
 	"imports",

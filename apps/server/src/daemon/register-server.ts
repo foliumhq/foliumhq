@@ -1,7 +1,11 @@
 import { Writer } from "@foliumhq/live/live";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { installTokens, servers } from "../db/deploy-tables";
+import { restoreServer } from "../deletion/restore-server";
+import { checkHostname } from "../servers/check-hostname";
+import { describeHost } from "../servers/describe-host";
+import { getFreeServerName } from "../servers/get-free-server-name";
 import { TokenExpired } from "./daemon-api";
 import { hashToken } from "./hash-token";
 import type { Registration } from "./protocol";
@@ -10,8 +14,10 @@ export const registerServer = Effect.fn("registerServer")(function* ({
 	token,
 	credential,
 	hostname,
+	vendor,
 	cpus,
 	memoryMegabytes,
+	previousCredentialHash = "",
 }: Registration) {
 	const db = yield* Writer;
 	const credentialHash = hashToken(credential);
@@ -32,11 +38,50 @@ export const registerServer = Effect.fn("registerServer")(function* ({
 		.returning();
 	if (used === undefined) return yield* new TokenExpired();
 
-	yield* db.insert(servers).values({
-		organizationId: used.organizationId,
-		name: hostname,
-		specs: `${cpus} vCPU · ${Math.round(memoryMegabytes / 1024)} GB`,
-		status: "connecting",
-		credentialHash,
+	const { organizationId } = used;
+	const specs = `${cpus} vCPU · ${Math.round(memoryMegabytes / 1024)} GB`;
+	const [known] = yield* db
+		.update(servers)
+		.set({ specs, status: "connecting", credentialHash })
+		.where(
+			and(
+				eq(servers.organizationId, organizationId),
+				eq(servers.credentialHash, previousCredentialHash),
+				or(isNull(servers.purgeAt), gt(servers.purgeAt, sql`now()`)),
+			),
+		)
+		.returning();
+	if (known !== undefined) {
+		if (known.purgeAt !== null) yield* Effect.orDie(restoreServer(known.id));
+		return;
+	}
+
+	const { label, hostName, provider, isUnnamed } = describeHost({
+		hostname,
+		vendor,
+	});
+	const name = yield* getFreeServerName(
+		organizationId,
+		isUnnamed ? hostName : label,
+	);
+	const [server] = yield* db
+		.insert(servers)
+		.values({
+			organizationId,
+			name,
+			provider,
+			specs,
+			status: "connecting",
+			credentialHash,
+		})
+		.returning({ id: servers.id });
+	if (server === undefined) return yield* Effect.die("No server was saved");
+
+	if (isUnnamed) return;
+	yield* checkHostname.schedule({
+		serverId: server.id,
+		hostname: label,
+		name,
+		hostName,
 	});
 });

@@ -22,7 +22,8 @@ The CLI describes itself, so this file lists no flags. Run `folium --help`, and
 - A failure exits with 1 and prints `{"error":{"code","message","next"}}` to
   stderr. `next` has the commands that help. Run one only if it fits the task.
 - Nothing asks questions, and nothing asks for confirmation either. Check with
-  the user before `env push`, `env remove`, `domains remove` or `move`.
+  the user before `env push`, `env remove`, `domains remove`, `projects delete`,
+  `move`, `delete` or `servers delete`.
 
 ## Log in
 
@@ -34,7 +35,8 @@ for them.
 
 1. `folium list` shows what is there. Start here.
 2. `folium deploy` deploys the repo of the current folder. It takes what is on
-   GitHub, so commit and push first, with the user's permission.
+   GitHub, so commit and push first, with the user's permission. After that, a
+   push to the service's branch deploys it by itself.
 3. It waits until the app is live or failed. A build can take minutes: use a
    long timeout, or `--no-wait` and then `folium list`.
 4. On `deploy_failed`, read `folium logs <service>`, fix the code, push, and
@@ -42,10 +44,29 @@ for them.
 5. On `no_server`, no server can run it. `folium servers add` prints a command
    the user runs as root on their machine.
 
+For a private repo, `folium repos add` prints a page where the user picks which
+repos Folium can see.
+
+## Projects
+
+With several projects, commands need `--project <name>`. `folium projects list`
+shows them, and `folium projects create <name>` starts a new one.
+
 ## Variables
 
 `folium env list` shows names only. `folium env pull` writes the values to a
 file: don't print them. Changing a variable redeploys the service.
+
+## Delete and restore
+
+`folium delete` and `folium servers delete` can be undone for 7 days with
+`folium restore` and `folium servers restore`. Without a name, those list what
+can still be restored. A server with services on it answers `has_services` and
+says what happens to each: show the user before you add `--with-services`. Only
+a person can delete for good before the 7 days are up, on the canvas.
+
+`folium projects delete` can't be undone. It deletes every service in the
+project, including deleted ones that could still be restored.
 
 ## Everything else
 

@@ -15,6 +15,13 @@ export const openProject = Effect.fn("openProject")(function* (
 	const folium = yield* Folium;
 	const { organizations } = yield* readNow(folium.Session({}));
 	const projects = organizations.flatMap(({ projects }) => projects);
+	if (projects.length === 0) {
+		return yield* new CliFailure({
+			code: "not_found",
+			message: "You have no projects yet",
+			next: ["folium projects create <name>"],
+		});
+	}
 	const matches = Option.match(wanted, {
 		onNone: () => projects,
 		onSome: (project) =>

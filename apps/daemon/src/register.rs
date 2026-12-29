@@ -5,6 +5,7 @@ use std::{
     path::Path,
 };
 
+use ring::digest::{SHA256, digest};
 use sysinfo::System;
 
 use crate::{Result, protocol::ProtocolRegistration};
@@ -20,6 +21,10 @@ pub fn write_private(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
+fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn load_pending(path: &Path) -> Result<String> {
     if let Ok(credential) = fs::read_to_string(path)
         && credential.len() == 48
@@ -28,31 +33,51 @@ fn load_pending(path: &Path) -> Result<String> {
     }
     let mut bytes = [0; 24];
     fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    let credential: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let credential = to_hex(&bytes);
     write_private(path, &credential)?;
     Ok(credential)
 }
 
 pub fn load_credential(url: &str, state_dir: &str) -> Result<String> {
     let path = Path::new(state_dir).join("credential");
-    if let Ok(credential) = fs::read_to_string(&path) {
-        return Ok(credential);
+    let used_token_path = Path::new(state_dir).join("used-token");
+    let token = env::var("FOLIUM_TOKEN").unwrap_or_default();
+    let previous = fs::read_to_string(&path).ok();
+    let is_token_used = fs::read_to_string(&used_token_path).is_ok_and(|used| used == token);
+    if let Some(credential) = &previous
+        && is_token_used
+    {
+        return Ok(credential.clone());
     }
 
     fs::create_dir_all(state_dir)?;
     let pending_path = Path::new(state_dir).join("credential.pending");
-    let credential = load_pending(&pending_path)?;
+    let pending = load_pending(&pending_path)?;
     let mut system = System::new().map_err(|error| error.to_string())?;
     system.refresh_memory();
     system.refresh_cpu_all();
     let registration = ProtocolRegistration {
-        token: env::var("FOLIUM_TOKEN")?,
-        credential: credential.clone(),
+        token: token.clone(),
+        credential: pending.clone(),
+        vendor: fs::read_to_string("/sys/class/dmi/id/sys_vendor")
+            .ok()
+            .map(|vendor| vendor.trim().into()),
         hostname: System::host_name().unwrap_or("server".into()),
         cpus: system.cpus().len() as i64,
         memory_megabytes: (system.total_memory() / 1024 / 1024) as i64,
+        previous_credential_hash: previous
+            .as_ref()
+            .map(|credential| to_hex(digest(&SHA256, credential.as_bytes()).as_ref())),
     };
-    ureq::post(format!("{url}/api/daemon/register")).send_json(&registration)?;
-    fs::rename(pending_path, path)?;
+    let registered = ureq::post(format!("{url}/api/daemon/register")).send_json(&registration);
+    let credential = match (registered, previous) {
+        (Ok(_), _) => {
+            fs::rename(pending_path, path)?;
+            pending
+        }
+        (Err(ureq::Error::StatusCode(401)), Some(previous)) => previous,
+        (Err(error), _) => return Err(error.into()),
+    };
+    fs::write(used_token_path, token)?;
     Ok(credential)
 }

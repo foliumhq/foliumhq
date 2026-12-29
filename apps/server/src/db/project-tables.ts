@@ -1,6 +1,7 @@
 import type { ServiceKind, ServiceSource } from "@foliumhq/api/project";
-import { sql } from "drizzle-orm";
+import { isNull, sql } from "drizzle-orm";
 import {
+	bigint,
 	boolean,
 	doublePrecision,
 	index,
@@ -11,9 +12,10 @@ import {
 	text,
 	timestamp,
 	unique,
+	uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { BuildPlan } from "../repos/app";
-import { organizations } from "./auth-tables";
+import { organizations, users } from "./auth-tables";
 
 const id = text()
 	.primaryKey()
@@ -48,6 +50,9 @@ export const services = snakeCase.table(
 		name: text().notNull(),
 		kind: text().$type<ServiceKind>().notNull(),
 		source: jsonb().$type<ServiceSource>().notNull(),
+		repoId: bigint({ mode: "number" }),
+		deploysOnPush: boolean().notNull().default(false),
+		userId: text().references(() => users.id, { onDelete: "set null" }),
 		port: integer(),
 		column: doublePrecision().notNull(),
 		row: doublePrecision().notNull(),
@@ -55,11 +60,17 @@ export const services = snakeCase.table(
 		serverIds: text().array().notNull().default([]),
 		environment: jsonb().$type<Record<string, string>>().notNull().default({}),
 		variables: text().notNull().default(""),
+		startCommand: text(),
+		healthPath: text(),
 		volumePath: text(),
 		plan: jsonb().$type<BuildPlan>(),
+		purgeAt: timestamp({ withTimezone: true }),
 		createdAt,
 	},
-	(table) => [unique().on(table.projectId, table.name)],
+	(table) => [
+		uniqueIndex().on(table.projectId, table.name).where(isNull(table.purgeAt)),
+		index().on(table.repoId),
+	],
 );
 
 export const connections = snakeCase.table(

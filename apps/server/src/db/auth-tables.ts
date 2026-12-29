@@ -32,6 +32,7 @@ export const sessions = snakeCase.table(
 		ipAddress: text(),
 		userAgent: text(),
 		activeOrganizationId: text(),
+		isCli: boolean().notNull().default(false),
 		createdAt,
 		updatedAt,
 	},

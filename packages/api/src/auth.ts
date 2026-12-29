@@ -3,7 +3,7 @@ import { RpcMiddleware } from "effect/rpc";
 
 export class CurrentUser extends Context.Service<
 	CurrentUser,
-	{ readonly id: string }
+	{ readonly id: string; readonly isAgent: boolean }
 >()("api/CurrentUser") {}
 
 export class Unauthorized extends Schema.TaggedError<

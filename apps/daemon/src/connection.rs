@@ -17,7 +17,7 @@ use tokio_tungstenite::{
 };
 
 use crate::{
-    Result, containers,
+    Result, app_logs, containers,
     folium::Folium,
     mesh,
     protocol::{ProtocolDesired, Report},
@@ -78,6 +78,7 @@ pub async fn run(
     let mut latest: Option<watch::Sender<ProtocolDesired>> = None;
     let mut tasks = JoinSet::new();
     let mut deploys: HashMap<String, AbortHandle> = HashMap::new();
+    let mut followed: HashMap<String, AbortHandle> = HashMap::new();
     let mut system = System::new().map_err(|error| error.to_string())?;
     tasks.spawn(report_address(public_key.into(), reports.clone()));
     let mut load = interval(Duration::from_secs(10));
@@ -109,7 +110,20 @@ pub async fn run(
                         tasks.spawn(containers::keep_applied(docker.clone(), receiver, reports.clone()));
                         latest = Some(sender);
                     }
+                    let watched = desired.watched_logs.clone().unwrap_or_default();
+                    followed.retain(|id, follower| {
+                        let is_watched = watched.contains(id);
+                        if !is_watched {
+                            follower.abort();
+                        }
+                        is_watched
+                    });
                     for workload in desired.workloads.clone() {
+                        if workload.is_live && watched.contains(&workload.deployment_id) {
+                            followed.entry(workload.deployment_id.clone()).or_insert_with(|| {
+                                tasks.spawn(app_logs::follow(docker.clone(), workload.clone(), reports.clone()))
+                            });
+                        }
                         deploys.entry(workload.deployment_id.clone()).or_insert_with(|| {
                             let network = mesh::find_network(&desired.mesh, &workload).cloned();
                             tasks.spawn(containers::deploy(docker.clone(), folium.clone(), workload, network, reports.clone()))

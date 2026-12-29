@@ -28,7 +28,10 @@ export class Folium extends Context.Service<
 		Layer.provide(DemoHandlers),
 		Layer.provide(
 			Layer.succeed(Auth, (effect) =>
-				Effect.provideService(effect, CurrentUser, { id: "demo" }),
+				Effect.provideService(effect, CurrentUser, {
+					id: "demo",
+					isAgent: false,
+				}),
 			),
 		),
 	);

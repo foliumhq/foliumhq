@@ -2,8 +2,14 @@ import type { Deployment, LogLine, Phase } from "@foliumhq/api/deployment";
 import type { Domain } from "@foliumhq/api/domain";
 import { FoliumRpc } from "@foliumhq/api/folium-rpc";
 import { NotFound } from "@foliumhq/api/not-found";
-import type { Project, Service } from "@foliumhq/api/project";
+import type {
+	DatabaseEngine,
+	Project,
+	ProjectStart,
+	Service,
+} from "@foliumhq/api/project";
 import type { Server } from "@foliumhq/api/server";
+import { summarizeProject } from "@foliumhq/api/summarize-project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import {
 	DateTime,
@@ -13,11 +19,21 @@ import {
 	Stream,
 	SubscriptionRef,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { demoRepos, demoState } from "./demo-state";
+import { editDemoVariables, parseDemoVariables } from "./demo-variables";
+
+type DemoServer = Server & { organizationId: string };
 
 export type DemoState = {
 	projects: ReadonlyArray<Project>;
-	servers: ReadonlyArray<Server & { organizationId: string }>;
+	servers: ReadonlyArray<DemoServer>;
+	deletedServices: ReadonlyArray<{
+		projectId: string;
+		service: Service;
+		purgeAt: DateTime.Utc;
+	}>;
+	deletedServers: ReadonlyArray<{ server: DemoServer; purgeAt: DateTime.Utc }>;
 	logs: ReadonlyMap<string, ReadonlyArray<LogLine>>;
 	variables: ReadonlyMap<string, string>;
 	deploymentCount: number;
@@ -46,6 +62,17 @@ const phaseLogs: Record<PhaseName, ReadonlyArray<string>> = {
 	deploy: ["Sending the image", "84 of 84 MB"],
 	start: ["bun run start", "Listening", "Checking GET /"],
 };
+
+function getProjectName(start: ProjectStart) {
+	switch (start._tag) {
+		case "Repo":
+			return start.repo.split("/")[1] ?? start.repo;
+		case "Database":
+			return start.engine;
+		case "Empty":
+			return start.name;
+	}
+}
 
 function withProject(
 	state: DemoState,
@@ -107,6 +134,44 @@ function withDomain(
 	};
 }
 
+function withServerName(
+	state: DemoState,
+	server: DemoState["servers"][number],
+	name: string,
+): DemoState {
+	const renamePhase = (phase: Phase): Phase => ({
+		...phase,
+		where:
+			phase.where === null
+				? null
+				: phase.where
+						.split(" · ")
+						.map((where) => (where === server.name ? name : where))
+						.join(" · "),
+	});
+	return {
+		...state,
+		servers: state.servers.map((other) =>
+			other.id === server.id ? { ...other, name } : other,
+		),
+		projects: state.projects.map((project) =>
+			project.organizationId === server.organizationId
+				? {
+						...project,
+						services: project.services.map((service) => ({
+							...service,
+							deployment: service.deployment && {
+								...service.deployment,
+								deploy: renamePhase(service.deployment.deploy),
+								start: renamePhase(service.deployment.start),
+							},
+						})),
+					}
+				: project,
+		),
+	};
+}
+
 function withNewDeployment(
 	state: DemoState,
 	serviceId: string,
@@ -128,6 +193,52 @@ function withNewDeployment(
 			createdAt,
 		},
 	}));
+}
+
+function withoutServices(
+	state: DemoState,
+	serviceIds: ReadonlyArray<string>,
+	purgeAt: DateTime.Utc,
+): DemoState {
+	return {
+		...state,
+		deletedServices: [
+			...state.deletedServices,
+			...state.projects.flatMap(({ id: projectId, services }) =>
+				services
+					.filter(({ id }) => serviceIds.includes(id))
+					.map((service) => ({ projectId, service, purgeAt })),
+			),
+		],
+		projects: state.projects.map((project) => ({
+			...project,
+			services: project.services.filter(({ id }) => !serviceIds.includes(id)),
+		})),
+	};
+}
+
+function withRestoredServices(
+	state: DemoState,
+	serviceIds: ReadonlyArray<string>,
+): DemoState {
+	const restored = state.deletedServices.filter(({ service }) =>
+		serviceIds.includes(service.id),
+	);
+	return {
+		...state,
+		deletedServices: state.deletedServices.filter(
+			(entry) => !restored.includes(entry),
+		),
+		projects: state.projects.map((project) => ({
+			...project,
+			services: [
+				...project.services,
+				...restored
+					.filter(({ projectId }) => projectId === project.id)
+					.map(({ service }) => service),
+			],
+		})),
+	};
 }
 
 export const DemoHandlers = FoliumRpc.toLayer(
@@ -264,6 +375,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						live.deployment === null
 							? null
 							: { ...live.deployment, status: "live" },
+					isServing: true,
 				})),
 			);
 		});
@@ -284,6 +396,25 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			);
 		});
 
+		const saveVariables = Effect.fnUntraced(function* (
+			serviceId: string,
+			change: (saved: string) => string,
+		) {
+			const { service } = yield* findService(serviceId);
+			yield* SubscriptionRef.update(state, (current) => ({
+				...current,
+				variables: new Map(current.variables).set(
+					serviceId,
+					change(current.variables.get(serviceId) ?? ""),
+				),
+			}));
+			yield* startDeployment(
+				serviceId,
+				service.deployment === null ? null : service.deployment.commit,
+			);
+			return { hasChanged: true };
+		});
+
 		const addServices = Effect.fnUntraced(function* (
 			projectId: string,
 			services: ReadonlyArray<NewService>,
@@ -302,8 +433,11 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								importId: null,
 								position: { column: slot % 3, row: Math.floor(slot / 3) },
 								placement: { isAutomatic: true, serverIds: [] },
+								settings: { startCommand: null, healthPath: null },
+								deploysOnPush: true,
 								domains: [],
 								deployment: null,
+								isServing: false,
 								previewUrl: null,
 							};
 						}),
@@ -366,6 +500,53 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			);
 		});
 
+		const deployRepo = Effect.fnUntraced(function* (
+			projectId: string,
+			repo: string,
+		) {
+			yield* findProject(projectId);
+			yield* SubscriptionRef.update(state, (current) =>
+				withProject(current, projectId, (project) => ({
+					...project,
+					imports: [
+						...project.imports,
+						{ id: repo, repo, status: "reading", error: null },
+					],
+				})),
+			);
+			yield* FiberMap.run(
+				fibers,
+				`${projectId}-${repo}`,
+				readRepo(projectId, repo).pipe(Effect.ignore),
+			);
+			return { importId: repo };
+		});
+
+		const addDatabase = Effect.fnUntraced(function* (
+			projectId: string,
+			engine: DatabaseEngine,
+		) {
+			const serviceId = `${projectId}-${engine}`;
+			yield* addServices(
+				projectId,
+				[
+					{
+						id: serviceId,
+						name: engine,
+						kind: "database",
+						source: {
+							_tag: "Database",
+							engine,
+							version: engine === "postgres" ? "17.2" : "7.4",
+						},
+						port: engine === "postgres" ? 5432 : 6379,
+					},
+				],
+				null,
+			);
+			return { serviceId };
+		});
+
 		const connectServer = Effect.fnUntraced(function* (serverId: string) {
 			for (const status of ["connecting", "online"] as const) {
 				yield* Effect.sleep("1800 millis");
@@ -387,6 +568,23 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			}
 		});
 
+		const inSevenDays = Effect.map(DateTime.now, DateTime.add({ days: 7 }));
+
+		const restoreServices = Effect.fnUntraced(function* (
+			serviceIds: ReadonlyArray<string>,
+		) {
+			yield* SubscriptionRef.update(state, (current) =>
+				withRestoredServices(current, serviceIds),
+			);
+			for (const id of serviceIds) {
+				const { service } = yield* findService(id);
+				yield* startDeployment(id, service.deployment?.commit ?? null);
+			}
+		});
+
+		const isOnServer = (serverId: string) => (service: Service) =>
+			service.placement.serverIds.includes(serverId);
+
 		return FoliumRpc.of({
 			Session: () =>
 				watch(({ projects }) => ({
@@ -407,7 +605,9 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							)
 							.map(({ id, name }) => ({ id, name })),
 					})),
-					openProjectId: "website",
+					openProjectId: projects.some(({ id }) => id === "website")
+						? "website"
+						: null,
 				})),
 			Project: ({ projectId }) =>
 				Stream.fromEffect(findProject(projectId)).pipe(
@@ -418,6 +618,48 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					),
 					Stream.filter(Predicate.isNotUndefined),
 				),
+			Projects: ({ organizationId }) =>
+				watch(({ projects }) =>
+					projects
+						.filter((project) => project.organizationId === organizationId)
+						.map(summarizeProject),
+				),
+			CreateProject: Effect.fnUntraced(function* ({ organizationId, start }) {
+				const id = SecureRandom.uuidV4Unsafe();
+				yield* SubscriptionRef.update(state, (current) => ({
+					...current,
+					projects: [
+						...current.projects,
+						{
+							id,
+							name: getProjectName(start),
+							organizationId,
+							services: [],
+							connections: [],
+							imports: [],
+						},
+					],
+				}));
+				if (start._tag === "Repo") yield* deployRepo(id, start.repo);
+				if (start._tag === "Database") yield* addDatabase(id, start.engine);
+				return { projectId: id };
+			}),
+			RenameProject: Effect.fnUntraced(function* ({ projectId, name }) {
+				yield* findProject(projectId);
+				yield* SubscriptionRef.update(state, (current) =>
+					withProject(current, projectId, (project) => ({ ...project, name })),
+				);
+			}),
+			DeleteProject: Effect.fnUntraced(function* ({ projectId }) {
+				const { services } = yield* findProject(projectId);
+				yield* Effect.forEach(services, ({ id }) =>
+					FiberMap.remove(fibers, id),
+				);
+				yield* SubscriptionRef.update(state, (current) => ({
+					...current,
+					projects: current.projects.filter(({ id }) => id !== projectId),
+				}));
+			}),
 			Servers: ({ organizationId }) =>
 				watch(({ servers }) =>
 					servers.filter((server) => server.organizationId === organizationId),
@@ -433,9 +675,10 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					),
 				),
 			Repos: ({ search }) =>
-				Effect.succeed(
-					demoRepos.filter(({ fullName }) => fullName.includes(search)),
-				),
+				Effect.succeed({
+					repos: demoRepos.filter(({ fullName }) => fullName.includes(search)),
+					connectUrl: null,
+				}),
 			ServerOffers: () =>
 				Effect.succeed([
 					{
@@ -451,42 +694,8 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						pricePerMonth: 6,
 					},
 				]),
-			DeployRepo: Effect.fnUntraced(function* ({ projectId, repo }) {
-				yield* findProject(projectId);
-				yield* SubscriptionRef.update(state, (current) =>
-					withProject(current, projectId, (project) => ({
-						...project,
-						imports: [
-							...project.imports,
-							{ id: repo, repo, status: "reading", error: null },
-						],
-					})),
-				);
-				yield* FiberMap.run(
-					fibers,
-					`${projectId}-${repo}`,
-					readRepo(projectId, repo).pipe(Effect.ignore),
-				);
-				return { importId: repo };
-			}),
-			AddDatabase: ({ projectId, engine }) =>
-				addServices(
-					projectId,
-					[
-						{
-							id: `${projectId}-${engine}`,
-							name: engine,
-							kind: "database",
-							source: {
-								_tag: "Database",
-								engine,
-								version: engine === "postgres" ? "17.2" : "7.4",
-							},
-							port: engine === "postgres" ? 5432 : 6379,
-						},
-					],
-					null,
-				).pipe(Effect.as({ serviceId: `${projectId}-${engine}` })),
+			DeployRepo: ({ projectId, repo }) => deployRepo(projectId, repo),
+			AddDatabase: ({ projectId, engine }) => addDatabase(projectId, engine),
 			AddImage: ({ projectId, image }) =>
 				addServices(
 					projectId,
@@ -511,22 +720,40 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				);
 				return { hasChanged: true };
 			}),
-			Variables: ({ serviceId }) =>
-				watch(({ variables }) => variables.get(serviceId) ?? ""),
-			SetVariables: Effect.fnUntraced(function* ({ serviceId, variables }) {
+			SetSettings: Effect.fnUntraced(function* ({
+				serviceId,
+				settings,
+				branch = "main",
+			}) {
 				const { service } = yield* findService(serviceId);
-				yield* SubscriptionRef.update(state, (current) => ({
-					...current,
-					variables: new Map(current.variables).set(serviceId, variables),
-				}));
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (found) => ({
+						...found,
+						settings,
+						source:
+							found.source._tag === "Repo"
+								? { ...found.source, branch }
+								: found.source,
+					})),
+				);
 				yield* startDeployment(
 					serviceId,
 					service.deployment === null ? null : service.deployment.commit,
 				);
 				return { hasChanged: true };
 			}),
-			EditVariables: () =>
-				new Unavailable({ message: "The demo edits variables as one text" }),
+			Variables: ({ serviceId }) =>
+				watch(({ variables }) => variables.get(serviceId) ?? ""),
+			VariableList: ({ serviceId }) =>
+				watch(({ variables }) => variables.get(serviceId) ?? "").pipe(
+					Stream.map(parseDemoVariables),
+				),
+			SetVariables: ({ serviceId, variables }) =>
+				saveVariables(serviceId, () => variables),
+			EditVariables: ({ serviceId, set, remove }) =>
+				saveVariables(serviceId, (saved) =>
+					editDemoVariables(saved, set, remove),
+				),
 			MoveService: Effect.fnUntraced(function* ({ serviceId, position }) {
 				yield* findService(serviceId);
 				yield* SubscriptionRef.update(state, (current) =>
@@ -592,6 +819,29 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				Effect.succeed({
 					command: "curl -fsSL foliumhq.com/install | sh -s -- 7Kq2-mXv9",
 				}),
+			RenameServer: Effect.fnUntraced(function* ({ serverId, name }) {
+				yield* Effect.sleep("300 millis");
+				const { servers } = yield* SubscriptionRef.get(state);
+				const server = servers.find(({ id }) => id === serverId);
+				if (server === undefined) {
+					return yield* new NotFound({ entity: "server", id: serverId });
+				}
+				const { organizationId } = server;
+				const isTaken = servers.some(
+					(other) =>
+						other.organizationId === organizationId &&
+						other.id !== serverId &&
+						other.name === name,
+				);
+				if (isTaken) {
+					return yield* new Unavailable({
+						message: `You already have a server called ${name}`,
+					});
+				}
+				yield* SubscriptionRef.update(state, (current) =>
+					withServerName(current, server, name),
+				);
+			}),
 			AddDomain: Effect.fnUntraced(function* ({ serviceId, name }) {
 				yield* findService(serviceId);
 				const domainId = `${serviceId}-${name}`;
@@ -628,6 +878,120 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						...project,
 						imports: project.imports.filter(({ id }) => id !== importId),
 					})),
+				})),
+			DeletedServices: ({ projectId }) =>
+				watch(({ deletedServices }) =>
+					deletedServices
+						.filter((entry) => entry.projectId === projectId)
+						.map(({ service, purgeAt }) => ({ ...service, purgeAt })),
+				),
+			DeleteService: Effect.fnUntraced(function* ({ serviceId }) {
+				yield* findService(serviceId);
+				yield* FiberMap.remove(fibers, serviceId);
+				const purgeAt = yield* inSevenDays;
+				yield* SubscriptionRef.update(state, (current) =>
+					withoutServices(current, [serviceId], purgeAt),
+				);
+			}),
+			RestoreService: Effect.fnUntraced(function* ({ serviceId }) {
+				yield* restoreServices([serviceId]);
+				const { service } = yield* findService(serviceId);
+				return { name: service.name };
+			}),
+			PurgeService: ({ serviceId }) =>
+				SubscriptionRef.update(state, (current) => ({
+					...current,
+					deletedServices: current.deletedServices.filter(
+						({ service }) => service.id !== serviceId,
+					),
+				})),
+			ServerServices: ({ serverId }) =>
+				watch(({ projects }) =>
+					projects.flatMap((project) =>
+						project.services
+							.filter(isOnServer(serverId))
+							.map(({ id, name, kind }) => ({
+								id,
+								name,
+								kind,
+								project: project.name,
+								outcome:
+									kind === "database"
+										? ("deleted" as const)
+										: ("moves" as const),
+							})),
+					),
+				),
+			DeletedServers: ({ organizationId }) =>
+				watch(({ deletedServers }) =>
+					deletedServers
+						.filter(({ server }) => server.organizationId === organizationId)
+						.map(({ server, purgeAt }) => ({ ...server, purgeAt })),
+				),
+			DeleteServer: Effect.fnUntraced(function* ({ serverId }) {
+				const purgeAt = yield* inSevenDays;
+				const { projects } = yield* SubscriptionRef.get(state);
+				const hosted = projects
+					.flatMap(({ services }) => services)
+					.filter(isOnServer(serverId));
+				const databases = hosted.filter(({ kind }) => kind === "database");
+				const apps = hosted.filter(({ kind }) => kind !== "database");
+				yield* SubscriptionRef.update(state, (current) => {
+					const next = withoutServices(
+						current,
+						databases.map(({ id }) => id),
+						purgeAt,
+					);
+					return {
+						...next,
+						servers: next.servers.filter(({ id }) => id !== serverId),
+						deletedServers: [
+							...next.deletedServers,
+							...next.servers
+								.filter(({ id }) => id === serverId)
+								.map((server) => ({ server, purgeAt })),
+						],
+					};
+				});
+				for (const { id, deployment } of apps) {
+					yield* SubscriptionRef.update(state, (current) =>
+						withService(current, id, (service) => ({
+							...service,
+							placement: { isAutomatic: true, serverIds: [] },
+						})),
+					);
+					yield* startDeployment(id, deployment?.commit ?? null);
+				}
+			}),
+			RestoreServer: Effect.fnUntraced(function* ({ serverId }) {
+				const { deletedServices } = yield* SubscriptionRef.get(state);
+				yield* SubscriptionRef.update(state, (current) => ({
+					...current,
+					servers: [
+						...current.servers,
+						...current.deletedServers
+							.filter(({ server }) => server.id === serverId)
+							.map(({ server }) => server),
+					],
+					deletedServers: current.deletedServers.filter(
+						({ server }) => server.id !== serverId,
+					),
+				}));
+				yield* restoreServices(
+					deletedServices
+						.filter(({ service }) => isOnServer(serverId)(service))
+						.map(({ service }) => service.id),
+				);
+			}),
+			PurgeServer: ({ serverId }) =>
+				SubscriptionRef.update(state, (current) => ({
+					...current,
+					deletedServers: current.deletedServers.filter(
+						({ server }) => server.id !== serverId,
+					),
+					deletedServices: current.deletedServices.filter(
+						({ service }) => !isOnServer(serverId)(service),
+					),
 				})),
 			RemoveDomain: ({ domainId }) =>
 				SubscriptionRef.update(state, (current) => ({

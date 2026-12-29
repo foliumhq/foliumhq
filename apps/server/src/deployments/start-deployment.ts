@@ -1,8 +1,9 @@
+import { CurrentUser } from "@foliumhq/api/auth";
 import type { Deployment } from "@foliumhq/api/deployment";
 import type { ServiceSource } from "@foliumhq/api/project";
 import { Writer } from "@foliumhq/live/live";
-import { and, eq } from "drizzle-orm";
-import { Effect } from "effect";
+import { and, eq, isNull } from "drizzle-orm";
+import { Effect, Option } from "effect";
 import { buildImage } from "../builds/build-image";
 import { deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
@@ -28,17 +29,19 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				eq(deployments.status, "running"),
 			),
 		);
+	const user = yield* Effect.serviceOption(CurrentUser);
 	const found = yield* db
 		.select()
 		.from(services)
 		.innerJoin(projects, eq(projects.id, services.projectId))
-		.where(eq(services.id, serviceId));
+		.where(and(eq(services.id, serviceId), isNull(services.purgeAt)));
 
 	for (const { services: service, projects: project } of found) {
-		const { source, plan } = service;
+		const { source, plan, startCommand } = service;
 		if (source._tag !== "Repo") {
 			yield* db.insert(deployments).values({
 				serviceId,
+				startCommand,
 				image: getImage(source),
 				build: { ...pending, status: "done" },
 				deploy: waiting,
@@ -53,6 +56,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 			.insert(deployments)
 			.values({
 				serviceId,
+				startCommand,
 				commit,
 				build: yield* beginPhase("Folium"),
 				deploy: waiting,
@@ -67,6 +71,9 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				branch,
 				commit,
 				plan,
+				repoId: service.repoId,
+				userId: Option.isSome(user) ? user.value.id : service.userId,
+				startCommand,
 			});
 		}
 	}

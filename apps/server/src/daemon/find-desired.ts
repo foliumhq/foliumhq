@@ -1,7 +1,7 @@
 import { Reader } from "@foliumhq/live/live";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
-import { deployments } from "../db/deploy-tables";
+import { deployments, servers, volumeRemovals } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { parseVariables } from "../projects/parse-variables";
@@ -16,10 +16,44 @@ const getCommand = ({ source, environment }: typeof services.$inferSelect) => {
 		: undefined;
 };
 
+const getHealthCheck = (
+	{ kind, healthPath, source }: typeof services.$inferSelect,
+	addresses: ReadonlyArray<typeof domains.$inferSelect>,
+) => {
+	if (kind === "database") return undefined;
+	const live = addresses.filter(({ status }) => status === "live");
+	const address = live.find(({ isFolium }) => !isFolium) ?? live[0];
+	return {
+		path: healthPath ?? "/",
+		host: address?.name ?? "localhost",
+		mustSucceed: healthPath !== null,
+		mustAnswer: healthPath !== null || source._tag === "Repo",
+	};
+};
+
 export const findDesired = Effect.fn("findDesired")(function* (
 	serverId: string,
 ) {
 	const db = yield* Reader;
+	const [server] = yield* db
+		.select()
+		.from(servers)
+		.where(eq(servers.id, serverId));
+	if (server === undefined) return null;
+	if (server.purgeAt !== null) {
+		return {
+			serverId,
+			workloads: [],
+			tunnelToken: null,
+			mesh: yield* findMesh(serverId),
+		};
+	}
+
+	const removals = yield* db
+		.select()
+		.from(volumeRemovals)
+		.where(eq(volumeRemovals.serverId, serverId))
+		.orderBy(asc(volumeRemovals.serviceId));
 	const [tunnel] = yield* db
 		.select()
 		.from(tunnels)
@@ -46,7 +80,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 
 	const workloads = rows.flatMap(
 		({
-			deployments: { id, image, status, privateHost, ...built },
+			deployments: { id, image, status, privateHost, startCommand, ...built },
 			services: service,
 			projects: { privateNetwork },
 		}) => {
@@ -76,6 +110,11 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				port,
 				isLive: status === "live",
 				command: getCommand(service),
+				startCommand: startCommand ?? undefined,
+				healthCheck: getHealthCheck(
+					service,
+					addresses.filter(({ serviceId }) => serviceId === service.id),
+				),
 				environment,
 				volumePath,
 				tunnelDomains: served
@@ -97,5 +136,6 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		workloads,
 		tunnelToken: tunnel?.token ?? null,
 		mesh: yield* findMesh(serverId),
+		removedVolumes: removals.map(({ serviceId }) => serviceId),
 	};
 });

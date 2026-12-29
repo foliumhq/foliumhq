@@ -10,6 +10,7 @@
 				"token": { "type": "string" },
 				"credential": { "type": "string" },
 				"hostname": { "type": "string" },
+				"vendor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
 				"cpus": {
 					"type": "integer",
 					"minimum": -9007199254740991,
@@ -19,6 +20,9 @@
 					"type": "integer",
 					"minimum": -9007199254740991,
 					"maximum": 9007199254740991
+				},
+				"previousCredentialHash": {
+					"anyOf": [{ "type": "string" }, { "type": "null" }]
 				}
 			},
 			"required": [
@@ -62,6 +66,25 @@
 							"command": {
 								"anyOf": [
 									{ "type": "array", "items": { "type": "string" } },
+									{ "type": "null" }
+								]
+							},
+							"startCommand": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"healthCheck": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"path": { "type": "string" },
+											"host": { "type": "string" },
+											"mustSucceed": { "type": "boolean" },
+											"mustAnswer": { "type": "boolean" }
+										},
+										"required": ["path", "host", "mustSucceed", "mustAnswer"],
+										"additionalProperties": true
+									},
 									{ "type": "null" }
 								]
 							},
@@ -146,6 +169,18 @@
 					},
 					"required": ["address", "peers", "networks"],
 					"additionalProperties": true
+				},
+				"removedVolumes": {
+					"anyOf": [
+						{ "type": "array", "items": { "type": "string" } },
+						{ "type": "null" }
+					]
+				},
+				"watchedLogs": {
+					"anyOf": [
+						{ "type": "array", "items": { "type": "string" } },
+						{ "type": "null" }
+					]
 				}
 			},
 			"required": ["serverId", "workloads", "tunnelToken", "mesh"],
@@ -197,6 +232,15 @@
 				{
 					"type": "object",
 					"properties": {
+						"_tag": { "type": "string", "enum": ["VolumeRemoved"] },
+						"serviceId": { "type": "string" }
+					},
+					"required": ["_tag", "serviceId"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
 						"_tag": { "type": "string", "enum": ["Progress"] },
 						"deploymentId": { "type": "string" },
 						"step": {
@@ -226,6 +270,27 @@
 						"text": { "type": "string" }
 					},
 					"required": ["_tag", "deploymentId", "phase", "text"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["AppLogs"] },
+						"deploymentId": { "type": "string" },
+						"lines": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"at": { "type": "string" },
+									"text": { "type": "string" }
+								},
+								"required": ["at", "text"],
+								"additionalProperties": false
+							}
+						}
+					},
+					"required": ["_tag", "deploymentId", "lines"],
 					"additionalProperties": false
 				}
 			]

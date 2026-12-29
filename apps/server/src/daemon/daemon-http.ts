@@ -1,6 +1,7 @@
+import type { Handler } from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
-import { Effect, Schema, Stream } from "effect";
+import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { Effect, FileSystem, Predicate, Schema, Stream } from "effect";
 import {
 	HttpRouter,
 	type HttpServerRequest,
@@ -10,8 +11,10 @@ import { HttpApiBuilder } from "effect/http-api";
 import { Socket } from "effect/socket";
 import { Api } from "../api";
 import { getImagePath } from "../builds/get-image";
+import { rebuildImage } from "../builds/rebuild-image";
 import { ServerConfig } from "../config";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
+import { AppLogs } from "../deployments/app-logs";
 import { repeatEvery } from "../repeat-every";
 import { findDesired } from "./find-desired";
 import { handleReport } from "./handle-report";
@@ -27,8 +30,11 @@ export const RegisterHttp = HttpApiBuilder.group(
 	"daemon",
 	Effect.fnUntraced(function* (handlers) {
 		const live = yield* Live;
+		const actions = yield* Effect.context<Handler<"BuildImage">>();
 		return handlers.handle("register", ({ payload }) =>
-			live.mutation(registerServer(payload)),
+			live
+				.mutation(registerServer(payload))
+				.pipe(Effect.provideContext(actions)),
 		);
 	}),
 );
@@ -50,6 +56,7 @@ const findServer = Effect.fn("findServer")(function* (credential: string) {
 export const DaemonSocket = HttpRouter.use((router) =>
 	Effect.gen(function* () {
 		const live = yield* Live;
+		const appLogs = yield* AppLogs;
 
 		yield* router.add("GET", "/api/daemon/socket", (request) =>
 			Effect.gen(function* () {
@@ -61,25 +68,34 @@ export const DaemonSocket = HttpRouter.use((router) =>
 				const socket = yield* request.upgrade;
 				const { write } = yield* socket.writer;
 				const pull = yield* Socket.readerString(socket);
-				yield* live.query(findDesired(server.id)).pipe(
+				const send = live.query(findDesired(server.id)).pipe(
+					Stream.zipLatestWith(
+						appLogs.watchedOn(server.id),
+						(desired, watchedLogs) =>
+							desired === null ? null : { ...desired, watchedLogs },
+					),
+					Stream.takeWhile(Predicate.isNotNull),
 					Stream.mapEffect((desired) => encodeDesired(desired)),
 					Stream.runForEach(write),
-					Effect.forkScoped,
 				);
 
-				const receive = Effect.fnUntraced(function* (message: string) {
+				const save = Effect.fnUntraced(function* (message: string) {
 					const report = yield* decodeReport(message);
+					if (report._tag === "AppLogs") {
+						const { deploymentId, lines } = report;
+						return yield* appLogs.add(server.id, deploymentId, lines);
+					}
 					yield* live.mutation(handleReport(server.id, report));
 				});
-				yield* Effect.flatMap(pull, (messages) =>
-					Effect.forEach(messages, receive, { discard: true }),
+				const receive = Effect.flatMap(pull, (messages) =>
+					Effect.forEach(messages, save, { discard: true }),
 				).pipe(
 					Effect.forever,
 					Effect.catchTag("SchemaError", (error) =>
 						Effect.logWarning("A daemon sent something unknown", error),
 					),
-					Effect.ignore,
 				);
+				yield* Effect.raceFirst(send, receive).pipe(Effect.ignore);
 				return HttpServerResponse.empty();
 			}).pipe(Effect.scoped),
 		);
@@ -99,6 +115,7 @@ const findImage = Effect.fn("findImage")(function* (
 			and(
 				eq(deployments.id, deploymentId),
 				eq(servers.credentialHash, hashToken(credential)),
+				isNull(servers.purgeAt),
 			),
 		);
 	return image;
@@ -107,7 +124,9 @@ const findImage = Effect.fn("findImage")(function* (
 export const ImageHttp = HttpRouter.use((router) =>
 	Effect.gen(function* () {
 		const live = yield* Live;
+		const fs = yield* FileSystem.FileSystem;
 		const { imagesPath } = yield* ServerConfig;
+		const actions = yield* Effect.context<Handler<"BuildImage">>();
 
 		yield* router.add("GET", "/api/daemon/images/:id", (request) =>
 			Effect.gen(function* () {
@@ -116,9 +135,14 @@ export const ImageHttp = HttpRouter.use((router) =>
 				if (image === undefined) {
 					return HttpServerResponse.empty({ status: 404 });
 				}
-				return yield* HttpServerResponse.file(
-					getImagePath(imagesPath, image.id),
-				);
+				const path = getImagePath(imagesPath, image.id);
+				if (!(yield* fs.exists(path))) {
+					yield* live
+						.mutation(rebuildImage(image.id))
+						.pipe(Effect.provideContext(actions));
+					return HttpServerResponse.empty({ status: 404 });
+				}
+				return yield* HttpServerResponse.file(path);
 			}),
 		);
 	}),
@@ -127,13 +151,16 @@ export const ImageHttp = HttpRouter.use((router) =>
 const markOffline = Effect.fn("markOffline")(function* () {
 	const db = yield* Writer;
 	const silent = yield* db
-		.select({ id: serverHeartbeats.serverId })
-		.from(serverHeartbeats)
-		.innerJoin(servers, eq(servers.id, serverHeartbeats.serverId))
+		.select({ id: servers.id })
+		.from(servers)
+		.leftJoin(serverHeartbeats, eq(serverHeartbeats.serverId, servers.id))
 		.where(
 			and(
-				eq(servers.status, "online"),
-				lt(serverHeartbeats.seenAt, sql`now() - interval '30 seconds'`),
+				inArray(servers.status, ["online", "connecting"]),
+				lt(
+					sql`coalesce(${serverHeartbeats.seenAt}, ${servers.createdAt})`,
+					sql`now() - interval '30 seconds'`,
+				),
 			),
 		);
 	if (silent.length === 0) return;

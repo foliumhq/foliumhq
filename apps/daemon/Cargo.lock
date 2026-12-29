@@ -487,6 +487,7 @@ dependencies = [
  "bollard",
  "futures-util",
  "nix 0.31.4",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

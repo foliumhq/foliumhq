@@ -1,8 +1,9 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { and, eq, isNotNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
+import { services } from "../db/project-tables";
 import { repeatEvery } from "../repeat-every";
 import { findAddresses } from "./find-addresses";
 import { isServedBy } from "./is-served-by";
@@ -13,11 +14,13 @@ const findUnfinished = Effect.fn("findUnfinished")(function* () {
 		.select()
 		.from(domains)
 		.innerJoin(servers, eq(servers.id, domains.serverId))
+		.innerJoin(services, eq(services.id, domains.serviceId))
 		.where(
 			and(
 				eq(domains.isFolium, false),
 				ne(domains.status, "live"),
 				isNotNull(servers.address),
+				isNull(services.purgeAt),
 			),
 		);
 });

@@ -2,25 +2,28 @@ use std::{collections::HashMap, net::SocketAddr, time::Duration};
 
 use bollard::{
     Docker,
+    errors::Error,
     models::{
         ContainerCreateBody, ContainerInspectResponse, EndpointSettings, HostConfig,
-        NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
+        HostConfigLogConfig, NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
     },
     query_parameters::{
         CreateContainerOptionsBuilder, CreateImageOptionsBuilder, InspectImageOptions,
         ListContainersOptionsBuilder, ListImagesOptionsBuilder, LogsOptionsBuilder,
-        RemoveContainerOptionsBuilder, RemoveImageOptions,
+        RemoveContainerOptionsBuilder, RemoveImageOptions, RemoveVolumeOptionsBuilder,
     },
 };
 use futures_util::{StreamExt, TryStreamExt};
 use tokio::{
     net::TcpStream,
     sync::{mpsc::UnboundedSender, watch::Receiver},
+    task::spawn_blocking,
     time::{sleep, timeout},
 };
 
 use crate::{
     Result,
+    app_logs::cut,
     folium::Folium,
     mesh,
     protocol::{
@@ -32,7 +35,10 @@ use crate::{
 
 pub const DEPLOYMENT_LABEL: &str = "folium.deployment";
 const SERVICE_LABEL: &str = "folium.service";
-const START_ATTEMPTS: u32 = 60;
+const START_TIMEOUT: Duration = Duration::from_secs(60);
+const HEALTHY_CHECKS: u32 = 3;
+const RUN_COMMAND: &str =
+    r#"if [ -x /bin/bash ]; then exec /bin/bash -c "$0"; else exec /bin/sh -c "$0"; fi"#;
 
 type Reports = UnboundedSender<Report>;
 
@@ -44,10 +50,39 @@ pub fn get_network(workload: &Workload) -> String {
     format!("folium-{}", workload.project_id)
 }
 
+fn get_volume(service_id: &str) -> String {
+    format!("folium-{service_id}")
+}
+
 pub async fn remove_container(docker: &Docker, id: &str) -> Result<()> {
     let options = RemoveContainerOptionsBuilder::new().force(true).build();
     docker.remove_container(id, Some(options)).await?;
     Ok(())
+}
+
+fn has_status(error: &Error, expected: u16) -> bool {
+    matches!(error, Error::DockerResponseServerError { status_code, .. } if *status_code == expected)
+}
+
+async fn stop_and_remove(docker: &Docker, id: &str) -> Result<()> {
+    match docker.stop_container(id, None).await {
+        Err(error) if !has_status(&error, 404) => return Err(error.into()),
+        _ => {}
+    }
+    let options = RemoveContainerOptionsBuilder::new().force(true).build();
+    match docker.remove_container(id, Some(options)).await {
+        Err(error) if !has_status(&error, 404) && !has_status(&error, 409) => {
+            return Err(error.into());
+        }
+        _ => {}
+    }
+    for _ in 0..30 {
+        match docker.inspect_container(id, None).await {
+            Err(error) if has_status(&error, 404) => return Ok(()),
+            _ => sleep(Duration::from_secs(1)).await,
+        }
+    }
+    Err("The previous container didn’t go away.".into())
 }
 
 pub async fn list_labels(docker: &Docker) -> Result<Vec<(String, HashMap<String, String>)>> {
@@ -92,13 +127,37 @@ async fn remove_unwanted(
         images.retain(|image| !wanted.iter().any(|workload| workload.image == *image));
     }
     for (id, _) in containers {
-        docker.stop_container(&id, None).await?;
-        remove_container(docker, &id).await?;
+        stop_and_remove(docker, &id).await?;
     }
     for image in images {
         docker
             .remove_image(&image, None::<RemoveImageOptions>, None)
             .await?;
+    }
+    Ok(())
+}
+
+async fn remove_volumes(
+    docker: &Docker,
+    desired: &ProtocolDesired,
+    reports: &Reports,
+) -> Result<()> {
+    for service_id in desired.removed_volumes.iter().flatten() {
+        let is_running = desired
+            .workloads
+            .iter()
+            .any(|workload| workload.service_id == *service_id);
+        if is_running {
+            continue;
+        }
+        let volume = get_volume(service_id);
+        let options = RemoveVolumeOptionsBuilder::new().force(true).build();
+        match docker.remove_volume(&volume, Some(options)).await {
+            Ok(()) => reports.send(Report::VolumeRemoved {
+                service_id: service_id.clone(),
+            })?,
+            Err(error) => eprintln!("Couldn’t remove {volume}: {error}"),
+        }
     }
     Ok(())
 }
@@ -113,7 +172,8 @@ pub async fn keep_applied(
         let latest = desired.borrow_and_update().clone();
         let applied = async {
             proxy.apply(&docker, &latest, &reports).await?;
-            remove_unwanted(&docker, &latest, &desired).await
+            remove_unwanted(&docker, &latest, &desired).await?;
+            remove_volumes(&docker, &latest, &reports).await
         };
         let retry_seconds = match applied.await {
             Ok(()) => 60,
@@ -253,8 +313,7 @@ pub async fn pull(docker: &Docker, image: &str) -> Result<()> {
 async fn remove_previous(docker: &Docker, workload: &Workload) -> Result<()> {
     for (id, labels) in list_labels(docker).await? {
         if labels.get(SERVICE_LABEL) == Some(&workload.service_id) {
-            docker.stop_container(&id, None).await?;
-            remove_container(docker, &id).await?;
+            stop_and_remove(docker, &id).await?;
         }
     }
     Ok(())
@@ -275,9 +334,14 @@ async fn create(
     };
     let environment = workload.environment.iter();
     let volume = workload.volume_path.as_ref();
+    let start_command = workload.start_command.as_ref();
     let body = ContainerCreateBody {
         image: Some(workload.image.clone()),
-        cmd: workload.command.clone(),
+        entrypoint: start_command
+            .map(|_| ["/bin/sh", "-c", RUN_COMMAND].map(String::from).to_vec()),
+        cmd: start_command
+            .map(|command| vec![command.clone()])
+            .or(workload.command.clone()),
         env: Some(
             environment
                 .map(|(key, value)| format!("{key}={value}"))
@@ -289,7 +353,14 @@ async fn create(
         ])),
         host_config: Some(HostConfig {
             extra_hosts: private.map(mesh::get_extra_hosts),
-            binds: volume.map(|path| vec![format!("folium-{}:{path}", workload.service_id)]),
+            binds: volume.map(|path| vec![format!("{}:{path}", get_volume(&workload.service_id))]),
+            log_config: Some(HostConfigLogConfig {
+                typ: Some("json-file".into()),
+                config: Some(HashMap::from([
+                    ("max-size".into(), "10m".into()),
+                    ("max-file".into(), "3".into()),
+                ])),
+            }),
             restart_policy: Some(RestartPolicy {
                 name: Some(RestartPolicyNameEnum::UNLESS_STOPPED),
                 ..Default::default()
@@ -326,21 +397,81 @@ async fn wait_until_healthy(
     name: &str,
     earlier_restarts: i64,
 ) -> Result<()> {
-    for attempt in 0..START_ATTEMPTS {
-        sleep(Duration::from_secs(1)).await;
-        let container = docker.inspect_container(name, None).await?;
-        let restarts = container.restart_count.unwrap_or(0);
-        let state = container.state.clone().unwrap_or_default();
-        if restarts > earlier_restarts || state.running != Some(true) {
-            return Err("It stopped right after starting. The logs say why.".into());
+    let mut healthy_checks = 0;
+    let mut problem = String::from("It started, but never answered on its port.");
+    let checks = async {
+        while healthy_checks < HEALTHY_CHECKS {
+            sleep(Duration::from_secs(1)).await;
+            let container = docker.inspect_container(name, None).await?;
+            let restarts = container.restart_count.unwrap_or(0);
+            let state = container.state.clone().unwrap_or_default();
+            if restarts > earlier_restarts || state.running != Some(true) {
+                return Err("It stopped right after starting. The logs say why.".into());
+            }
+            match check(workload, &container).await {
+                Ok(()) => healthy_checks += 1,
+                Err(error) => {
+                    healthy_checks = 0;
+                    problem = error.to_string();
+                }
+            }
         }
-        match get_address(workload, &container) {
-            Some(address) if TcpStream::connect(address).await.is_ok() => return Ok(()),
-            None if attempt >= 3 => return Ok(()),
-            _ => {}
-        }
+        Ok(())
+    };
+    match timeout(START_TIMEOUT, checks).await {
+        Ok(result) => result,
+        Err(_) => Err(problem.into()),
     }
-    Err("It started, but never answered on its port.".into())
+}
+
+async fn check(workload: &Workload, container: &ContainerInspectResponse) -> Result<()> {
+    let check = workload.health_check.as_ref();
+    match get_address(workload, container) {
+        Some(address) => check_address(workload, address).await,
+        None if check.is_some_and(|check| check.must_succeed) => {
+            Err("Its image doesn’t say which port it uses, so the health check can’t run. Add EXPOSE to it.".into())
+        }
+        None => Ok(()),
+    }
+}
+
+async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
+    if TcpStream::connect(address).await.is_err() {
+        return Err("It started, but never answered on its port.".into());
+    }
+    let Some(check) = workload.health_check.clone() else {
+        return Ok(());
+    };
+    if !check.path.starts_with('/') {
+        return Err("Its health check isn’t a path, like /health.".into());
+    }
+    let (path, host) = (check.path.clone(), check.host.clone());
+    let answer = spawn_blocking(move || {
+        ureq::get(format!("http://{address}{path}"))
+            .config()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .timeout_global(Some(Duration::from_secs(5)))
+            .build()
+            .header("host", host)
+            .call()
+            .map(|response| response.status().as_u16())
+    })
+    .await?;
+    let is_healthy = match answer {
+        Ok(status) if check.must_succeed => status < 400,
+        Ok(status) => status < 500,
+        Err(ureq::Error::Timeout(_)) => !check.must_answer,
+        Err(_) => !check.must_succeed,
+    };
+    if is_healthy {
+        return Ok(());
+    }
+    let path = check.path;
+    Err(match answer {
+        Ok(status) => format!("It started, but {path} answers with a {status}.").into(),
+        Err(_) => format!("It started, but {path} doesn’t answer.").into(),
+    })
 }
 
 async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {
@@ -352,7 +483,7 @@ async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {
     let logs = docker.logs(name, Some(options));
     Ok(logs
         .filter_map(|line| async { line.ok() })
-        .map(|line| line.to_string().trim_end().to_string())
+        .map(|line| cut(line.to_string().trim_end()))
         .collect()
         .await)
 }

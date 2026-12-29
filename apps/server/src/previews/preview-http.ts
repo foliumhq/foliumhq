@@ -19,19 +19,23 @@ const findPreview = Effect.fn("findPreview")(function* (serviceId: string) {
 
 export const PreviewHttp = HttpRouter.use((router) =>
 	Effect.gen(function* () {
-		const auth = yield* BetterAuth;
+		const betterAuth = yield* BetterAuth;
 		const live = yield* Live;
 
 		yield* router.add("GET", "/api/previews/:serviceId", ({ headers }) =>
 			Effect.gen(function* () {
 				const { serviceId = "" } = yield* HttpRouter.params;
+				const auth = yield* betterAuth.current;
 				const session = yield* Effect.tryPromise(() =>
 					auth.api.getSession({ headers: new Headers(headers) }),
 				);
 				if (session === null) return HttpServerResponse.empty({ status: 401 });
 
 				const image = yield* live.read(findPreview(serviceId)).pipe(
-					Effect.provideService(CurrentUser, { id: session.user.id }),
+					Effect.provideService(CurrentUser, {
+						id: session.user.id,
+						isAgent: session.session.isCli,
+					}),
 					Effect.catchTag("NotFound", () => Effect.succeed(null)),
 				);
 				if (image === null) return HttpServerResponse.empty({ status: 404 });

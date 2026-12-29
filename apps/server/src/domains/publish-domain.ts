@@ -7,12 +7,15 @@ import { domains, tunnels } from "../db/domain-tables";
 import { Cloudflare } from "./cloudflare";
 import { isServedBy } from "./is-served-by";
 
+const PublishedDomain = Schema.Struct({
+	domainId: Schema.String,
+	serverId: Schema.String,
+	name: Schema.String,
+});
+type PublishedDomain = typeof PublishedDomain.Type;
+
 export const publishDomain = Action.make("PublishDomain", {
-	payload: {
-		domainId: Schema.String,
-		serverId: Schema.String,
-		name: Schema.String,
-	},
+	payload: PublishedDomain.fields,
 });
 
 const findTunnel = Effect.fn("findTunnel")(function* (serverId: string) {
@@ -22,6 +25,12 @@ const findTunnel = Effect.fn("findTunnel")(function* (serverId: string) {
 		.from(tunnels)
 		.where(eq(tunnels.serverId, serverId));
 	return tunnel;
+});
+
+const findTunnelIds = Effect.fn("findTunnelIds")(function* () {
+	const db = yield* Reader;
+	const rows = yield* db.select({ id: tunnels.tunnelId }).from(tunnels);
+	return rows.map(({ id }) => id);
 });
 
 const openTunnel = Effect.fn("openTunnel")(function* (serverId: string) {
@@ -67,12 +76,37 @@ const settle = Effect.fn("settleDomain")(function* (
 		.where(and(eq(domains.id, domainId), eq(domains.serverId, serverId)));
 });
 
+const claimAddress = Effect.fn("claimAddress")(function* (
+	domain: PublishedDomain,
+) {
+	const live = yield* Live;
+	const cloudflare = yield* Cloudflare;
+	const { tunnelId } = yield* openTunnel(domain.serverId);
+	const ownTunnelIds = yield* live.read(findTunnelIds());
+	const point = (name: string) =>
+		cloudflare
+			.pointToTunnel({ name, tunnelId, ownTunnelIds })
+			.pipe(Effect.as(name));
+	return yield* point(domain.name).pipe(
+		Effect.catchTag(
+			"AddressTaken",
+			Effect.fnUntraced(function* () {
+				const suffix = domain.domainId.slice(0, 6);
+				const name = domain.name.replace(".", `-${suffix}.`);
+				yield* point(name);
+				yield* live.mutation(settle(domain, { name }));
+				return name;
+			}),
+		),
+	);
+});
+
 export const PublishDomainLive = publishDomain.toLayer({
-	run: Effect.fn("PublishDomain")(function* ({ serverId, name }) {
-		const cloudflare = yield* Cloudflare;
-		const { tunnelId } = yield* openTunnel(serverId);
-		yield* cloudflare.pointToTunnel(name, tunnelId);
-		yield* waitUntilReachable(name, serverId).pipe(Effect.delay("10 seconds"));
+	run: Effect.fn("PublishDomain")(function* (domain) {
+		const name = yield* claimAddress(domain);
+		yield* waitUntilReachable(name, domain.serverId).pipe(
+			Effect.delay("10 seconds"),
+		);
 	}),
 	onSuccess: (domain) =>
 		settle(domain, { status: "live", error: null, publishedAt: sql`now()` }),

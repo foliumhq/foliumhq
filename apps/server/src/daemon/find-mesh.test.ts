@@ -100,8 +100,12 @@ test(
 					}),
 				);
 			}
-			const home = yield* live.read(findDesired("home"));
-			const cloud = yield* live.read(findDesired("cloud"));
+			const home = yield* Effect.fromNullishOr(
+				yield* live.read(findDesired("home")),
+			);
+			const cloud = yield* Effect.fromNullishOr(
+				yield* live.read(findDesired("cloud")),
+			);
 			const getAddress = (name: string) =>
 				[...home.workloads, ...cloud.workloads].find(
 					(workload) => workload.name === name,

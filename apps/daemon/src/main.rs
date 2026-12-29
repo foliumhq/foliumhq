@@ -1,3 +1,4 @@
+mod app_logs;
 mod connection;
 mod containers;
 mod folium;

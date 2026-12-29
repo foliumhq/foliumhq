@@ -5,6 +5,7 @@ export const installTriggers = Effect.fnUntraced(function* (
 	sql: PgClient.PgClient,
 ) {
 	yield* sql`select pg_advisory_xact_lock(hashtext('live'))`;
+	yield* sql`create table if not exists live_actions (id text primary key)`;
 	yield* sql`
 		create or replace function live_changed() returns trigger language plpgsql as $$
 		begin
@@ -18,7 +19,7 @@ export const installTriggers = Effect.fnUntraced(function* (
 			for name in
 				select tablename from pg_tables
 				where schemaname = current_schema()
-				and tablename not like 'effect_queue%'
+				and tablename !~ '^(cluster_|effect_queue|live_actions)'
 				and not exists (
 					select from pg_trigger
 					where tgname = 'live_changed'

@@ -10,6 +10,15 @@ export const Workload = Schema.Struct({
 	port: Schema.NullOr(Schema.Int),
 	isLive: Schema.Boolean,
 	command: Schema.optional(Schema.Array(Schema.String)),
+	startCommand: Schema.optional(Schema.String),
+	healthCheck: Schema.optional(
+		Schema.Struct({
+			path: Schema.String,
+			host: Schema.String,
+			mustSucceed: Schema.Boolean,
+			mustAnswer: Schema.Boolean,
+		}),
+	),
 	environment: Schema.Record(Schema.String, Schema.String),
 	volumePath: Schema.NullOr(Schema.String),
 	tunnelDomains: Schema.Array(Schema.String),
@@ -22,8 +31,10 @@ export const Registration = Schema.Struct({
 	token: Schema.String,
 	credential: Schema.String,
 	hostname: Schema.String,
+	vendor: Schema.optional(Schema.String),
 	cpus: Schema.Int,
 	memoryMegabytes: Schema.Int,
+	previousCredentialHash: Schema.optional(Schema.String),
 });
 export type Registration = typeof Registration.Type;
 
@@ -51,6 +62,8 @@ export const Desired = Schema.Struct({
 	workloads: Schema.Array(Workload),
 	tunnelToken: Schema.NullOr(Schema.String),
 	mesh: Mesh,
+	removedVolumes: Schema.optional(Schema.Array(Schema.String)),
+	watchedLogs: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const Report = Schema.Union([
@@ -61,6 +74,7 @@ export const Report = Schema.Union([
 		localAddress: Schema.String.check(Schema.isPattern(/^\d+(\.\d+){3}$/)),
 	}),
 	Schema.TaggedStruct("PortsTaken", {}),
+	Schema.TaggedStruct("VolumeRemoved", { serviceId: Schema.String }),
 	Schema.TaggedStruct("Progress", {
 		deploymentId: Schema.String,
 		step: Schema.Literals(["pulling", "starting", "live"]),
@@ -73,6 +87,12 @@ export const Report = Schema.Union([
 		deploymentId: Schema.String,
 		phase: Schema.Literals(["deploy", "start"]),
 		text: Schema.String,
+	}),
+	Schema.TaggedStruct("AppLogs", {
+		deploymentId: Schema.String,
+		lines: Schema.Array(
+			Schema.Struct({ at: Schema.String, text: Schema.String }),
+		),
 	}),
 ]);
 export type Report = typeof Report.Type;

@@ -3,6 +3,7 @@ import {
 	getServiceDetail,
 	getServiceDomain,
 	getServiceStatus,
+	getShownStatus,
 	type ServiceStatus,
 } from "@foliumhq/api/service-status";
 import { formatTable } from "../format-table";
@@ -28,6 +29,7 @@ export const summarizeService = (service: Service) => {
 		id: service.id,
 		kind: service.kind,
 		status: getServiceStatus(service),
+		isServing: service.isServing,
 		url: domain === null ? null : `https://${domain}`,
 		error: getServiceError(service),
 		source: service.source,
@@ -40,12 +42,13 @@ export const summarizeService = (service: Service) => {
 export const formatServices = (services: ReadonlyArray<Service>) =>
 	formatTable(
 		services.map((service) => {
-			const status = getServiceStatus(service);
+			const status = getShownStatus(service);
+			const hasFailed = service.deployment?.status === "failed";
 			const domain = getServiceDomain(service);
 			return [
 				service.name,
 				labels[status],
-				status === "live" && domain !== null
+				status === "live" && !hasFailed && domain !== null
 					? `https://${domain}`
 					: getServiceDetail(service),
 			];

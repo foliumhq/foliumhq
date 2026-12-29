@@ -6,7 +6,7 @@ import { BetterAuth } from "./better-auth";
 export const AuthLive = Layer.effect(
 	Auth,
 	Effect.gen(function* () {
-		const auth = yield* BetterAuth;
+		const betterAuth = yield* BetterAuth;
 		const { publicUrl } = yield* ServerConfig;
 
 		return Effect.fn("Auth")(function* (effect, { headers }) {
@@ -17,6 +17,7 @@ export const AuthLive = Layer.effect(
 			} = headers;
 			if (origin !== publicUrl.origin) return yield* new Unauthorized();
 
+			const auth = yield* betterAuth.current;
 			const session = yield* Effect.tryPromise(() =>
 				auth.api.getSession({
 					headers: new Headers({ cookie, authorization }),
@@ -26,6 +27,7 @@ export const AuthLive = Layer.effect(
 
 			return yield* Effect.provideService(effect, CurrentUser, {
 				id: session.user.id,
+				isAgent: session.session.isCli || /^bearer /i.test(authorization),
 			});
 		});
 	}),
