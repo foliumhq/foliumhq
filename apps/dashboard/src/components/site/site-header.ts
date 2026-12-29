@@ -27,8 +27,9 @@ export function SiteHeader<M>(
 			.children(
 				Brand(h),
 				h.a.class("max-sm:hidden").attr("href", "/#how").children("Product"),
-				h.a.attr("href", "/pricing").children("Pricing"),
+				h.a.class("max-sm:hidden").attr("href", "/pricing").children("Pricing"),
 				h.a.class("max-sm:hidden").attr("href", "/#questions").children("FAQ"),
+				h.a.attr("href", "https://app.foliumhq.com").children("Sign in"),
 				onLaunch === undefined
 					? launch
 					: launch.on("click", onLaunch, { preventDefault: true }),

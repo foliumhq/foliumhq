@@ -238,7 +238,14 @@ export const HomePage = Html.component({
 							children: [
 								"The ",
 								h.a.attr("href", "/#demo").children("interactive demo"),
-								" uses a sample storefront. You can inspect services and replay a rolling deployment. Connecting your own servers is still in development.",
+								" uses a sample storefront. Connecting your own servers is in early access: write to ",
+								h.a
+									.attr(
+										"href",
+										"mailto:hello@foliumhq.com?subject=Early%20access",
+									)
+									.children("hello@foliumhq.com"),
+								" to join.",
 							],
 						}),
 						AccordionItem(h, {

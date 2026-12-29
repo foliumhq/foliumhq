@@ -101,7 +101,10 @@ const make = Effect.gen(function* () {
 			),
 		);
 
-	const readRepo = Effect.fn("GitHub.readRepo")(function* (repo: string) {
+	const readRepo = Effect.fn("GitHub.readRepo")(function* (
+		repo: string,
+		folder: string | null,
+	) {
 		const { full_name, default_branch: branch } = yield* get(
 			api(`/repos/${repo}`),
 			RepoRow,
@@ -123,8 +126,12 @@ const make = Effect.gen(function* () {
 			const files = tree
 				.filter(({ type }) => type === "blob")
 				.map(({ path }) => path);
+			const manifests =
+				folder === null
+					? files.filter(isPackageJson).slice(0, MAX_PACKAGES)
+					: files.filter((path) => path === `${folder}/package.json`);
 			const packages = yield* Effect.forEach(
-				files.filter(isPackageJson).slice(0, MAX_PACKAGES),
+				manifests,
 				Effect.fnUntraced(function* (path) {
 					const raw = new URL(
 						`/${full_name}/${commit.sha}/${path}`,
@@ -141,7 +148,7 @@ const make = Effect.gen(function* () {
 				repo: full_name,
 				branch,
 				commit,
-				apps: findApps(full_name, files, packages),
+				apps: findApps(full_name, files, packages, folder),
 			};
 		}).pipe(
 			Effect.mapError(
