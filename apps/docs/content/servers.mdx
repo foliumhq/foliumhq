@@ -8,7 +8,7 @@ description: Machine requirements, connecting a Linux server, what Folium instal
 - **Architecture**: `x86_64` (`amd64`) Linux. The install script exits on other architectures.
 - **Init system**: `systemd` (used to run and restart `foliumd`).
 - **Privileges and tools**: `root` (or `sudo`) and `curl`.
-- **Outbound network**: HTTPS and WebSocket access to your Folium control plane, HTTPS to `https://get.docker.com` if Docker is not already installed, Docker registry access for images, and HTTPS to `https://1.1.1.1/cdn-cgi/trace` so `foliumd` can detect the server's public IPv4 address.
+- **Outbound network**: HTTPS and WebSocket access to your Folium control plane, HTTPS to `https://get.docker.com` if Docker is not already installed, Docker registry access for images, and HTTPS to `https://1.1.1.1/cdn-cgi/trace` so `foliumd` can detect the server's public IPv4 address. Free Folium addresses also need outbound port `7844` (TCP and UDP) for the Cloudflare Tunnel.
 - **Inbound ports**: None required for connecting a server or serving free Folium addresses. If you attach [your own domain](/domains) to a service on that server, ports `80/tcp`, `443/tcp`, and `443/udp` must be open and unused by other software.
 
 ## Connecting a server

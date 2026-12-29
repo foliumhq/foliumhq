@@ -63,6 +63,7 @@ temp
 !/packages/api/README.md
 !/packages/live/README.md
 !/apps/docs/content/**/*.mdx
+!/apps/docs/src/app/llms.mdx
 
 apps/server/images
 !/apps/server/README.md
