@@ -33,7 +33,17 @@ Each install token works once and expires after 24 hours. Check connection statu
 folium servers list
 ```
 
-The server registers its hostname, CPU count, and total memory, then transitions from **Connecting** to **Online**.
+The server registers its hostname, hardware vendor, CPU count, and total memory, then transitions from **Connecting** to **Online**.
+
+## Naming a server
+
+A server is named after its hostname. AWS hostnames, `localhost`, and plain numbers are replaced with the host's name, like `aws` or `hetzner`, or `server` when Folium can't tell.
+
+To rename it, click its name in the **Servers** dialog, or run:
+
+```bash
+folium servers rename aws tokyo-1
+```
 
 ## What gets installed
 

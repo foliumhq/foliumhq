@@ -21,6 +21,7 @@ export const Registration = Schema.Struct({
 	token: Schema.String,
 	credential: Schema.String,
 	hostname: Schema.String,
+	vendor: Schema.optional(Schema.String),
 	cpus: Schema.Int,
 	memoryMegabytes: Schema.Int,
 });
