@@ -5,6 +5,7 @@ import { eq, sql as raw } from "drizzle-orm";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
 import {
 	Context,
+	Deferred,
 	Duration,
 	Effect,
 	Exit,
@@ -277,33 +278,40 @@ test(
 );
 
 test(
-	"an action cut off by a restart fails once instead of running again",
+	"an action cut off by a restart continues without repeating its saved steps",
 	() =>
 		run(
 			Effect.gen(function* () {
 				const events = yield* Queue.make<string>();
-				const call = Action.make("CallOnce", {
-					payload: { id: Schema.String },
-				});
-				const Calls = call
+				const isBack = yield* Deferred.make<void>();
+				const build = Action.make("Build", { payload: { id: Schema.String } });
+				const Builds = build
 					.toLayer({
-						run: () =>
-							Effect.andThen(Queue.offer(events, "started"), Effect.never),
+						run: Effect.fn(function* () {
+							yield* Action.step("Start", {
+								success: Schema.Boolean,
+								run: Queue.offer(events, "started"),
+							});
+							yield* Queue.offer(events, "waiting");
+							yield* Deferred.await(isBack);
+						}),
+						onSuccess: () => Queue.offer(events, "saved"),
 						onFailure: (_, { message }) => Queue.offer(events, message),
 					})
 					.pipe(Layer.provideMerge(Server));
 				const first = yield* Scope.make();
-				const server = yield* Layer.buildWithScope(Layer.fresh(Calls), first);
+				const server = yield* Layer.buildWithScope(Layer.fresh(Builds), first);
 				yield* Context.get(server, Live)
-					.mutation(call.schedule({ id: "a" }))
+					.mutation(build.schedule({ id: "a" }))
 					.pipe(Effect.provideContext(server));
-				expect(yield* Queue.take(events)).toBe("started");
+				expect(yield* Queue.takeN(events, 2)).toEqual(["started", "waiting"]);
 				yield* Scope.close(first, Exit.void);
-				yield* Layer.build(Layer.fresh(Calls));
-				yield* Effect.sleep("2 seconds");
-				expect(yield* Queue.takeAll(events)).toEqual([
-					"Interrupted by a restart. Try again",
-				]);
+				yield* Layer.build(Layer.fresh(Builds));
+				expect(yield* Queue.take(events)).toBe("waiting");
+				yield* Deferred.succeed(isBack, undefined);
+				expect(yield* Queue.take(events)).toBe("saved");
+				yield* Effect.sleep("1 second");
+				expect(yield* Queue.size(events)).toBe(0);
 			}),
 		),
 	20_000,

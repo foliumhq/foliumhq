@@ -8,15 +8,23 @@ import {
 	Context,
 	Effect,
 	Layer,
+	Option,
 	Predicate,
 	Queue,
 	Schedule,
 	Stream,
 } from "effect";
-import { PersistedQueue } from "effect/persistence";
+import {
+	ClusterWorkflowEngine,
+	MessageStorage,
+	RunnerAddress,
+	SingleRunner,
+} from "effect/cluster";
+import { Digest, SecureRandom } from "effect/crypto";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { isSqlError, type SqlError } from "effect/sql/SqlError";
+import { WorkflowEngine } from "effect/workflow";
 import { getTableNames, type Plan } from "./get-table-names";
 import { installTriggers } from "./install-triggers";
 import { isConflict } from "./is-conflict";
@@ -37,7 +45,10 @@ export class Writer extends Context.Service<
 
 export class Scheduler extends Context.Service<
 	Scheduler,
-	PersistedQueue.PersistedQueueFactory["Service"]
+	{
+		readonly engine: WorkflowEngine.WorkflowEngine["Service"];
+		readonly sql: PgClient.PgClient;
+	}
 >()("live/Scheduler") {}
 
 type Subscription = {
@@ -61,6 +72,23 @@ const dieOnDatabaseError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 			: Effect.fail(error as Exclude<E, DatabaseError>),
 	);
 
+const Runner = Layer.unwrap(
+	Effect.sync(() =>
+		SingleRunner.layer({
+			shardingConfig: {
+				runnerAddress: Option.some(
+					RunnerAddress.make(SecureRandom.randomHexUnsafe(8), 0),
+				),
+				shardsPerGroup: 1,
+				shardLockExpiration: "10 seconds",
+				entityMessagePollInterval: "1 second",
+				entityRegistrationTimeout: "Infinity",
+				entityTerminationTimeout: "1 second",
+			},
+		}),
+	),
+);
+
 export class Live extends Context.Service<
 	Live,
 	{
@@ -79,7 +107,7 @@ export class Live extends Context.Service<
 		>;
 	}
 >()("live/Live") {
-	static readonly layerWithoutQueue = Layer.effect(
+	private static readonly layerWithoutEngine = Layer.effect(
 		Live,
 		Effect.gen(function* () {
 			const sql = yield* PgClient.PgClient;
@@ -90,7 +118,8 @@ export class Live extends Context.Service<
 					statement_timeout: "1000",
 				},
 			}).pipe(Effect.provide(Reactivity.layer));
-			const scheduler = yield* PersistedQueue.PersistedQueueFactory;
+			const engine = yield* WorkflowEngine.WorkflowEngine;
+			const storage = yield* MessageStorage.MessageStorage;
 			yield* sql.withTransaction(installTriggers(sql));
 
 			const subscriptions = new Set<Subscription>();
@@ -159,7 +188,7 @@ export class Live extends Context.Service<
 
 			const mutationContext = Context.make(Reader, db).pipe(
 				Context.add(Writer, db),
-				Context.add(Scheduler, scheduler),
+				Context.add(Scheduler, { engine, sql }),
 				Context.add(
 					SqlClient.BeginTransaction,
 					"BEGIN ISOLATION LEVEL SERIALIZABLE",
@@ -212,14 +241,15 @@ export class Live extends Context.Service<
 					),
 				mutation: (effect) =>
 					effect.pipe(
-						sql.withTransaction,
+						storage.withTransaction,
 						Effect.provideContext(mutationContext),
 						Effect.sandbox,
 						Effect.retry({
 							while: isConflict,
-							schedule: Schedule.exponential("5 millis").pipe(
-								Schedule.jittered,
-							),
+							schedule: Schedule.min([
+								Schedule.exponential("5 millis"),
+								Schedule.spaced("100 millis"),
+							]).pipe(Schedule.jittered),
 						}),
 						Effect.catch(Effect.failCause),
 						Effect.timeoutOrElse({
@@ -232,16 +262,9 @@ export class Live extends Context.Service<
 		}),
 	);
 
-	static readonly layer = Layer.merge(
-		Live.layerWithoutQueue,
-		PersistedQueue.layerCleanup(),
-	).pipe(
-		Layer.provideMerge(PersistedQueue.layer),
-		Layer.provide(
-			PersistedQueue.layerStoreSql({
-				lockExpiration: "30 seconds",
-				lockRefreshInterval: "10 seconds",
-			}),
-		),
+	static readonly layer = Live.layerWithoutEngine.pipe(
+		Layer.provideMerge(ClusterWorkflowEngine.layer),
+		Layer.provideMerge(Runner),
+		Layer.provide(Digest.layerWebCrypto),
 	);
 }

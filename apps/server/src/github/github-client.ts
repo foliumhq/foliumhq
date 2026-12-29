@@ -4,6 +4,7 @@ import {
 	Cache,
 	Context,
 	Effect,
+	Exit,
 	Layer,
 	Option,
 	Redacted,
@@ -131,7 +132,7 @@ const make = Effect.gen(function* () {
 			RepoToken,
 			jwt,
 		);
-		return yield* Effect.acquireRelease(create, ({ token }) =>
+		const revoke = ({ token }: typeof RepoToken.Type) =>
 			HttpClientRequest.delete(
 				"https://api.github.com/installation/token",
 			).pipe(
@@ -141,7 +142,9 @@ const make = Effect.gen(function* () {
 				Effect.scoped,
 				Effect.timeout("15 seconds"),
 				Effect.ignore,
-			),
+			);
+		return yield* Effect.acquireRelease(create, (created, exit) =>
+			Exit.hasInterrupts(exit) ? Effect.void : revoke(created),
 		).pipe(
 			Effect.map(({ token }) => token),
 			noneIfRefused,

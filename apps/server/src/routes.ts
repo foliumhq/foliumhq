@@ -22,6 +22,8 @@ import {
 	DeploymentLogsLive,
 	DeploymentsLive,
 } from "./deployments/deployments-live";
+import { StuckDeployments } from "./deployments/fail-stuck";
+import { StrandedDeployments } from "./deployments/move-stranded";
 import { Cloudflare } from "./domains/cloudflare";
 import { DomainChecks } from "./domains/domain-checks";
 import { DomainsLive } from "./domains/domains-live";
@@ -74,11 +76,12 @@ export const Routes = Layer.mergeAll(
 	InstallHttp,
 	DashboardHttp,
 	DaemonSocket.pipe(HttpRouter.provideRequest(PublishDomainLive)),
-	GitHubHttp.pipe(HttpRouter.provideRequest(BuildImageLive)),
-	ImageHttp,
+	Layer.mergeAll(GitHubHttp, ImageHttp).pipe(Layer.provide(BuildImageLive)),
 	ImageCleanup,
 	OfflineServers,
 	MovedDeployments,
+	StrandedDeployments,
+	StuckDeployments,
 	DomainChecks,
 	PreviewHttp,
 	Previews,

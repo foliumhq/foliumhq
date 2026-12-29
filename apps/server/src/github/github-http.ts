@@ -1,3 +1,4 @@
+import type { Handler } from "@foliumhq/live/action";
 import { Live } from "@foliumhq/live/live";
 import { Effect, Option, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
@@ -29,6 +30,7 @@ export const GitHubHttp = HttpRouter.use((router) =>
 		const gitHubApp = yield* GitHubApp;
 		const client = yield* GitHubClient;
 		const { publicUrl } = yield* ServerConfig;
+		const actions = yield* Effect.context<Handler<"BuildImage">>();
 
 		const findUserId = Effect.fnUntraced(function* ({
 			headers,
@@ -71,7 +73,9 @@ export const GitHubHttp = HttpRouter.use((router) =>
 				}
 				const json = new TextDecoder().decode(body);
 				if (event === "push") {
-					yield* live.mutation(deployPush(deliveryId, yield* decodePush(json)));
+					yield* live
+						.mutation(deployPush(deliveryId, yield* decodePush(json)))
+						.pipe(Effect.provideContext(actions));
 				}
 				if (event.startsWith("installation")) {
 					yield* live.mutation(saveAccess(yield* decodeAccess(json)));

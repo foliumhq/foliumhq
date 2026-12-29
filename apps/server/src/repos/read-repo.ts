@@ -35,7 +35,13 @@ export const readRepo = Action.make("ReadRepo", {
 export const ReadRepoLive = readRepo.toLayer({
 	run: Effect.fn("ReadRepo")(function* ({ repo, tree = null, userId = null }) {
 		const gitHub = yield* GitHub;
-		const found = yield* gitHub.readRepo(userId, repo, tree);
+		const found = yield* gitHub.readRepo(userId, repo, tree).pipe(
+			Effect.timeoutOrElse({
+				duration: "2 minutes",
+				orElse: () =>
+					new RepoUnreadable({ message: "GitHub took too long to answer" }),
+			}),
+		);
 		if (found.apps.length === 0) {
 			return yield* new RepoUnreadable({
 				message: `Couldn’t find an app to run in ${tree ?? found.repo}`,
