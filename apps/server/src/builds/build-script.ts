@@ -21,7 +21,7 @@ build() {
 	docker buildx build --progress plain --tag "$TAG" --load "$@" . 2>&1 |
 		sed -uE 's/^#[0-9]+ ([0-9.]+ )?//; /^$/d'
 }
-if [ -f Dockerfile ] && [ -z "$BUILD_COMMAND" ]; then
+if [ -f Dockerfile ] && [ -z "$BUILD_COMMAND$START_COMMAND" ]; then
 	build
 else
 	plan=()

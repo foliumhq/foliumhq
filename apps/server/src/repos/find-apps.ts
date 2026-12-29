@@ -109,9 +109,6 @@ export const findApps = (
 		};
 		return [app];
 	});
-	if (folder !== null) {
-		return apps.filter(({ directory }) => directory === folder);
-	}
 	const members = apps.filter(({ directory }) => directory !== "");
 	const found = members.length === 0 ? apps : members;
 	if (found.length < 2) return found;

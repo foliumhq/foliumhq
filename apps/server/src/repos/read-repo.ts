@@ -16,7 +16,7 @@ export const readRepo = Action.make("ReadRepo", {
 		importId: Schema.String,
 		projectId: Schema.String,
 		repo: Schema.String,
-		directory: Schema.NullOr(Schema.String),
+		directory: Schema.optional(Schema.NullOr(Schema.String)),
 	},
 	success: Schema.Struct({
 		repo: Schema.String,
@@ -31,7 +31,7 @@ export const readRepo = Action.make("ReadRepo", {
 });
 
 export const ReadRepoLive = readRepo.toLayer({
-	run: Effect.fn("ReadRepo")(function* ({ repo, directory }) {
+	run: Effect.fn("ReadRepo")(function* ({ repo, directory = null }) {
 		const gitHub = yield* GitHub;
 		const found = yield* gitHub.readRepo(repo, directory);
 		if (found.apps.length === 0) {

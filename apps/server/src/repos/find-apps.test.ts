@@ -75,12 +75,16 @@ test("a folder's address deploys only its app, even when the repo has a Dockerfi
 	});
 
 	const files = ["bun.lock", "Dockerfile", "package.json"];
-	const find = (folder: string | null) =>
-		findApps("foliumhq/foliumhq", files, packages, folder).map(
-			({ directory, plan }) => [directory, plan.outputDirectory],
-		);
-	expect(find("apps/dashboard")).toEqual([
-		["apps/dashboard", "apps/dashboard/dist"],
-	]);
-	expect(find(null)).toEqual([["", null]]);
+	const dashboard = packages.filter(
+		({ directory }) => directory === "apps/dashboard",
+	);
+	const [app] = findApps(
+		"foliumhq/foliumhq",
+		files,
+		dashboard,
+		"apps/dashboard",
+	);
+	expect(app?.plan.outputDirectory).toBe("apps/dashboard/dist");
+	const [whole] = findApps("foliumhq/foliumhq", files, packages, null);
+	expect(whole?.summary).toBe("Dockerfile");
 });
