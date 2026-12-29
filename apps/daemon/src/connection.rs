@@ -88,7 +88,8 @@ pub async fn run(folium: &Folium) -> Result<()> {
                         latest.send_replace(desired.clone());
                     } else {
                         let (sender, receiver) = watch::channel(desired.clone());
-                        tasks.spawn(containers::keep_applied(docker.clone(), folium.clone(), receiver, reports.clone()));
+                        tasks.spawn(containers::keep_restored(docker.clone(), folium.clone(), receiver.clone()));
+                        tasks.spawn(containers::keep_applied(docker.clone(), receiver, reports.clone()));
                         latest = Some(sender);
                     }
                     let watched = desired.watched_logs.unwrap_or_default();

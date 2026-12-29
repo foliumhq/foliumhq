@@ -166,75 +166,15 @@ async fn remove_volumes(
     Ok(())
 }
 
-#[derive(Default)]
-struct Restores {
-    failed: HashMap<String, (u32, Instant)>,
-}
-
-impl Restores {
-    async fn apply(
-        &mut self,
-        docker: &Docker,
-        folium: &Folium,
-        applied: &ProtocolDesired,
-        desired: &Receiver<ProtocolDesired>,
-        reports: &Reports,
-    ) {
-        let is_wanted = |id: &String| {
-            applied
-                .workloads
-                .iter()
-                .any(|live| live.deployment_id == *id)
-        };
-        self.failed.retain(|id, _| is_wanted(id));
-        for workload in applied.workloads.iter().filter(|workload| workload.is_live) {
-            let id = &workload.deployment_id;
-            let name = get_name(workload);
-            let is_replacing = |wanted: &ProtocolDesired| {
-                let service = &workload.service_id;
-                let mut others = wanted.workloads.iter().filter(|other| !other.is_live);
-                others.any(|other| other.service_id == *service)
-            };
-            let is_waiting =
-                matches!(self.failed.get(id), Some((_, retry)) if *retry > Instant::now());
-            if is_waiting || is_replacing(applied) || is_replacing(&desired.borrow()) {
-                continue;
-            }
-            if docker.inspect_container(&name, None).await.is_ok() {
-                continue;
-            }
-            match start(docker, folium, workload, &name, reports).await {
-                Ok(()) => {
-                    self.failed.remove(id);
-                }
-                Err(error) => {
-                    eprintln!("Couldn’t bring {name} back: {error}");
-                    let attempts = self.failed.get(id).map_or(0, |(attempts, _)| *attempts);
-                    let wait = RESTORE_WAIT
-                        .saturating_mul(2u32.saturating_pow(attempts))
-                        .min(LONGEST_RESTORE_WAIT);
-                    self.failed
-                        .insert(id.clone(), (attempts + 1, Instant::now() + wait));
-                }
-            }
-        }
-    }
-}
-
 pub async fn keep_applied(
     docker: Docker,
-    folium: Folium,
     mut desired: Receiver<ProtocolDesired>,
     reports: Reports,
 ) {
     let mut proxy = Proxy::default();
-    let mut restores = Restores::default();
     loop {
         let latest = desired.borrow_and_update().clone();
         let applied = async {
-            restores
-                .apply(&docker, &folium, &latest, &desired, &reports)
-                .await;
             proxy.apply(&docker, &latest, &reports).await?;
             remove_unwanted(&docker, &latest, &desired).await?;
             remove_volumes(&docker, &latest, &reports).await
@@ -247,6 +187,77 @@ pub async fn keep_applied(
             }
         };
         let changed = timeout(Duration::from_secs(retry_seconds), desired.changed());
+        if let Ok(Err(_)) = changed.await {
+            return;
+        }
+    }
+}
+
+fn is_replacing(desired: &ProtocolDesired, live: &Workload) -> bool {
+    let mut candidates = desired.workloads.iter().filter(|other| !other.is_live);
+    candidates.any(|other| other.service_id == live.service_id)
+}
+
+async fn restore(
+    docker: &Docker,
+    folium: &Folium,
+    workload: &Workload,
+    desired: &Receiver<ProtocolDesired>,
+) -> Result<()> {
+    let name = get_name(workload);
+    let existing = docker.inspect_container(&name, None).await;
+    let state = existing
+        .as_ref()
+        .ok()
+        .and_then(|container| container.state.as_ref());
+    if state.is_some_and(|state| state.running == Some(true)) {
+        return Ok(());
+    }
+    if existing.is_err() {
+        fetch_image(docker, folium, workload).await?;
+        if is_replacing(&desired.borrow(), workload) {
+            return Ok(());
+        }
+        replace(docker, workload, &name).await?;
+    }
+    docker.start_container(&name, None).await?;
+    Ok(())
+}
+
+pub async fn keep_restored(docker: Docker, folium: Folium, mut desired: Receiver<ProtocolDesired>) {
+    let mut failed: HashMap<String, (u32, Instant)> = HashMap::new();
+    loop {
+        let latest = desired.borrow_and_update().clone();
+        failed.retain(|id, _| {
+            latest
+                .workloads
+                .iter()
+                .any(|live| live.deployment_id == *id)
+        });
+        for workload in latest.workloads.iter().filter(|workload| workload.is_live) {
+            let id = &workload.deployment_id;
+            let is_waiting = matches!(failed.get(id), Some((_, retry)) if *retry > Instant::now());
+            if is_waiting
+                || is_replacing(&latest, workload)
+                || is_replacing(&desired.borrow(), workload)
+            {
+                continue;
+            }
+            match restore(&docker, &folium, workload, &desired).await {
+                Ok(()) => {
+                    failed.remove(id);
+                }
+                Err(error) => {
+                    eprintln!("Couldn’t bring {} back: {error}", workload.name);
+                    let attempts = failed.get(id).map_or(0, |(attempts, _)| *attempts);
+                    let wait = RESTORE_WAIT
+                        .saturating_mul(2u32.saturating_pow(attempts))
+                        .min(LONGEST_RESTORE_WAIT);
+                    failed.insert(id.clone(), (attempts + 1, Instant::now() + wait));
+                }
+            }
+        }
+        let changed = timeout(RESTORE_WAIT, desired.changed());
         if let Ok(Err(_)) = changed.await {
             return;
         }
@@ -295,18 +306,9 @@ async fn start(
                 format!("Pulling {}", workload.image)
             },
         )?;
-        match &workload.download_path {
-            Some(path) if !has_image(docker, &workload.image).await => {
-                folium.load_image(docker, path).await?
-            }
-            Some(_) => {}
-            None => pull(docker, &workload.image).await?,
-        }
+        fetch_image(docker, folium, workload).await?;
         log(Phase::Deploy, "Image ready".into())?;
-        if workload.volume_path.is_some() {
-            remove_previous(docker, workload).await?;
-        }
-        create(docker, workload, name).await?;
+        replace(docker, workload, name).await?;
     }
     progress(Step::Starting)?;
     let created = docker.inspect_container(name, None).await?;
@@ -323,6 +325,23 @@ async fn start(
     health?;
     progress(Step::Live)?;
     Ok(())
+}
+
+async fn fetch_image(docker: &Docker, folium: &Folium, workload: &Workload) -> Result<()> {
+    match &workload.download_path {
+        Some(path) if !has_image(docker, &workload.image).await => {
+            folium.load_image(docker, path).await
+        }
+        Some(_) => Ok(()),
+        None => pull(docker, &workload.image).await,
+    }
+}
+
+async fn replace(docker: &Docker, workload: &Workload, name: &str) -> Result<()> {
+    if workload.volume_path.is_some() {
+        remove_previous(docker, workload).await?;
+    }
+    create(docker, workload, name).await
 }
 
 async fn has_image(docker: &Docker, image: &str) -> bool {
