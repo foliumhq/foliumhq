@@ -117,7 +117,13 @@
 						"additionalProperties": true
 					}
 				},
-				"tunnelToken": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+				"tunnelToken": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"watchedLogs": {
+					"anyOf": [
+						{ "type": "array", "items": { "type": "string" } },
+						{ "type": "null" }
+					]
+				}
 			},
 			"required": ["serverId", "workloads", "tunnelToken"],
 			"additionalProperties": true
@@ -187,6 +193,27 @@
 						"text": { "type": "string" }
 					},
 					"required": ["_tag", "deploymentId", "phase", "text"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["AppLogs"] },
+						"deploymentId": { "type": "string" },
+						"lines": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"at": { "type": "string" },
+									"text": { "type": "string" }
+								},
+								"required": ["at", "text"],
+								"additionalProperties": false
+							}
+						}
+					},
+					"required": ["_tag", "deploymentId", "lines"],
 					"additionalProperties": false
 				}
 			]

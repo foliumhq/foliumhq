@@ -51,7 +51,10 @@ export class DeploymentsRpc extends RpcGroup.make(
 
 export class DeploymentLogsRpc extends RpcGroup.make(
 	Rpc.make("DeploymentLogs", {
-		payload: { deploymentId: Schema.String },
+		payload: {
+			deploymentId: Schema.String,
+			isFollowing: Schema.optional(Schema.Boolean),
+		},
 		success: LogLine,
 		error: NotFound,
 		stream: true,

@@ -18,6 +18,7 @@ import {
 } from "./daemon/daemon-http";
 import { DashboardHttp } from "./dashboard-http";
 import { Database } from "./db/database";
+import { AppLogs } from "./deployments/app-logs";
 import {
 	DeploymentLogsLive,
 	DeploymentsLive,
@@ -79,6 +80,7 @@ export const Routes = Layer.mergeAll(
 		GitHub.layer,
 		Builder.layer,
 		Cloudflare.layer,
+		AppLogs.layer,
 	]),
 	Layer.provide(Database),
 	Layer.provide([FetchHttpClient.layer, BunServices.layer]),

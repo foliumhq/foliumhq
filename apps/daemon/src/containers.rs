@@ -4,7 +4,7 @@ use bollard::{
     Docker,
     models::{
         ContainerCreateBody, ContainerInspectResponse, EndpointSettings, HostConfig,
-        NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
+        HostConfigLogConfig, NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
     },
     query_parameters::{
         CreateContainerOptionsBuilder, CreateImageOptionsBuilder, InspectImageOptions,
@@ -277,6 +277,13 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
         ])),
         host_config: Some(HostConfig {
             binds: volume.map(|path| vec![format!("folium-{}:{path}", workload.service_id)]),
+            log_config: Some(HostConfigLogConfig {
+                typ: Some("json-file".into()),
+                config: Some(HashMap::from([
+                    ("max-size".into(), "10m".into()),
+                    ("max-file".into(), "3".into()),
+                ])),
+            }),
             restart_policy: Some(RestartPolicy {
                 name: Some(RestartPolicyNameEnum::UNLESS_STOPPED),
                 ..Default::default()

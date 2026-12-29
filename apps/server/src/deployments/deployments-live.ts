@@ -1,14 +1,19 @@
 import { CurrentUser } from "@foliumhq/api/auth";
-import { DeploymentLogsRpc, DeploymentsRpc } from "@foliumhq/api/deployment";
+import {
+	DeploymentLogsRpc,
+	DeploymentsRpc,
+	type LogLine,
+} from "@foliumhq/api/deployment";
 import { NotFound } from "@foliumhq/api/not-found";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { and, asc, eq, getTableColumns, gt } from "drizzle-orm";
-import { DateTime, Effect, Option, Stream } from "effect";
+import { DateTime, Effect, Option, Ref, Stream } from "effect";
 import { members } from "../db/auth-tables";
 import { deploymentLogs, deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { findService } from "../projects/find-owned";
+import { AppLogs, parseTime } from "./app-logs";
 import { startDeployment } from "./start-deployment";
 
 const findDeployment = Effect.fn("findDeployment")(function* (id: string) {
@@ -48,6 +53,7 @@ const PAGE_SIZE = 500;
 export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 	Effect.gen(function* () {
 		const live = yield* Live;
+		const appLogs = yield* AppLogs;
 
 		const readPage = Effect.fnUntraced(function* (id: string, after: number) {
 			const db = yield* Reader;
@@ -70,20 +76,79 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 			return { lines, isRunning: status === "running" };
 		});
 
+		const readSaved = (deploymentId: string) =>
+			Stream.paginate(-1, (after) =>
+				live.read(readPage(deploymentId, after)).pipe(
+					Effect.map(({ lines, isRunning }) => {
+						const next = lines.at(-1)?.line ?? Math.max(after, 0);
+						const hasMore = isRunning || lines.length === PAGE_SIZE;
+						return [
+							lines,
+							hasMore ? Option.some(next) : Option.none<number>(),
+						] as const;
+					}),
+					Effect.delay(after < 0 ? 0 : "300 millis"),
+				),
+			);
+
+		const readApp = Effect.fnUntraced(function* (
+			deploymentId: string,
+			isFollowing: boolean,
+			saved: ReadonlyArray<LogLine>,
+		) {
+			const deployment = yield* live.read(findDeployment(deploymentId));
+			if (deployment.status !== "live" || deployment.serverId === null) {
+				return Stream.empty;
+			}
+			const shown = saved.filter(({ phase }) => phase === "start");
+			const lastLine = saved.at(-1)?.line ?? 0;
+			const batches = appLogs.watch(
+				deployment.serverId,
+				deploymentId,
+				shown.map(({ text }) => text),
+			);
+			const stopped = live.query(findDeployment(deploymentId)).pipe(
+				Stream.filter(({ status }) => status !== "live"),
+				Stream.runHead,
+			);
+			return (
+				isFollowing
+					? batches.pipe(Stream.interruptWhen(stopped))
+					: batches.pipe(
+							Stream.take(1),
+							Stream.interruptWhen(Effect.sleep("3 seconds")),
+						)
+			).pipe(
+				Stream.flatMap(Stream.fromIterable),
+				Stream.map(({ number, at, text }): LogLine => ({
+					line: lastLine + number,
+					phase: "start",
+					at: parseTime(at),
+					text,
+				})),
+			);
+		});
+
 		return {
-			DeploymentLogs: ({ deploymentId }) =>
-				Stream.paginate(-1, (after) =>
-					live.read(readPage(deploymentId, after)).pipe(
-						Effect.map(({ lines, isRunning }) => {
-							const next = lines.at(-1)?.line ?? Math.max(after, 0);
-							const hasMore = isRunning || lines.length === PAGE_SIZE;
-							return [
-								lines,
-								hasMore ? Option.some(next) : Option.none<number>(),
-							] as const;
-						}),
-						Effect.delay(after < 0 ? 0 : "300 millis"),
-					),
+			DeploymentLogs: ({ deploymentId, isFollowing = false }) =>
+				Stream.unwrap(
+					Effect.gen(function* () {
+						const saved = yield* Ref.make<ReadonlyArray<LogLine>>([]);
+						return readSaved(deploymentId).pipe(
+							Stream.tap((line) =>
+								line.phase === "start" || line.phase === "deploy"
+									? Ref.update(saved, (lines) => [...lines, line])
+									: Effect.void,
+							),
+							Stream.concat(
+								Stream.unwrap(
+									Effect.flatMap(Ref.get(saved), (lines) =>
+										readApp(deploymentId, isFollowing, lines),
+									),
+								),
+							),
+						);
+					}),
 				),
 		};
 	}),

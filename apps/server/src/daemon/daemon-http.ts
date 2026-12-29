@@ -12,6 +12,7 @@ import { Api } from "../api";
 import { getImagePath } from "../builds/get-image";
 import { ServerConfig } from "../config";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
+import { AppLogs } from "../deployments/app-logs";
 import { repeatEvery } from "../repeat-every";
 import { findDesired } from "./find-desired";
 import { handleReport } from "./handle-report";
@@ -50,6 +51,7 @@ const findServer = Effect.fn("findServer")(function* (credential: string) {
 export const DaemonSocket = HttpRouter.use((router) =>
 	Effect.gen(function* () {
 		const live = yield* Live;
+		const appLogs = yield* AppLogs;
 
 		yield* router.add("GET", "/api/daemon/socket", (request) =>
 			Effect.gen(function* () {
@@ -62,6 +64,10 @@ export const DaemonSocket = HttpRouter.use((router) =>
 				const { write } = yield* socket.writer;
 				const pull = yield* Socket.readerString(socket);
 				yield* live.query(findDesired(server.id)).pipe(
+					Stream.zipLatestWith(
+						appLogs.watchedOn(server.id),
+						(desired, watchedLogs) => ({ ...desired, watchedLogs }),
+					),
 					Stream.mapEffect((desired) => encodeDesired(desired)),
 					Stream.runForEach(write),
 					Effect.forkScoped,
@@ -69,6 +75,10 @@ export const DaemonSocket = HttpRouter.use((router) =>
 
 				const receive = Effect.fnUntraced(function* (message: string) {
 					const report = yield* decodeReport(message);
+					if (report._tag === "AppLogs") {
+						const { deploymentId, lines } = report;
+						return yield* appLogs.add(server.id, deploymentId, lines);
+					}
 					yield* live.mutation(handleReport(server.id, report));
 				});
 				yield* Effect.flatMap(pull, (messages) =>

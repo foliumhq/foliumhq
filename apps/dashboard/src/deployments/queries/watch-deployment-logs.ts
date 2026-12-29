@@ -1,10 +1,16 @@
 import { Unauthorized } from "@foliumhq/api/auth";
 import { LogLine } from "@foliumhq/api/deployment";
 import { NotFound } from "@foliumhq/api/not-found";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Predicate, Schedule, Schema, Stream } from "effect";
 import { RpcClientError } from "effect/rpc";
 import { Query } from "effect/ui";
 import { Folium } from "#api/services/folium";
+
+const MAX_LINES = 1_000;
+
+const reconnect = Schedule.spaced("1 second").pipe(
+	Schedule.while(({ input }) => Predicate.isTagged(input, "RpcClientError")),
+);
 
 export class WatchDeploymentLogs extends Query.StreamService<WatchDeploymentLogs>()(
 	"deployments/WatchDeploymentLogs",
@@ -23,14 +29,16 @@ export class WatchDeploymentLogs extends Query.StreamService<WatchDeploymentLogs
 		Effect.gen(function* () {
 			const folium = yield* Folium;
 			return (args) =>
-				folium.DeploymentLogs(args).pipe(
+				folium.DeploymentLogs({ ...args, isFollowing: true }).pipe(
+					Stream.groupedWithin(MAX_LINES, "100 millis"),
 					Stream.mapAccum(
 						(): ReadonlyArray<LogLine> => [],
-						(lines, line) => {
-							const next = [...lines, line];
+						(lines, added) => {
+							const next = [...lines, ...added].slice(-MAX_LINES);
 							return [next, [next]] as const;
 						},
 					),
+					Stream.retry(reconnect),
 				);
 		}),
 	);
