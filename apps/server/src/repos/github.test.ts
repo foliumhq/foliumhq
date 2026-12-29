@@ -1,12 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-	ConfigProvider,
-	Effect,
-	Layer,
-	Option,
-	Redacted,
-	Schema,
-} from "effect";
+import { ConfigProvider, Effect, Layer, Redacted, Schema } from "effect";
 import { GitHubClient } from "../github/github-client";
 import { GitHub } from "./github";
 
