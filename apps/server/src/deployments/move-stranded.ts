@@ -74,7 +74,10 @@ export const moveLive = Effect.fn("moveLive")(function* () {
 				or(
 					eq(other.status, "running"),
 					and(eq(other.status, "live"), eq(spare.status, "online")),
-					gt(other.createdAt, lastSeen),
+					and(
+						gt(other.createdAt, lastSeen),
+						sql`${other.commit}->>'sha' is not distinct from ${deployments.commit}->>'sha'`,
+					),
 				),
 			),
 		);

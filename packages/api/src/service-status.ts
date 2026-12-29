@@ -24,9 +24,13 @@ export function getServiceStatus({ deployment }: Service): ServiceStatus {
 }
 
 export function getShownStatus(service: Service): ServiceStatus {
-	if (isDeploying(service)) return getServiceStatus(service);
-	if (service.isServerOffline) return "offline";
-	return service.isServing ? "live" : getServiceStatus(service);
+	const status = getServiceStatus(service);
+	const isWaiting =
+		status === "deploy" && service.deployment?.deploy.status === "waiting";
+	const isMoving = isDeploying(service) && !isWaiting;
+	if (service.isServerOffline && !isMoving) return "offline";
+	if (isDeploying(service)) return status;
+	return service.isServing ? "live" : status;
 }
 
 export function isDeploying(service: Service) {
