@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 bollard = { version = "0.22" }
 futures-util = "0.3"
+nix = { version = "0.31", default-features = false, features = ["sched"] }
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = [
 	"ring",
@@ -19,6 +20,7 @@ tokio = { version = "1", features = ["rt", "net", "time", "macros", "sync"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 typify = "0.11"
 ureq = { version = "3", features = ["json"] }
+wireguard-control = "2"
 
 [profile.release]
 opt-level = "z"

@@ -3,8 +3,9 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments, servers, volumeRemovals } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
-import { services } from "../db/project-tables";
+import { projects, services } from "../db/project-tables";
 import { parseVariables } from "../projects/parse-variables";
+import { findMesh, toPrivateAddress } from "./find-mesh";
 import type { Workload } from "./protocol";
 
 const getCommand = ({ source, environment }: typeof services.$inferSelect) => {
@@ -40,7 +41,12 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.where(eq(servers.id, serverId));
 	if (server === undefined) return null;
 	if (server.purgeAt !== null) {
-		return { serverId, workloads: [], tunnelToken: null };
+		return {
+			serverId,
+			workloads: [],
+			tunnelToken: null,
+			mesh: yield* findMesh(serverId),
+		};
 	}
 
 	const removals = yield* db
@@ -56,6 +62,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.select()
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
+		.innerJoin(projects, eq(projects.id, services.projectId))
 		.where(
 			and(
 				eq(deployments.serverId, serverId),
@@ -72,8 +79,13 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.orderBy(asc(domains.name));
 
 	const workloads = rows.flatMap(
-		({ deployments: deployment, services: service }) => {
-			const { id, image, status, startCommand, variables } = deployment;
+		({
+			deployments: deployment,
+			services: service,
+			projects: { privateNetwork },
+		}) => {
+			const { id, image, status, privateHost, startCommand, variables } =
+				deployment;
 			if (image === null) return [];
 			const { name, projectId, volumePath } = service;
 			const port = deployment.port ?? service.port;
@@ -113,6 +125,10 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				publicDomains: served
 					.filter(({ isFolium }) => !isFolium)
 					.map((domain) => domain.name),
+				privateAddress:
+					privateNetwork === null || privateHost === null
+						? null
+						: toPrivateAddress(privateNetwork, privateHost),
 			};
 			return [workload];
 		},
@@ -121,6 +137,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		serverId,
 		workloads,
 		tunnelToken: tunnel?.token ?? null,
+		mesh: yield* findMesh(serverId),
 		removedVolumes: removals.map(({ serviceId }) => serviceId),
 	};
 });

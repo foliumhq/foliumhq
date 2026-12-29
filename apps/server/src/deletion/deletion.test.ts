@@ -303,10 +303,11 @@ test(
 			expect(yield* live.read(findDesired(second))).toMatchObject({
 				workloads: [{ serviceId: app.serviceId }],
 			});
-			expect(yield* live.read(findDesired(first))).toEqual({
+			expect(yield* live.read(findDesired(first))).toMatchObject({
 				serverId: first,
 				workloads: [],
 				tunnelToken: null,
+				mesh: { peers: [], networks: [] },
 			});
 			const stranded = yield* Effect.flip(
 				person.RestoreService({ serviceId: database.serviceId }),

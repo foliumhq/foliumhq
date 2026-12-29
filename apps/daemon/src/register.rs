@@ -10,6 +10,17 @@ use sysinfo::System;
 
 use crate::{Result, protocol::ProtocolRegistration};
 
+pub fn write_private(path: &Path, text: &str) -> Result<()> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?
+        .write_all(text.as_bytes())?;
+    Ok(())
+}
+
 fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -23,13 +34,7 @@ fn load_pending(path: &Path) -> Result<String> {
     let mut bytes = [0; 24];
     fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     let credential = to_hex(&bytes);
-    fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?
-        .write_all(credential.as_bytes())?;
+    write_private(path, &credential)?;
     Ok(credential)
 }
 

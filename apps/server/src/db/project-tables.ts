@@ -11,6 +11,7 @@ import {
 	primaryKey,
 	text,
 	timestamp,
+	unique,
 	uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { BuildPlan } from "../repos/app";
@@ -29,9 +30,13 @@ export const projects = snakeCase.table(
 			.notNull()
 			.references(() => organizations.id, { onDelete: "cascade" }),
 		name: text().notNull(),
+		privateNetwork: integer(),
 		createdAt,
 	},
-	(table) => [index().on(table.organizationId)],
+	(table) => [
+		index().on(table.organizationId),
+		unique().on(table.organizationId, table.privateNetwork),
+	],
 );
 
 export const services = snakeCase.table(

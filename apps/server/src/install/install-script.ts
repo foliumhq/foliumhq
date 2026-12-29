@@ -15,6 +15,10 @@ if ! command -v docker >/dev/null; then
 	echo "Installing Docker"
 	curl -fsSL https://get.docker.com | sh
 fi
+if ! command -v tc >/dev/null && command -v dnf >/dev/null; then
+	echo "Installing tc, for the network between your servers"
+	dnf install -y iproute-tc || true
+fi
 
 echo "Installing Folium"
 curl -fsSL "${url}/install/foliumd" -o /usr/local/bin/foliumd.new

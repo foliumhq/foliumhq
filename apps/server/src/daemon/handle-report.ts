@@ -16,6 +16,7 @@ import { failDomains } from "../domains/fail-domains";
 import { publishService } from "../domains/publish-service";
 import { findProjectServices } from "../projects/prepare-service";
 import type { Report } from "./protocol";
+import { saveMesh } from "./save-mesh";
 
 const findRunning = Effect.fn("findRunning")(function* (
 	serverId: string,
@@ -123,6 +124,10 @@ export const handleReport = Effect.fn("handleReport")(function* (
 
 	if (report._tag === "Address") {
 		return yield* saveAddress(serverId, report.address);
+	}
+	if (report._tag === "Mesh") {
+		const { publicKey: meshKey, localAddress } = report;
+		return yield* saveMesh(serverId, { meshKey, localAddress });
 	}
 	if (report._tag === "PortsTaken") return yield* failDomains(serverId);
 	if (report._tag === "VolumeRemoved") {

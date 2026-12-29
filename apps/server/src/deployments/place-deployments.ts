@@ -11,6 +11,7 @@ import {
 	prepareService,
 } from "../projects/prepare-service";
 import type { StoredService } from "../projects/resolve-variables";
+import { assignPrivateAddresses } from "./assign-private-addresses";
 import { beginPhase, endPhase, waiting } from "./phase";
 
 const findDeploying = Effect.fn("findDeploying")(function* (
@@ -132,5 +133,6 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 			serverId: server.id,
 			deploy: yield* beginPhase(server.name),
 		});
+		yield* assignPrivateAddresses(service.projectId);
 	}
 });

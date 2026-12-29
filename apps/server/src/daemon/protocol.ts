@@ -1,4 +1,9 @@
+import { isIPv4 } from "node:net";
 import { Schema } from "effect";
+
+const Address = Schema.String.check(
+	Schema.makeFilter((address) => isIPv4(address)),
+);
 
 export const Workload = Schema.Struct({
 	deploymentId: Schema.String,
@@ -23,6 +28,7 @@ export const Workload = Schema.Struct({
 	volumePath: Schema.NullOr(Schema.String),
 	tunnelDomains: Schema.Array(Schema.String),
 	publicDomains: Schema.Array(Schema.String),
+	privateAddress: Schema.NullOr(Schema.String),
 });
 export type Workload = typeof Workload.Type;
 
@@ -37,17 +43,44 @@ export const Registration = Schema.Struct({
 });
 export type Registration = typeof Registration.Type;
 
+const Mesh = Schema.Struct({
+	address: Schema.String,
+	peers: Schema.Array(
+		Schema.Struct({
+			publicKey: Schema.String,
+			address: Schema.String,
+			endpoint: Schema.NullOr(Schema.String),
+		}),
+	),
+	networks: Schema.Array(
+		Schema.Struct({
+			projectId: Schema.String,
+			number: Schema.Int,
+			subnet: Schema.String,
+			peers: Schema.Array(Schema.String),
+			hosts: Schema.Record(Schema.String, Schema.String),
+		}),
+	),
+});
+
 export const Desired = Schema.Struct({
 	serverId: Schema.String,
 	workloads: Schema.Array(Workload),
 	tunnelToken: Schema.NullOr(Schema.String),
+	mesh: Mesh,
 	removedVolumes: Schema.optional(Schema.Array(Schema.String)),
 	watchedLogs: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const Report = Schema.Union([
 	Schema.TaggedStruct("Load", { freePercent: Schema.Int }),
-	Schema.TaggedStruct("Address", { address: Schema.String }),
+	Schema.TaggedStruct("Address", { address: Address }),
+	Schema.TaggedStruct("Mesh", {
+		publicKey: Schema.String.check(
+			Schema.isPattern(/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/),
+		),
+		localAddress: Address,
+	}),
 	Schema.TaggedStruct("PortsTaken", {}),
 	Schema.TaggedStruct("VolumeRemoved", { serviceId: Schema.String }),
 	Schema.TaggedStruct("Progress", {

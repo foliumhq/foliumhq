@@ -29,13 +29,15 @@ use crate::{
     Result,
     app_logs::cut,
     folium::Folium,
+    mesh,
     protocol::{
-        ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step, Report, Workload,
+        PrivateNetwork, ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step,
+        Report, Workload,
     },
     proxy::{Proxy, ensure_network},
 };
 
-const DEPLOYMENT_LABEL: &str = "folium.deployment";
+pub const DEPLOYMENT_LABEL: &str = "folium.deployment";
 const SERVICE_LABEL: &str = "folium.service";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const HEALTHY_CHECKS: u32 = 3;
@@ -89,7 +91,7 @@ async fn stop_and_remove(docker: &Docker, id: &str) -> Result<()> {
     Err("The previous container didn’t go away.".into())
 }
 
-async fn list_labels(docker: &Docker) -> Result<Vec<(String, HashMap<String, String>)>> {
+pub async fn list_labels(docker: &Docker) -> Result<Vec<(String, HashMap<String, String>)>> {
     let filters = HashMap::from([("label", vec![DEPLOYMENT_LABEL])]);
     let options = ListContainersOptionsBuilder::new()
         .all(true)
@@ -218,7 +220,12 @@ async fn restore(
         if is_replacing(&desired.borrow(), workload) {
             return Ok(());
         }
-        replace(docker, workload, &name).await?;
+        let mesh = desired.borrow().mesh.clone();
+        let network = mesh::find_network(&mesh, workload);
+        replace(docker, workload, network, &name).await?;
+        if let Err(error) = join(docker, workload, network, &name).await {
+            eprintln!("{name} can’t reach apps on other servers yet: {error}");
+        }
     }
     docker.start_container(&name, None).await?;
     Ok(())
@@ -264,9 +271,16 @@ pub async fn keep_restored(docker: Docker, folium: Folium, mut desired: Receiver
     }
 }
 
-pub async fn deploy(docker: Docker, folium: Folium, workload: Workload, reports: Reports) {
+pub async fn deploy(
+    docker: Docker,
+    folium: Folium,
+    workload: Workload,
+    network: Option<PrivateNetwork>,
+    reports: Reports,
+) {
     let name = get_name(&workload);
-    if let Err(error) = start(&docker, &folium, &workload, &name, &reports).await {
+    let network = network.as_ref();
+    if let Err(error) = start(&docker, &folium, &workload, network, &name, &reports).await {
         let _ = remove_container(&docker, &name).await;
         let _ = reports.send(Report::Failed {
             deployment_id: workload.deployment_id,
@@ -279,6 +293,7 @@ async fn start(
     docker: &Docker,
     folium: &Folium,
     workload: &Workload,
+    network: Option<&PrivateNetwork>,
     name: &str,
     reports: &Reports,
 ) -> Result<()> {
@@ -308,7 +323,11 @@ async fn start(
         )?;
         fetch_image(docker, folium, workload).await?;
         log(Phase::Deploy, "Image ready".into())?;
-        replace(docker, workload, name).await?;
+        replace(docker, workload, network, name).await?;
+        if let Err(error) = join(docker, workload, network, name).await {
+            let reason = format!("It can’t reach apps on other servers yet: {error}");
+            log(Phase::Deploy, reason)?;
+        }
     }
     progress(Step::Starting)?;
     let created = docker.inspect_container(name, None).await?;
@@ -334,11 +353,28 @@ async fn fetch_image(docker: &Docker, folium: &Folium, workload: &Workload) -> R
     }
 }
 
-async fn replace(docker: &Docker, workload: &Workload, name: &str) -> Result<()> {
+async fn replace(
+    docker: &Docker,
+    workload: &Workload,
+    network: Option<&PrivateNetwork>,
+    name: &str,
+) -> Result<()> {
     if workload.volume_path.is_some() {
         remove_previous(docker, workload).await?;
     }
-    create(docker, workload, name).await
+    create(docker, workload, network, name).await
+}
+
+async fn join(
+    docker: &Docker,
+    workload: &Workload,
+    network: Option<&PrivateNetwork>,
+    name: &str,
+) -> Result<()> {
+    let (Some(network), Some(address)) = (network, &workload.private_address) else {
+        return Ok(());
+    };
+    mesh::join(docker, network, name, address).await
 }
 
 async fn has_image(docker: &Docker, image: &str) -> bool {
@@ -381,7 +417,12 @@ async fn remove_previous(docker: &Docker, workload: &Workload) -> Result<()> {
     Ok(())
 }
 
-async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> {
+async fn create(
+    docker: &Docker,
+    workload: &Workload,
+    private: Option<&PrivateNetwork>,
+    name: &str,
+) -> Result<()> {
     let network = get_network(workload);
     ensure_network(docker, &network).await?;
 
@@ -409,6 +450,7 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
             (SERVICE_LABEL.into(), workload.service_id.clone()),
         ])),
         host_config: Some(HostConfig {
+            extra_hosts: private.map(mesh::get_extra_hosts),
             binds: volume.map(|path| vec![format!("{}:{path}", get_volume(&workload.service_id))]),
             log_config: Some(HostConfigLogConfig {
                 typ: Some("json-file".into()),
@@ -443,7 +485,7 @@ fn get_address(workload: &Workload, container: &ContainerInspectResponse) -> Opt
     });
     let port = workload.port.or(first_exposed)?;
     let networks = container.network_settings.as_ref()?.networks.as_ref()?;
-    let ip = networks.values().next()?.ip_address.as_ref()?;
+    let ip = networks.get(&get_network(workload))?.ip_address.as_ref()?;
     format!("{ip}:{port}").parse().ok()
 }
 

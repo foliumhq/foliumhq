@@ -57,6 +57,10 @@ folium env push api .env.production
 
 ## Reaching a database or another service
 
+Services in the same project reach each other by service name (for example `postgres`, `redis`, or `api`), on the same server or on different ones. Services in other projects can't.
+
+Between servers, the traffic goes through an encrypted [private network](/servers#private-network-between-servers) with no ports to open.
+
 Click your app's card, then **Connect postgres** in the panel below. From the CLI:
 
 ```bash
@@ -92,7 +96,7 @@ folium env set web 'API_URL=${{api.PRIVATE_URL}}/v1'
 
 ### Servers
 
-Services reach each other by name, and only on the same server. Folium puts an app on the server of the database it uses, and moves it there if needed. If you pinned the app to another server, Folium refuses and says why.
+Folium puts an app on the server of the database it uses, and moves it there if needed. If you pinned the app to another server, Folium refuses and says why.
 
 ## Variables in builds
 

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, net::UdpSocket, time::Duration};
 
 use bollard::Docker;
 use futures_util::{SinkExt, StreamExt};
@@ -19,6 +19,7 @@ use tokio_tungstenite::{
 use crate::{
     Result, app_logs, containers,
     folium::Folium,
+    mesh,
     protocol::{ProtocolDesired, Report},
 };
 
@@ -37,17 +38,34 @@ fn get_public_address() -> Option<String> {
     address.map(String::from)
 }
 
-async fn report_address(reports: UnboundedSender<Report>) {
+fn get_local_address() -> Option<String> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("1.1.1.1:53").ok()?;
+    Some(socket.local_addr().ok()?.ip().to_string())
+}
+
+async fn report_address(public_key: String, reports: UnboundedSender<Report>) {
     let mut every = interval(Duration::from_secs(600));
     loop {
         every.tick().await;
+        if let Some(local_address) = get_local_address() {
+            let public_key = public_key.clone();
+            let _ = reports.send(Report::Mesh {
+                local_address,
+                public_key,
+            });
+        }
         if let Ok(Some(address)) = spawn_blocking(get_public_address).await {
             let _ = reports.send(Report::Address { address });
         }
     }
 }
 
-pub async fn run(folium: &Folium) -> Result<()> {
+pub async fn run(
+    folium: &Folium,
+    public_key: &str,
+    saved: &watch::Sender<Option<ProtocolDesired>>,
+) -> Result<()> {
     let address = folium.url.replacen("http", "ws", 1) + "/api/daemon/socket";
     let mut request = address.into_client_request()?;
     let authorization = format!("Bearer {}", folium.credential).parse()?;
@@ -62,7 +80,7 @@ pub async fn run(folium: &Folium) -> Result<()> {
     let mut deploys: HashMap<String, AbortHandle> = HashMap::new();
     let mut followed: HashMap<String, AbortHandle> = HashMap::new();
     let mut system = System::new().map_err(|error| error.to_string())?;
-    tasks.spawn(report_address(reports.clone()));
+    tasks.spawn(report_address(public_key.into(), reports.clone()));
     let mut load = interval(Duration::from_secs(10));
 
     loop {
@@ -84,6 +102,7 @@ pub async fn run(folium: &Folium) -> Result<()> {
                         }
                         is_wanted
                     });
+                    saved.send_replace(Some(desired.clone()));
                     if let Some(latest) = &latest {
                         latest.send_replace(desired.clone());
                     } else {
@@ -110,7 +129,8 @@ pub async fn run(folium: &Folium) -> Result<()> {
                             continue;
                         }
                         deploys.entry(workload.deployment_id.clone()).or_insert_with(|| {
-                            tasks.spawn(containers::deploy(docker.clone(), folium.clone(), workload, reports.clone()))
+                            let network = mesh::find_network(&desired.mesh, &workload).cloned();
+                            tasks.spawn(containers::deploy(docker.clone(), folium.clone(), workload, network, reports.clone()))
                         });
                     }
                 }
