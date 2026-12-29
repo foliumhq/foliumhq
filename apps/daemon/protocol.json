@@ -10,6 +10,7 @@
 				"token": { "type": "string" },
 				"credential": { "type": "string" },
 				"hostname": { "type": "string" },
+				"vendor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
 				"cpus": {
 					"type": "integer",
 					"minimum": -9007199254740991,
@@ -62,6 +63,25 @@
 							"command": {
 								"anyOf": [
 									{ "type": "array", "items": { "type": "string" } },
+									{ "type": "null" }
+								]
+							},
+							"startCommand": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"healthCheck": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"path": { "type": "string" },
+											"host": { "type": "string" },
+											"mustSucceed": { "type": "boolean" },
+											"mustAnswer": { "type": "boolean" }
+										},
+										"required": ["path", "host", "mustSucceed", "mustAnswer"],
+										"additionalProperties": true
+									},
 									{ "type": "null" }
 								]
 							},

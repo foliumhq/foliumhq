@@ -31,6 +31,7 @@ export const SessionLive = LiveHandlers.toLayer(SessionRpc)({
 			.where(eq(members.userId, id))
 			.orderBy(asc(projects.createdAt));
 
+		const [only, ...others] = visible;
 		return {
 			user,
 			organizations: joined.map((organization) => ({
@@ -39,7 +40,7 @@ export const SessionLive = LiveHandlers.toLayer(SessionRpc)({
 					({ organizationId }) => organizationId === organization.id,
 				),
 			})),
-			openProjectId: visible[0]?.id ?? null,
+			openProjectId: only === undefined || others.length > 0 ? null : only.id,
 		};
 	}),
 });

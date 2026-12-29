@@ -50,6 +50,10 @@ export class ServersRpc extends RpcGroup.make(
 		success: Schema.Struct({ command: Schema.String }),
 		error: NotFound,
 	}),
+	Rpc.make("RenameServer", {
+		payload: { serverId: Schema.String, name: Schema.String },
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
 ).middleware(Auth) {}
 
 export class ServerOffersRpc extends RpcGroup.make(

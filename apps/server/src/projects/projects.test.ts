@@ -8,8 +8,7 @@ import { SessionRpc } from "@foliumhq/api/session";
 import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { eq } from "drizzle-orm";
-import { ConfigProvider, Effect, Layer, Stream } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { ConfigProvider, Effect, Layer, Option, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
 import { BuildImageLive } from "../builds/build-image-live";
@@ -40,6 +39,8 @@ const Config = Layer.unwrap(
 				PUBLIC_URL: "http://localhost:3002",
 				AUTH_SECRET: "test",
 				IMAGES_PATH: tmpdir(),
+				BOAT_API_KEY: "test",
+				BUILD_EMAILS: "ivan",
 			}),
 		),
 	),
@@ -51,13 +52,23 @@ const Workers = Layer.mergeAll(
 	BuildImageLive.pipe(
 		Layer.provide([
 			Layer.succeed(Builder, {
-				build: ({ variables }) =>
+				start: ({ variables }) =>
 					Effect.sync(() => {
 						built.push(variables);
-						return null;
+						return { sandboxId: "test", processId: 1, startedAt: 0 };
+					}),
+				finish: () => Effect.succeed(null),
+			}),
+			Layer.mock(GitHub, {
+				readHead: ({ repo, branch }) =>
+					Effect.succeed({
+						repo,
+						repoId: 1,
+						commit: { sha: "newest", message: "", branch },
+						deploysOnPush: false,
+						cloneToken: Option.none(),
 					}),
 			}),
-			GitHub.layer.pipe(Layer.provide(FetchHttpClient.layer)),
 			BunServices.layer,
 		]),
 	),
@@ -77,7 +88,9 @@ const signIn = Effect.fn(function* (id: string) {
 	yield* live.mutation(
 		Effect.gen(function* () {
 			const db = yield* Writer;
-			yield* db.insert(users).values({ id, name: id, email: id });
+			yield* db
+				.insert(users)
+				.values({ id, name: id, email: id, emailVerified: true });
 			yield* createWorkspace(id);
 		}),
 	);
@@ -117,8 +130,14 @@ test(
 						position: { column: 1, row: 1 },
 					}),
 				),
+				yield* Effect.flip(
+					bob.client.RenameProject({ projectId, name: "mine" }),
+				),
+				yield* Effect.flip(bob.client.DeleteProject({ projectId })),
 			];
 			expect(errors.map(({ _tag }) => _tag)).toEqual([
+				"NotFound",
+				"NotFound",
 				"NotFound",
 				"NotFound",
 				"NotFound",
@@ -265,11 +284,68 @@ test(
 );
 
 test(
-	"an app connected to a database gets its address, on its server, without new code",
+	"a deleted project stops its apps",
 	() =>
 		Effect.gen(function* () {
 			const { client, projectId } = yield* signIn("frank");
-			const other = yield* signIn("grace");
+			const live = yield* Live;
+			const id = "runs-the-deleted-project";
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					const [member] = yield* db
+						.select()
+						.from(members)
+						.where(eq(members.userId, "frank"));
+					yield* db.insert(servers).values({
+						id,
+						organizationId: member?.organizationId ?? "",
+						name: id,
+						status: "online",
+						credentialHash: id,
+					});
+				}),
+			);
+			yield* client.AddDatabase({ projectId, engine: "postgres" });
+			const before = yield* live.read(findDesired(id));
+			expect(before.workloads).toHaveLength(1);
+
+			yield* client.DeleteProject({ projectId });
+			const after = yield* live.read(findDesired(id));
+			expect(after.workloads).toEqual([]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"a repo that can’t be deployed leaves no project behind",
+	() =>
+		Effect.gen(function* () {
+			const { client } = yield* signIn("grace");
+			const readOrganization = client.Session({}).pipe(
+				Stream.take(1),
+				Stream.runCollect,
+				Effect.map(([session]) => session?.organizations[0]),
+			);
+			const before = yield* readOrganization;
+			const error = yield* Effect.flip(
+				client.CreateProject({
+					organizationId: before?.id ?? "",
+					start: { _tag: "Repo", repo: "grace/app" },
+				}),
+			);
+			expect(error._tag).toBe("Unavailable");
+			expect(yield* readOrganization).toEqual(before);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"an app connected to a database gets its address, on its server, without new code",
+	() =>
+		Effect.gen(function* () {
+			const { client, projectId } = yield* signIn("ivan");
+			const other = yield* signIn("judy");
 			const live = yield* Live;
 			const released = { sha: "released", message: "", branch: "main" };
 			yield* live.mutation(
@@ -278,26 +354,26 @@ test(
 					const [member] = yield* db
 						.select()
 						.from(members)
-						.where(eq(members.userId, "frank"));
+						.where(eq(members.userId, "ivan"));
 					const { organizationId = "" } = member ?? {};
 					yield* db.insert(servers).values(
 						[90, 10].map((freePercent) => ({
-							id: `frank-${freePercent}`,
+							id: `ivan-${freePercent}`,
 							organizationId,
-							name: `frank-${freePercent}`,
+							name: `ivan-${freePercent}`,
 							status: "online" as const,
 							freePercent,
-							credentialHash: `frank-${freePercent}`,
+							credentialHash: `ivan-${freePercent}`,
 						})),
 					);
 					yield* db.insert(services).values({
-						id: "frank-api",
+						id: "ivan-api",
 						projectId,
 						name: "api",
 						kind: "api",
 						source: {
 							_tag: "Repo",
-							repo: "frank/api",
+							repo: "ivan/api",
 							branch: "main",
 							directory: "",
 							summary: "",
@@ -307,14 +383,14 @@ test(
 							startCommand: null,
 							outputDirectory: null,
 						},
-						serverIds: ["frank-90"],
+						serverIds: ["ivan-90"],
 						port: 3000,
 						column: 0,
 						row: 0,
 					});
 					yield* db.insert(deployments).values({
-						serviceId: "frank-api",
-						serverId: "frank-90",
+						serviceId: "ivan-api",
+						serverId: "ivan-90",
 						image: "api",
 						status: "live",
 						commit: released,
@@ -333,16 +409,16 @@ test(
 					const db = yield* Writer;
 					yield* db
 						.update(services)
-						.set({ serverIds: ["frank-10"] })
+						.set({ serverIds: ["ivan-10"] })
 						.where(eq(services.id, databaseId));
 					yield* db
 						.update(deployments)
-						.set({ status: "live", serverId: "frank-10" })
+						.set({ status: "live", serverId: "ivan-10" })
 						.where(eq(deployments.serviceId, databaseId));
 				}),
 			);
 
-			const serviceId = "frank-api";
+			const serviceId = "ivan-api";
 			const { serviceId: webId } = yield* client.AddImage({
 				projectId,
 				image: "web",
@@ -354,7 +430,7 @@ test(
 			const placeWeb = (isAutomatic: boolean) =>
 				client.SetPlacement({
 					serviceId: webId,
-					placement: { isAutomatic, serverIds: ["frank-90"] },
+					placement: { isAutomatic, serverIds: ["ivan-90"] },
 				});
 			yield* placeWeb(false);
 			const stranded = yield* Effect.flip(
@@ -362,7 +438,7 @@ test(
 			);
 			expect(stranded).toMatchObject({
 				message:
-					"This would move api to another server. web uses api, which is on frank-10. Services on different servers can’t reach each other yet, so web has to run on frank-10 too",
+					"This would move api to another server. web uses api, which is on ivan-10. Services on different servers can’t reach each other yet, so web has to run on ivan-10 too",
 			});
 			yield* placeWeb(true);
 			yield* client.ConnectDatabase({ serviceId, databaseId });
@@ -377,8 +453,8 @@ test(
 				Effect.flatMap(Effect.fromOption),
 			);
 			expect(api?.deployment?.commit).toEqual(released);
-			expect(api?.placement.serverIds).toEqual(["frank-10"]);
-			const { workloads } = yield* live.read(findDesired("frank-10"));
+			expect(api?.placement.serverIds).toEqual(["ivan-10"]);
+			const { workloads } = yield* live.read(findDesired("ivan-10"));
 			const { environment } =
 				workloads.find((workload) => workload.serviceId === serviceId) ?? {};
 			expect(environment?.DATABASE_URL).toMatch(
@@ -392,12 +468,12 @@ test(
 			const moved = yield* Effect.flip(
 				client.SetPlacement({
 					serviceId,
-					placement: { isAutomatic: false, serverIds: ["frank-90"] },
+					placement: { isAutomatic: false, serverIds: ["ivan-90"] },
 				}),
 			);
 			expect(moved).toMatchObject({
 				message:
-					"api uses postgres, which is on frank-10. Services on different servers can’t reach each other yet, so api has to run on frank-10 too",
+					"api uses postgres, which is on ivan-10. Services on different servers can’t reach each other yet, so api has to run on ivan-10 too",
 			});
 
 			const { serviceId: outsideId } = yield* other.client.AddImage({

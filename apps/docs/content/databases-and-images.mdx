@@ -60,7 +60,7 @@ If you omit a tag, `foliumd` pulls `:latest`. The service name is taken from the
 
 ### Ports and domains for Docker images
 
-When `foliumd` starts an image container, it checks TCP connectivity on the lowest `EXPOSE` TCP port declared in the image. If the image exposes no TCP ports, `foliumd` waits 4 seconds and marks the deployment live as long as the container stays running.
+When `foliumd` starts an image container, it runs the same [health check](/repos#start-command-and-health-check) as for a repo, on the lowest `EXPOSE` TCP port declared in the image. A server that doesn't speak HTTP passes once its port opens. If the image exposes no TCP ports, the deployment goes live after a few seconds, as long as the container stays running.
 
 Image services can't have a domain or a persistent volume yet, so anything they write to disk is lost on the next deployment.
 

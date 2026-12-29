@@ -15,6 +15,21 @@ const getCommand = ({ source, environment }: typeof services.$inferSelect) => {
 		: undefined;
 };
 
+const getHealthCheck = (
+	{ kind, healthPath, source }: typeof services.$inferSelect,
+	addresses: ReadonlyArray<typeof domains.$inferSelect>,
+) => {
+	if (kind === "database") return undefined;
+	const live = addresses.filter(({ status }) => status === "live");
+	const address = live.find(({ isFolium }) => !isFolium) ?? live[0];
+	return {
+		path: healthPath ?? "/",
+		host: address?.name ?? "localhost",
+		mustSucceed: healthPath !== null,
+		mustAnswer: healthPath !== null || source._tag === "Repo",
+	};
+};
+
 export const findDesired = Effect.fn("findDesired")(function* (
 	serverId: string,
 ) {
@@ -44,7 +59,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 
 	const workloads = rows.flatMap(
 		({ deployments: deployment, services: service }) => {
-			const { id, image, status, variables } = deployment;
+			const { id, image, status, startCommand, variables } = deployment;
 			if (image === null) return [];
 			const { name, projectId, volumePath } = service;
 			const port = deployment.port ?? service.port;
@@ -71,6 +86,11 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				port,
 				isLive: status === "live",
 				command: getCommand(service),
+				startCommand: startCommand ?? undefined,
+				healthCheck: getHealthCheck(
+					service,
+					addresses.filter(({ serviceId }) => serviceId === service.id),
+				),
 				environment,
 				volumePath,
 				tunnelDomains: served

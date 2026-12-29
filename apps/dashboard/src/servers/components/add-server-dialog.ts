@@ -10,8 +10,14 @@ import {
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import { Check, ChevronRight, Copy, Server as ServerIcon } from "lucide";
+import { Html, HtmlCommand } from "effect/ui/html";
+import {
+	Check,
+	ChevronRight,
+	Copy,
+	Pencil,
+	Server as ServerIcon,
+} from "lucide";
 import { CopyText } from "#components/copy-text";
 import { OpenUrl } from "#components/open-url";
 import { CreateInstallCommand } from "../commands/create-install-command";
@@ -44,6 +50,13 @@ const serverDots: Record<Server["status"], StatusDotProps["status"]> = {
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
+const ServerNameRef = Html.ref("ServerName", "input");
+
+const leaveServerName = (serverId: string) =>
+	HtmlCommand.Blur.make({ ref: ServerNameRef.at(serverId) }).pipe(
+		Command.asNoop,
+	);
+
 const AddServerDialogMessage = UiSchema.TaggedEnum({
 	RequestedCloseDialog: {},
 	ClickedOffer: { provider: CloudProvider },
@@ -51,20 +64,31 @@ const AddServerDialogMessage = UiSchema.TaggedEnum({
 	SucceededCreateInstallCommand: { command: Schema.String },
 	ClickedCopy: {},
 	CompletedCopy: { isCopied: Schema.Boolean },
+	UpdatedServerName: { serverId: Schema.String, name: Schema.String },
+	SubmittedServerName: { serverId: Schema.String },
+	PressedEscapeInServerName: { serverId: Schema.String },
 	FailedRequest: { reason: Schema.String },
 });
 
 const AddServerDialogEvents = UiSchema.TaggedEnum({
 	RequestedClose: {},
+	StartedRename: {},
+	RequestedRename: { serverId: Schema.String, name: Schema.String },
 });
 
 const AddServerDialogNoDeps = Html.component({
 	name: "AddServerDialog",
-	props: Schema.Struct({ organizationId: Schema.String }),
+	props: Schema.Struct({
+		organizationId: Schema.String,
+		renameError: Schema.NullOr(Schema.String),
+	}),
 	model: Schema.Struct({
 		command: Schema.NullOr(Schema.String),
 		isCopied: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
+		renaming: Schema.NullOr(
+			Schema.Struct({ serverId: Schema.String, name: Schema.String }),
+		),
 	}),
 	message: AddServerDialogMessage,
 	events: AddServerDialogEvents,
@@ -77,7 +101,12 @@ const AddServerDialogNoDeps = Html.component({
 	},
 }).make({
 	init: ($) =>
-		$.set({ command: null, isCopied: false, error: null }).run(
+		$.set({
+			command: null,
+			isCopied: false,
+			error: null,
+			renaming: null,
+		}).run(
 			CreateInstallCommand.make({
 				organizationId: $.props.organizationId,
 			}).pipe(
@@ -128,9 +157,27 @@ const AddServerDialogNoDeps = Html.component({
 						),
 					),
 		CompletedCopy: ($, { isCopied }) => $.evolve({ isCopied }),
+		UpdatedServerName: ($, renaming) =>
+			$.evolve({ renaming, error: null }).emit(
+				AddServerDialogEvents.StartedRename(),
+			),
+		SubmittedServerName: ($, { serverId }) => {
+			const { renaming } = $.model;
+			const left = $.evolve({ renaming: null }).run(leaveServerName(serverId));
+			return renaming === null || renaming.name.trim() === ""
+				? left
+				: left.emit(
+						AddServerDialogEvents.RequestedRename({
+							serverId: renaming.serverId,
+							name: renaming.name.trim(),
+						}),
+					);
+		},
+		PressedEscapeInServerName: ($, { serverId }) =>
+			$.evolve({ renaming: null }).run(leaveServerName(serverId)),
 		FailedRequest: ($, { reason }) => $.evolve({ error: reason }),
 	},
-	view: (h, { command, isCopied, error }) => {
+	view: (h, { command, isCopied, error, renaming }) => {
 		const servers = AsyncResult.isSuccess(h.queries.servers)
 			? h.queries.servers.value
 			: [];
@@ -153,14 +200,61 @@ const AddServerDialogNoDeps = Html.component({
 								.class("dialog-row")
 								.children(
 									Icon(h, { icon: ServerIcon }),
-									server.name,
+									h.form
+										.class("dialog-rename")
+										.on(
+											"submit",
+											AddServerDialogMessage.SubmittedServerName({
+												serverId: server.id,
+											}),
+										)
+										.children(
+											h.label(
+												h.input
+													.ref(ServerNameRef.at(server.id))
+													.attrs({
+														"aria-label": `Rename ${server.name}`,
+														autocomplete: "off",
+														spellcheck: "false",
+														maxlength: "63",
+													})
+													.value(
+														renaming?.serverId === server.id
+															? renaming.name
+															: server.name,
+													)
+													.on("input", ({ value }) =>
+														AddServerDialogMessage.UpdatedServerName({
+															serverId: server.id,
+															name: value,
+														}),
+													)
+													.on(
+														"blur",
+														AddServerDialogMessage.SubmittedServerName({
+															serverId: server.id,
+														}),
+													)
+													.on(
+														"keydown",
+														({ key, composing }) =>
+															key === "Escape" && !composing
+																? AddServerDialogMessage.PressedEscapeInServerName(
+																		{ serverId: server.id },
+																	)
+																: undefined,
+														{ preventDefault: true },
+													),
+												Icon(h, { icon: Pencil }),
+											),
+										),
 									h.small(
 										[providerNames[server.provider], server.location]
 											.filter((part) => part !== "")
 											.join(" · "),
 									),
 									h.span
-										.class("dialog-row-end")
+										.class("row-end")
 										.children(
 											StatusDot(h, { status: serverDots[server.status] }),
 											server.error ?? serverStatuses[server.status],
@@ -184,7 +278,7 @@ const AddServerDialogNoDeps = Html.component({
 									providerNames[provider],
 									h.small(`${specs} · ${location}`),
 									h.span
-										.class("dialog-row-end")
+										.class("row-end")
 										.children(
 											`$${pricePerMonth}/mo`,
 											Icon(h, { icon: ChevronRight }),
@@ -214,10 +308,11 @@ const AddServerDialogNoDeps = Html.component({
 					.class("dialog-status")
 					.attr("role", "status")
 					.children(
-						error ?? [
-							StatusDot(h, { status: "pending" }),
-							"Waiting for a server to connect",
-						],
+						error ??
+							h.props.renameError ?? [
+								StatusDot(h, { status: "pending" }),
+								"Waiting for a server to connect",
+							],
 					),
 			],
 		});

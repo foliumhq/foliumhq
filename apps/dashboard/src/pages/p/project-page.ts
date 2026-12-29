@@ -3,6 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { isLive } from "#api/services/folium";
+import { OpenUrl } from "#components/open-url";
 import { ProjectCanvas } from "#projects/components/canvas/project-canvas";
 import { WatchProject } from "#projects/queries/watch-project";
 import { AppRoute } from "#routes";
@@ -13,23 +14,47 @@ const Navigation = Router.navigable(AppRoute);
 
 const ProjectPageMessage = UiSchema.TaggedEnum({
 	RequestedSite: {},
+	ChangedProject: {},
 });
 
 const ProjectPageNoDeps = Html.component({
 	name: "ProjectPage",
 	props: Schema.Struct({ id: Schema.String }),
-	model: Schema.Null,
+	model: Schema.Struct({ organizationId: Schema.NullOr(Schema.String) }),
 	message: ProjectPageMessage,
 	queries: {
 		project: {
 			query: WatchProject,
 			args: ({ props }) => ({ projectId: props.id }),
+			onChange: () => ProjectPageMessage.ChangedProject(),
 		},
 	},
 }).make({
-	init: () => null,
+	init: () => ({ organizationId: null }),
 	update: {
-		RequestedSite: ($) => $.run(Navigation.Index.push().pipe(Command.asNoop)),
+		RequestedSite: ($) =>
+			$.run(
+				OpenUrl.make({ url: AppRoute.Index.href(), target: "_self" }).pipe(
+					Command.asNoop,
+				),
+			),
+		ChangedProject: ($) => {
+			const { project } = $.queries;
+			if (AsyncResult.isSuccess(project)) {
+				return $.evolve({ organizationId: project.value.organizationId });
+			}
+			const isGone = AsyncResult.builder(project)
+				.onErrorTag("NotFound", () => true)
+				.orElse(() => false);
+			const { organizationId } = $.model;
+			return organizationId === null || !isGone
+				? $.model
+				: $.run(
+						Navigation.Organization.replace({
+							params: { id: organizationId },
+						}).pipe(Command.asNoop),
+					);
+		},
 	},
 	head: ({ queries }) => [
 		Head.title(

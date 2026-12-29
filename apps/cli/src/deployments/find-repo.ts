@@ -20,8 +20,8 @@ export const findRepo = Effect.fn("findRepo")(function* (
 	const address = Option.isSome(input) ? input.value : yield* readGitRemote;
 	const found = parseRepo(address);
 	if (found !== undefined) {
-		const { repo, directory } = found;
-		return { repo, directory, address: directory === null ? repo : address };
+		const { repo, tree } = found;
+		return { repo, tree, address: tree === null ? repo : address };
 	}
 	return yield* new CliFailure({
 		code: "bad_usage",

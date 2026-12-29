@@ -13,7 +13,14 @@ tar xzf "$archive" -C ~/bin railpack
 
 git init -q ~/app
 cd ~/app
-git fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+if [ -n "$CLONE_TOKEN" ]; then
+	git -c credential.helper='!f() { echo username=x-access-token; echo "password=$CLONE_TOKEN"; }; f' \\
+		fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+	curl -fsS --retry 3 -X DELETE -H @- https://api.github.com/installation/token <<<"Authorization: Bearer $CLONE_TOKEN"
+else
+	git fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+fi
+unset CLONE_TOKEN
 git checkout -q FETCH_HEAD
 echo "Cloned $REPO at \${SHA:0:7}"
 
@@ -42,7 +49,12 @@ else
 		plan+=(--env "$1=$2")
 		secrets+=(--secret "id=$1,env=$1")
 	}
-	if [ -n "$OUTPUT_DIRECTORY" ]; then add RAILPACK_SPA_OUTPUT_DIR "$OUTPUT_DIRECTORY"; fi
+	if [ -n "$CUSTOM_START_COMMAND" ]; then
+		START_COMMAND=$CUSTOM_START_COMMAND
+		add RAILPACK_NO_SPA 1
+	elif [ -n "$OUTPUT_DIRECTORY" ]; then
+		add RAILPACK_SPA_OUTPUT_DIR "$OUTPUT_DIRECTORY"
+	fi
 	if [ -f package.json ]; then add RAILPACK_PRUNE_DEPS 1; fi
 	if [ -n "$BUILD_COMMAND" ]; then plan+=(--build-cmd "$BUILD_COMMAND"); fi
 	if [ -n "$START_COMMAND" ]; then plan+=(--start-cmd "$START_COMMAND"); fi

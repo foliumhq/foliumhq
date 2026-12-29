@@ -10,6 +10,15 @@ export const Workload = Schema.Struct({
 	port: Schema.NullOr(Schema.Int),
 	isLive: Schema.Boolean,
 	command: Schema.optional(Schema.Array(Schema.String)),
+	startCommand: Schema.optional(Schema.String),
+	healthCheck: Schema.optional(
+		Schema.Struct({
+			path: Schema.String,
+			host: Schema.String,
+			mustSucceed: Schema.Boolean,
+			mustAnswer: Schema.Boolean,
+		}),
+	),
 	environment: Schema.Record(Schema.String, Schema.String),
 	volumePath: Schema.NullOr(Schema.String),
 	tunnelDomains: Schema.Array(Schema.String),
@@ -21,6 +30,7 @@ export const Registration = Schema.Struct({
 	token: Schema.String,
 	credential: Schema.String,
 	hostname: Schema.String,
+	vendor: Schema.optional(Schema.String),
 	cpus: Schema.Int,
 	memoryMegabytes: Schema.Int,
 });

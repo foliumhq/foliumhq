@@ -22,6 +22,12 @@ export function getServiceStatus({ deployment }: Service): ServiceStatus {
 	return "start";
 }
 
+export function getShownStatus(service: Service): ServiceStatus {
+	return service.isServing && !isDeploying(service)
+		? "live"
+		: getServiceStatus(service);
+}
+
 export function isDeploying(service: Service) {
 	const status = getServiceStatus(service);
 	return status === "build" || status === "deploy" || status === "start";

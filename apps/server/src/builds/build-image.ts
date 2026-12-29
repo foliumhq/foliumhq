@@ -10,6 +10,9 @@ export const buildImage = Action.make("BuildImage", {
 		branch: Schema.String,
 		commit: Deployment.fields.commit,
 		plan: BuildPlan,
+		repoId: Schema.optional(Schema.NullOr(Schema.Int)),
+		userId: Schema.optional(Schema.NullOr(Schema.String)),
+		startCommand: Schema.optional(Schema.NullOr(Schema.String)),
 	},
 	success: Schema.Struct({ port: Schema.NullOr(Schema.Int) }),
 });
