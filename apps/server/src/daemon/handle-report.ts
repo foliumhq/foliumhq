@@ -179,7 +179,7 @@ export const handleReport = Effect.fn("handleReport")(function* (
 			yield* update({
 				status: "live",
 				start: yield* endPhase(start, "done"),
-				hasInternalName: report.hasInternalName,
+				internalPort: report.internalPort,
 			});
 			yield* updateUsers(serviceId, running.port);
 			const { hasAddress } = yield* publishService(serviceId, serverId);

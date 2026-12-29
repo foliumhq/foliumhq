@@ -67,8 +67,8 @@ written, so the file has no database password.
 
 Services in a project reach each other at `<service>.folium.internal`, or just
 `<service>`. `internalAddress` in `folium list --json` has the port too. It's null
-until the service is live. It doesn't work during a build: run migrations when the
-app starts.
+until the service is live, or if it has no port. It doesn't work during a build: run
+migrations when the app starts.
 
 ## Delete and restore
 

@@ -4,7 +4,6 @@ import type { Server } from "@foliumhq/api/server";
 import { sql } from "drizzle-orm";
 import {
 	bigint,
-	boolean,
 	index,
 	integer,
 	jsonb,
@@ -90,7 +89,7 @@ export const deployments = snakeCase.table(
 		image: text(),
 		port: integer(),
 		privateHost: integer(),
-		hasInternalName: boolean().notNull().default(false),
+		internalPort: integer(),
 		startCommand: text(),
 		commit: jsonb().$type<Deployment["commit"]>(),
 		variables: jsonb().$type<Record<string, string>>(),

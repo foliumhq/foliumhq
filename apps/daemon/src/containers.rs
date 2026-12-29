@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    iter::once,
     net::SocketAddr,
     time::{Duration, Instant},
 };
@@ -297,11 +298,11 @@ async fn start(
     name: &str,
     reports: &Reports,
 ) -> Result<()> {
-    let progress = |step| {
+    let progress = |step, internal_port| {
         reports.send(Report::Progress {
             deployment_id: workload.deployment_id.clone(),
             step,
-            has_internal_name: Some(true),
+            internal_port,
         })
     };
     let log = |phase, text: String| {
@@ -313,7 +314,7 @@ async fn start(
     };
 
     if docker.inspect_container(name, None).await.is_err() {
-        progress(Step::Pulling)?;
+        progress(Step::Pulling, None)?;
         log(
             Phase::Deploy,
             if workload.download_path.is_some() {
@@ -330,7 +331,7 @@ async fn start(
             log(Phase::Deploy, reason)?;
         }
     }
-    progress(Step::Starting)?;
+    progress(Step::Starting, None)?;
     let created = docker.inspect_container(name, None).await?;
     let earlier_restarts = created.restart_count.unwrap_or(0);
     docker.start_container(name, None).await?;
@@ -340,7 +341,7 @@ async fn start(
         log(Phase::Start, line)?;
     }
     health?;
-    progress(Step::Live)?;
+    progress(Step::Live, get_internal_port(workload, &created))?;
     Ok(())
 }
 
@@ -427,8 +428,9 @@ async fn create(
     let network = get_network(workload);
     ensure_network(docker, &network).await?;
 
+    let names = once(workload.name.clone()).chain(workload.internal_name.clone());
     let endpoint = EndpointSettings {
-        aliases: Some(vec![workload.name.clone(), workload.internal_name.clone()]),
+        aliases: Some(names.collect()),
         ..Default::default()
     };
     let environment = workload.environment.iter();
@@ -476,7 +478,7 @@ async fn create(
     Ok(())
 }
 
-fn get_address(workload: &Workload, container: &ContainerInspectResponse) -> Option<SocketAddr> {
+fn get_port(workload: &Workload, container: &ContainerInspectResponse) -> Option<i64> {
     let exposed = container.config.as_ref()?.exposed_ports.as_ref();
     let first_exposed = exposed.and_then(|ports| {
         let numbers = ports
@@ -484,9 +486,26 @@ fn get_address(workload: &Workload, container: &ContainerInspectResponse) -> Opt
             .filter_map(|port| port.strip_suffix("/tcp")?.parse().ok());
         numbers.min()
     });
-    let port = workload.port.or(first_exposed)?;
+    workload.port.or(first_exposed)
+}
+
+fn get_endpoint<'a>(
+    workload: &Workload,
+    container: &'a ContainerInspectResponse,
+) -> Option<&'a EndpointSettings> {
     let networks = container.network_settings.as_ref()?.networks.as_ref()?;
-    let ip = networks.get(&get_network(workload))?.ip_address.as_ref()?;
+    networks.get(&get_network(workload))
+}
+
+fn get_internal_port(workload: &Workload, container: &ContainerInspectResponse) -> Option<i64> {
+    let aliases = get_endpoint(workload, container)?.aliases.as_ref()?;
+    let is_named = aliases.contains(workload.internal_name.as_ref()?);
+    get_port(workload, container).filter(|_| is_named)
+}
+
+fn get_address(workload: &Workload, container: &ContainerInspectResponse) -> Option<SocketAddr> {
+    let port = get_port(workload, container)?;
+    let ip = get_endpoint(workload, container)?.ip_address.as_ref()?;
     format!("{ip}:{port}").parse().ok()
 }
 

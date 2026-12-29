@@ -56,7 +56,7 @@ folium env push api .env.production
 
 ## Reaching a database or another service
 
-Every service has an internal address, like `api.folium.internal:3000` or `postgres.folium.internal:5432`. Services in the same project reach each other there, on the same server or on different ones. Services in other projects can't, and neither can your browser.
+Every service with a port has an internal address, like `api.folium.internal:3000` or `postgres.folium.internal:5432`. Services in the same project reach each other there, on the same server or on different ones. Services in other projects can't, and neither can your browser.
 
 Click a service's card to copy its internal address. It shows up once the service is live. The short name, like `http://api:3000`, works too.
 

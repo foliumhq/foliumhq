@@ -72,8 +72,7 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.select({
 			serviceId: deployments.serviceId,
 			server: servers.status,
-			port: deployments.port,
-			hasInternalName: deployments.hasInternalName,
+			internalPort: deployments.internalPort,
 		})
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
@@ -102,14 +101,15 @@ export const readProjects = Effect.fn("readProjects")(function* (
 					const copies = serving.filter(
 						({ serviceId }) => serviceId === service.id,
 					);
-					const named = copies.find(({ hasInternalName }) => hasInternalName);
-					const port = named?.port ?? service.port;
+					const named = copies.find(
+						({ internalPort }) => internalPort !== null,
+					);
 					return {
 						...service,
 						internalAddress:
-							named === undefined || port === null
+							named === undefined
 								? null
-								: `${toInternalName(service.name)}:${port}`,
+								: `${toInternalName(service.name)}:${named.internalPort}`,
 						settings: { startCommand, healthPath },
 						position: { column, row },
 						placement: { isAutomatic: isPlacementAutomatic, serverIds },

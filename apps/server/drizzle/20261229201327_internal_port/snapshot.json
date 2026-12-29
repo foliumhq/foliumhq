@@ -2,21 +2,16 @@
 	"type": "diff",
 	"version": "10",
 	"dialect": "postgres",
-	"id": "0c074ac5-467c-49d7-9e2d-ba8ed9591ead",
+	"id": "b5b36abb-5659-4e4a-9d40-7e6ffc0e88c1",
 	"prevIds": ["35b7f60f-a38e-437a-a671-d5e325160fe8"],
 	"footprints": [
 		{
 			"statementType": "add_column",
-			"statementTarget": [
-				"column",
-				"public",
-				"deployments",
-				"has_internal_name"
-			],
+			"statementTarget": ["column", "public", "deployments", "internal_port"],
 			"writes": [
-				"s|col|public.deployments.has_internal_name",
-				"n|col|public.deployments.has_internal_name",
-				"e|col|public.deployments.has_internal_name"
+				"s|col|public.deployments.internal_port",
+				"n|col|public.deployments.internal_port",
+				"e|col|public.deployments.internal_port"
 			],
 			"reads": ["n|tbl|public.deployments", "n|sch|public"]
 		}
@@ -27,12 +22,12 @@
 			"row": {
 				"schema": "public",
 				"table": "deployments",
-				"name": "has_internal_name",
-				"type": "boolean",
+				"name": "internal_port",
+				"type": "integer",
 				"typeSchema": null,
-				"notNull": true,
+				"notNull": false,
 				"dimensions": 0,
-				"default": "false",
+				"default": null,
 				"generated": null,
 				"identity": null,
 				"entityType": "columns"

@@ -1,1 +1,0 @@
-ALTER TABLE "deployments" ADD COLUMN "has_internal_name" boolean DEFAULT false NOT NULL;

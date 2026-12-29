@@ -272,7 +272,7 @@ const ServiceDrawerNoDeps = Html.component({
 										text: shown.internalAddress,
 									}),
 								})
-									.attr("aria-label", "Copy the internal address")
+									.attr("aria-label", `Copy ${shown.internalAddress}`)
 									.children(
 										h.span(shown.internalAddress),
 										Icon(h, {
