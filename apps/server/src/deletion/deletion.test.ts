@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
 import { Auth, CurrentUser } from "@foliumhq/api/auth";
 import { ProjectsRpc } from "@foliumhq/api/project";
 import { ServersRpc } from "@foliumhq/api/server";
@@ -153,7 +152,7 @@ const signIn = Effect.fn(function* (id: string) {
 					.set({ status: "online" })
 					.where(eq(servers.credentialHash, hashToken(credential)))
 					.returning();
-				return server?.id ?? "";
+				return { id: "", credentialHash: "", ...server };
 			}),
 		);
 	const person = yield* connect(false);
@@ -172,9 +171,6 @@ const signIn = Effect.fn(function* (id: string) {
 	};
 });
 
-const toHash = (credential: string) =>
-	createHash("sha256").update(credential).digest("hex");
-
 test(
 	"a purge only removes what was deleted, and finishes after a failure",
 	() =>
@@ -182,7 +178,7 @@ test(
 			const live = yield* Live;
 			const { person, agent, projectId, install, listServices } =
 				yield* signIn("ana");
-			const serverId = yield* install("ana-server");
+			const { id: serverId } = yield* install("ana-server");
 			const readDesired = live.read(findDesired(serverId));
 
 			const { serviceId } = yield* person.AddDatabase({
@@ -255,13 +251,13 @@ test(
 		Effect.gen(function* () {
 			const live = yield* Live;
 			const { person, projectId, install, listServices } = yield* signIn("bob");
-			const first = yield* install("bob-first");
+			const { id: first } = yield* install("bob-first");
 			const database = yield* person.AddDatabase({
 				projectId,
 				engine: "redis",
 			});
 			const app = yield* person.AddImage({ projectId, image: "nginx" });
-			const second = yield* install("bob-second");
+			const { id: second } = yield* install("bob-second");
 			const listPlaces = Effect.map(listServices, (found) =>
 				found.map(({ id, placement: { serverIds } }) => [id, ...serverIds]),
 			);
@@ -297,17 +293,17 @@ test(
 			const carol = yield* signIn("carol");
 			const dave = yield* signIn("dave");
 			const { person, projectId } = carol;
-			const serverId = yield* carol.install("carol-1");
+			const { id: serverId, credentialHash } = yield* carol.install("carol-1");
 			const { serviceId } = yield* person.AddDatabase({
 				projectId,
 				engine: "redis",
 			});
 			yield* person.DeleteServer({ serverId });
 
-			expect(yield* dave.install("dave-1", toHash("carol-1"))).not.toBe(
-				serverId,
-			);
-			expect(yield* carol.install("carol-2", toHash("carol-1"))).toBe(serverId);
+			const elsewhere = yield* dave.install("dave-1", credentialHash);
+			expect(elsewhere.id).not.toBe(serverId);
+			const returned = yield* carol.install("carol-2", credentialHash);
+			expect(returned.id).toBe(serverId);
 			yield* person.RestoreService({ serviceId });
 			expect(yield* live.read(findDesired(serverId))).toMatchObject({
 				workloads: [{ serviceId }],
