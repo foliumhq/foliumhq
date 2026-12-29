@@ -9,7 +9,7 @@ export const makeSetupPage = (
 		url: origin,
 		redirect_url: `${origin}/api/github/setup/done`,
 		callback_urls: [`${origin}/api/auth/callback/github`],
-		setup_url: `${origin}/app`,
+		setup_url: `${origin}/api/github/installed`,
 		setup_on_update: true,
 		public: true,
 		default_permissions: { contents: "read", metadata: "read", emails: "read" },

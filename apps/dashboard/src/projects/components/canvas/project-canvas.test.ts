@@ -1,12 +1,15 @@
 import { test } from "bun:test";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
+import { Router } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { Folium } from "#api/services/folium";
+import { AppRoute } from "#routes";
 import { ProjectCanvas } from "./project-canvas";
 
 const TestLayer = Folium.layerDemo.pipe(
+	Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/p/website" })),
 	Layer.provideMerge(TestHost.layer()),
 	Layer.provideMerge(TestClock.layer()),
 );

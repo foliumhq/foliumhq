@@ -22,7 +22,8 @@ The CLI describes itself, so this file lists no flags. Run `folium --help`, and
 - A failure exits with 1 and prints `{"error":{"code","message","next"}}` to
   stderr. `next` has the commands that help. Run one only if it fits the task.
 - Nothing asks questions, and nothing asks for confirmation either. Check with
-  the user before `env push`, `env remove`, `domains remove` or `move`.
+  the user before `env push`, `env remove`, `domains remove`, `projects delete`
+  or `move`.
 
 ## Log in
 
@@ -45,6 +46,11 @@ for them.
 
 For a private repo, `folium repos add` prints a page where the user picks which
 repos Folium can see.
+
+## Projects
+
+With several projects, commands need `--project <name>`. `folium projects list`
+shows them, and `folium projects create <name>` starts a new one.
 
 ## Variables
 

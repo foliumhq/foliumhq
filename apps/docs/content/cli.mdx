@@ -93,6 +93,20 @@ folium domains add web example.com
 folium move api tokyo-1
 ```
 
+## Projects
+
+| Command                                   | What it does                                                                 |
+| ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `folium projects list`                    | List projects with their status. Alias: `ls`.                                |
+| `folium projects create <name>`           | Create an empty project.                                                     |
+| `folium projects rename <project> <name>` | Rename a project.                                                            |
+| `folium projects delete <project>`        | Delete a project and stop its services. Database files stay on your servers. |
+
+```bash
+folium projects create blog
+folium deploy acme/blog --project blog
+```
+
 ## Agents and API
 
 | Command                         | What it does                                           |

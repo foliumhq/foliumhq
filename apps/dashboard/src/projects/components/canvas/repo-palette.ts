@@ -122,7 +122,7 @@ export function RepoPalette<M>(
 							h.a
 								.key("connect")
 								.class("palette-row")
-								.attr("href", connectUrl)
+								.attrs({ href: connectUrl, rel: "external" })
 								.children(Icon(h, { icon: Plus }), "Add repos from GitHub"),
 					),
 				h.div.class("palette-rows").children(

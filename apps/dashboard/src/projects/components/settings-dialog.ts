@@ -113,7 +113,7 @@ const SettingsDialogNoDeps = Html.component({
 							!deploysOnPush &&
 							h.a
 								.class("dialog-hint")
-								.attr("href", "/api/github/connect")
+								.attrs({ href: "/api/github/connect", rel: "external" })
 								.children("Add this repo from GitHub to deploy every push"),
 						h.label.children(
 							"Start command",

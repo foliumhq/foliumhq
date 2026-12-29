@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { services } from "../db/project-tables";
 import { startDeployment } from "../deployments/start-deployment";
+import { clearFailedImports } from "./clear-failed-imports";
 import { findProject } from "./find-owned";
 import { getFreeName } from "./get-free-name";
 
@@ -24,6 +25,7 @@ export const addService = Effect.fn("addService")(function* ({
 }: NewService) {
 	const db = yield* Writer;
 	yield* findProject(projectId);
+	yield* clearFailedImports(projectId);
 	const existing = yield* db
 		.select({ column: services.column })
 		.from(services)
