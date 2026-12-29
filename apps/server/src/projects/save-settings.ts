@@ -20,7 +20,10 @@ export const saveSettings = Effect.fn("saveSettings")(function* (
 	}
 	const startCommand = toSetting(settings.startCommand);
 	const healthPath = toSetting(settings.healthPath);
-	if (healthPath !== null && !/^\/\S*$/.test(healthPath)) {
+	if (
+		healthPath !== null &&
+		!/^\/[\w\-.~!$&'()*+,;=:@%/?]*$/.test(healthPath)
+	) {
 		return yield* new Unavailable({
 			message: "Write the health check as a path, like /health",
 		});
