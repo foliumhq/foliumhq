@@ -1,4 +1,8 @@
-use std::{collections::HashMap, net::SocketAddr, time::Duration};
+use std::{
+    collections::HashMap,
+    net::SocketAddr,
+    time::{Duration, Instant},
+};
 
 use bollard::{
     Docker,
@@ -35,6 +39,8 @@ const DEPLOYMENT_LABEL: &str = "folium.deployment";
 const SERVICE_LABEL: &str = "folium.service";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const HEALTHY_CHECKS: u32 = 3;
+const RESTORE_WAIT: Duration = Duration::from_secs(60);
+const LONGEST_RESTORE_WAIT: Duration = Duration::from_secs(3600);
 const RUN_COMMAND: &str =
     r#"if [ -x /bin/bash ]; then exec /bin/bash -c "$0"; else exec /bin/sh -c "$0"; fi"#;
 
@@ -160,15 +166,75 @@ async fn remove_volumes(
     Ok(())
 }
 
+#[derive(Default)]
+struct Restores {
+    failed: HashMap<String, (u32, Instant)>,
+}
+
+impl Restores {
+    async fn apply(
+        &mut self,
+        docker: &Docker,
+        folium: &Folium,
+        applied: &ProtocolDesired,
+        desired: &Receiver<ProtocolDesired>,
+        reports: &Reports,
+    ) {
+        let is_wanted = |id: &String| {
+            applied
+                .workloads
+                .iter()
+                .any(|live| live.deployment_id == *id)
+        };
+        self.failed.retain(|id, _| is_wanted(id));
+        for workload in applied.workloads.iter().filter(|workload| workload.is_live) {
+            let id = &workload.deployment_id;
+            let name = get_name(workload);
+            let is_replacing = |wanted: &ProtocolDesired| {
+                let service = &workload.service_id;
+                let mut others = wanted.workloads.iter().filter(|other| !other.is_live);
+                others.any(|other| other.service_id == *service)
+            };
+            let is_waiting =
+                matches!(self.failed.get(id), Some((_, retry)) if *retry > Instant::now());
+            if is_waiting || is_replacing(applied) || is_replacing(&desired.borrow()) {
+                continue;
+            }
+            if docker.inspect_container(&name, None).await.is_ok() {
+                continue;
+            }
+            match start(docker, folium, workload, &name, reports).await {
+                Ok(()) => {
+                    self.failed.remove(id);
+                }
+                Err(error) => {
+                    eprintln!("Couldn’t bring {name} back: {error}");
+                    let attempts = self.failed.get(id).map_or(0, |(attempts, _)| *attempts);
+                    let wait = RESTORE_WAIT
+                        .saturating_mul(2u32.saturating_pow(attempts))
+                        .min(LONGEST_RESTORE_WAIT);
+                    self.failed
+                        .insert(id.clone(), (attempts + 1, Instant::now() + wait));
+                }
+            }
+        }
+    }
+}
+
 pub async fn keep_applied(
     docker: Docker,
+    folium: Folium,
     mut desired: Receiver<ProtocolDesired>,
     reports: Reports,
 ) {
     let mut proxy = Proxy::default();
+    let mut restores = Restores::default();
     loop {
         let latest = desired.borrow_and_update().clone();
         let applied = async {
+            restores
+                .apply(&docker, &folium, &latest, &desired, &reports)
+                .await;
             proxy.apply(&docker, &latest, &reports).await?;
             remove_unwanted(&docker, &latest, &desired).await?;
             remove_volumes(&docker, &latest, &reports).await
@@ -190,10 +256,6 @@ pub async fn keep_applied(
 pub async fn deploy(docker: Docker, folium: Folium, workload: Workload, reports: Reports) {
     let name = get_name(&workload);
     if let Err(error) = start(&docker, &folium, &workload, &name, &reports).await {
-        if workload.is_live {
-            eprintln!("Couldn’t bring {name} back: {error}");
-            return;
-        }
         let _ = remove_container(&docker, &name).await;
         let _ = reports.send(Report::Failed {
             deployment_id: workload.deployment_id,

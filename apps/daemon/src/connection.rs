@@ -88,7 +88,7 @@ pub async fn run(folium: &Folium) -> Result<()> {
                         latest.send_replace(desired.clone());
                     } else {
                         let (sender, receiver) = watch::channel(desired.clone());
-                        tasks.spawn(containers::keep_applied(docker.clone(), receiver, reports.clone()));
+                        tasks.spawn(containers::keep_applied(docker.clone(), folium.clone(), receiver, reports.clone()));
                         latest = Some(sender);
                     }
                     let watched = desired.watched_logs.unwrap_or_default();
@@ -100,10 +100,13 @@ pub async fn run(folium: &Folium) -> Result<()> {
                         is_watched
                     });
                     for workload in desired.workloads {
-                        if workload.is_live && watched.contains(&workload.deployment_id) {
-                            followed.entry(workload.deployment_id.clone()).or_insert_with(|| {
-                                tasks.spawn(app_logs::follow(docker.clone(), workload.clone(), reports.clone()))
-                            });
+                        if workload.is_live {
+                            if watched.contains(&workload.deployment_id) {
+                                followed.entry(workload.deployment_id.clone()).or_insert_with(|| {
+                                    tasks.spawn(app_logs::follow(docker.clone(), workload.clone(), reports.clone()))
+                                });
+                            }
+                            continue;
                         }
                         deploys.entry(workload.deployment_id.clone()).or_insert_with(|| {
                             tasks.spawn(containers::deploy(docker.clone(), folium.clone(), workload, reports.clone()))
