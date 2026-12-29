@@ -12,6 +12,7 @@ export const ServerConfig = Config.all({
 	authSecret: Config.Redacted("AUTH_SECRET"),
 	gitHubToken: Config.option(Config.Redacted("GITHUB_TOKEN")),
 	boatApiKey: Config.option(Config.Redacted("BOAT_API_KEY")),
+	openRouterApiKey: Config.option(Config.Redacted("OPENROUTER_API_KEY")),
 	buildEmails: Config.option(Config.String("BUILD_EMAILS")),
 	imagesPath: Config.String("IMAGES_PATH").pipe(Config.withDefault("images")),
 	apps: Config.option(
