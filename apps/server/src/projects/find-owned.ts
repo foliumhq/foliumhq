@@ -75,7 +75,13 @@ export const findProjectServers = Effect.fn("findProjectServers")(function* (
 		.select(getTableColumns(servers))
 		.from(servers)
 		.innerJoin(projects, eq(projects.organizationId, servers.organizationId))
-		.where(and(eq(projects.id, projectId), inArray(servers.id, serverIds)));
+		.where(
+			and(
+				eq(projects.id, projectId),
+				inArray(servers.id, serverIds),
+				isNull(servers.purgeAt),
+			),
+		);
 });
 
 export const checkServers = Effect.fn("checkServers")(function* (
