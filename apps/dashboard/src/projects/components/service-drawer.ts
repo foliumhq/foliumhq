@@ -190,6 +190,7 @@ const ServiceDrawerNoDeps = Html.component({
 											isDeploying(service) &&
 												StatusDot(h, { status: "pending", class: "ml-auto" }),
 											getServiceStatus(service) === "live" &&
+												!service.isServerOffline &&
 												StatusDot(h, { status: "online", class: "ml-auto" }),
 										),
 							),

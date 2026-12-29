@@ -8,7 +8,7 @@ export const parseVariables = (text: string) =>
 
 export const findBadLine = (text: string) =>
 	text
-		.replace(/^\s*#.*$|(=)[ \t]*(['"`])[^]*?\2/gm, "$1")
+		.replace(/^[ \t]*#.*$|(=)[ \t]*(['"`])[^]*?\2/gm, "$1")
 		.split("\n")
 		.map((line) => line.trim())
 		.find((line) => line !== "" && !/^(export\s+)?[^\s=]+\s*=/.test(line));

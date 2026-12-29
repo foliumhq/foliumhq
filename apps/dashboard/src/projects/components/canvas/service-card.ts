@@ -22,6 +22,7 @@ const statusDots: Record<ServiceStatus, StatusDotProps | null> = {
 	deploy: { status: "pending", label: "Deploying" },
 	start: { status: "pending", label: "Starting" },
 	live: { status: "online", label: "Live" },
+	offline: { status: "idle", label: "Offline" },
 	failed: { status: "failed", label: "Failed" },
 };
 

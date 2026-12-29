@@ -10,6 +10,8 @@ import { findBadLine } from "./parse-variables";
 import { findProjectServices } from "./prepare-service";
 import type { StoredService } from "./resolve-variables";
 
+const MAX_LENGTH = 100_000;
+
 export const saveVariables = Effect.fn("saveVariables")(function* (
 	service: StoredService,
 	variables: string,
@@ -17,6 +19,11 @@ export const saveVariables = Effect.fn("saveVariables")(function* (
 	const db = yield* Writer;
 	if (variables === service.variables) {
 		return { hasChanged: false, redeployedIds: [] };
+	}
+	if (variables.length > MAX_LENGTH) {
+		return yield* new Unavailable({
+			message: "That’s too much text. Variables can hold up to 100 KB",
+		});
 	}
 	const badLine = findBadLine(variables);
 	if (badLine !== undefined) {

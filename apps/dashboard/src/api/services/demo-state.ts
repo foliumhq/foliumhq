@@ -72,6 +72,7 @@ function liveService(
 			createdAt: deployedAt,
 		},
 		isServing: true,
+		isServerOffline: false,
 		previewUrl: null,
 	};
 }

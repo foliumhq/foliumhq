@@ -587,7 +587,11 @@ a.organization:hover {
 	i:is([data-status="running"], [data-status="waiting"]) {
 	background: var(--warning);
 }
-.service-card:not([data-status="live"], [data-status="idle"])
+.service-card:not(
+		[data-status="live"],
+		[data-status="offline"],
+		[data-status="idle"]
+	)
 	.card-steps
 	i[data-status="done"] {
 	background: var(--success);
@@ -1643,14 +1647,17 @@ button.dialog-row:disabled {
 	font-size: 14px;
 	line-height: 1.5;
 }
-.device-code {
-	padding: 14px;
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	background: var(--surface);
+.sign-in .device-form {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: 0;
+}
+.sign-in .device-code {
+	height: 54px;
 	font-size: 20px;
 	letter-spacing: 0.12em;
 	text-align: center;
+	text-transform: uppercase;
 }
 .sign-in [role="alert"] {
 	color: var(--destructive);

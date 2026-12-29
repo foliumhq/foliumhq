@@ -60,11 +60,7 @@ const AppNoDeps = Html.component({
 			Pricing: () => PricingPage(h, { key: "pricing" }),
 			App: () => AppPage(h, { key: "app" }),
 			SignIn: () => SignInPage(h, { key: "sign-in" }),
-			Device: ({ search }) =>
-				DevicePage(h, {
-					key: search.user_code,
-					props: { userCode: search.user_code },
-				}),
+			Device: () => DevicePage(h, { key: "device" }),
 			Organization: ({ params }) =>
 				OrganizationPage(h, { key: params.id, props: { id: params.id } }),
 			NewProject: ({ params }) =>

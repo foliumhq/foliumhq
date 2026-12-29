@@ -3,20 +3,12 @@ import { NotFound } from "@foliumhq/api/not-found";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import {
-	and,
-	eq,
-	getTableColumns,
-	inArray,
-	isNotNull,
-	isNull,
-} from "drizzle-orm";
+import { and, eq, getTableColumns, isNull } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { ServerConfig } from "../config";
-import { servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { services } from "../db/project-tables";
-import { findService } from "../projects/find-owned";
+import { findProjectServers, findService } from "../projects/find-owned";
 import { parseDomain } from "./parse-domain";
 
 export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
@@ -38,12 +30,11 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 				message: "This app has no port to open to the internet",
 			});
 		}
-		const [server] = yield* db
-			.select()
-			.from(servers)
-			.where(
-				and(inArray(servers.id, service.serverIds), isNotNull(servers.address)),
-			);
+		const owned = yield* findProjectServers(
+			service.projectId,
+			service.serverIds,
+		);
+		const server = owned.find(({ address }) => address !== null);
 		if (server === undefined) {
 			return yield* new Unavailable({
 				message: "Deploy it first, so the domain has a server to point to",

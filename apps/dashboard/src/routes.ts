@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 import { Route } from "effect/ui";
 
 export const AppRoute = Route.union({
@@ -6,13 +6,7 @@ export const AppRoute = Route.union({
 	Pricing: Route.make("/pricing"),
 	App: Route.make("/app"),
 	SignIn: Route.make("/sign-in"),
-	Device: Route.make("/device", {
-		search: {
-			user_code: Schema.String.pipe(
-				Schema.withDecodingDefaultKey(Effect.succeed("")),
-			),
-		},
-	}),
+	Device: Route.make("/device"),
 	Organization: Route.make("/o/:id", {
 		params: { id: Schema.String },
 	}),

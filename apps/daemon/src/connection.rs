@@ -107,10 +107,11 @@ pub async fn run(
                         latest.send_replace(desired.clone());
                     } else {
                         let (sender, receiver) = watch::channel(desired.clone());
+                        tasks.spawn(containers::keep_restored(docker.clone(), folium.clone(), receiver.clone()));
                         tasks.spawn(containers::keep_applied(docker.clone(), receiver, reports.clone()));
                         latest = Some(sender);
                     }
-                    let watched = desired.watched_logs.clone().unwrap_or_default();
+                    let watched = desired.watched_logs.unwrap_or_default();
                     followed.retain(|id, follower| {
                         let is_watched = watched.contains(id);
                         if !is_watched {
@@ -118,11 +119,14 @@ pub async fn run(
                         }
                         is_watched
                     });
-                    for workload in desired.workloads.clone() {
-                        if workload.is_live && watched.contains(&workload.deployment_id) {
-                            followed.entry(workload.deployment_id.clone()).or_insert_with(|| {
-                                tasks.spawn(app_logs::follow(docker.clone(), workload.clone(), reports.clone()))
-                            });
+                    for workload in desired.workloads {
+                        if workload.is_live {
+                            if watched.contains(&workload.deployment_id) {
+                                followed.entry(workload.deployment_id.clone()).or_insert_with(|| {
+                                    tasks.spawn(app_logs::follow(docker.clone(), workload.clone(), reports.clone()))
+                                });
+                            }
+                            continue;
                         }
                         deploys.entry(workload.deployment_id.clone()).or_insert_with(|| {
                             let network = mesh::find_network(&desired.mesh, &workload).cloned();
