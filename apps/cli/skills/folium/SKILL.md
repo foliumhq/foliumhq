@@ -65,6 +65,9 @@ can still be restored. A server with services on it answers `has_services` and
 says what happens to each: show the user before you add `--with-services`. Only
 a person can delete for good before the 7 days are up, on the canvas.
 
+`folium projects delete` can't be undone. It deletes every service in the
+project, including deleted ones that could still be restored.
+
 ## Everything else
 
 `folium api` lists every call the Folium canvas makes. Read

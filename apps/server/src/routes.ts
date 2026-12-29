@@ -19,6 +19,7 @@ import {
 import { DashboardHttp } from "./dashboard-http";
 import { Database } from "./db/database";
 import { PurgeDeleted } from "./deletion/purge-deleted";
+import { AppLogs } from "./deployments/app-logs";
 import {
 	DeploymentLogsLive,
 	DeploymentsLive,
@@ -90,7 +91,7 @@ export const Routes = Layer.mergeAll(
 	Previews,
 	Rpc,
 ).pipe(
-	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer]),
+	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer, AppLogs.layer]),
 	Layer.provide(GitHubClient.layer),
 	Layer.provide(BetterAuth.layer),
 	Layer.provide(GitHubApp.layer),

@@ -42,6 +42,7 @@ export const Desired = Schema.Struct({
 	workloads: Schema.Array(Workload),
 	tunnelToken: Schema.NullOr(Schema.String),
 	removedVolumes: Schema.optional(Schema.Array(Schema.String)),
+	watchedLogs: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const Report = Schema.Union([
@@ -61,6 +62,12 @@ export const Report = Schema.Union([
 		deploymentId: Schema.String,
 		phase: Schema.Literals(["deploy", "start"]),
 		text: Schema.String,
+	}),
+	Schema.TaggedStruct("AppLogs", {
+		deploymentId: Schema.String,
+		lines: Schema.Array(
+			Schema.Struct({ at: Schema.String, text: Schema.String }),
+		),
 	}),
 ]);
 export type Report = typeof Report.Type;
