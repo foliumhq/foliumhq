@@ -123,10 +123,12 @@ folium cancel api
 Every deployment moves through three phases: **Build**, **Deploy** (transferring the image to your server), and **Start** (starting the container and checking that it answers).
 
 - **Canvas**: Open the **Deployments** drawer at the bottom of the canvas and select a service to inspect its phase timings and log output.
-- **CLI**: Stream the latest deployment's build, deploy, and startup logs:
+- **CLI**: Print the latest deployment's logs:
 
 ```bash
 folium logs api
 ```
 
-`folium logs` follows the deployment while it runs and exits once it finishes. Startup logs include the last 20 lines printed by the container during the start check; live runtime log tailing after a deployment is live is not available yet.
+`folium logs` follows a deployment until it's live or failed, then prints the app's most recent lines and exits. Add `--follow` to keep printing what a live app logs. The **Deployments** drawer follows it by itself.
+
+An app's logs stay on its server, up to 30 MB. Folium passes them on while someone is looking and doesn't store them. Servers connected before December 29, 2026 need the install command run on them again.
