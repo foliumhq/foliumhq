@@ -113,11 +113,22 @@ export default Alchemy.Stack(
 		});
 
 		const zone = Cloudflare.Zone.Zone.lookup({ name: "foliumhq.com" });
-		yield* Cloudflare.DNS.Record("Domain", {
+		const record = {
 			zoneId: zone.zoneId,
 			type: "A",
-			name: "app.foliumhq.com",
 			content: address.publicIp,
+		} as const;
+		yield* Cloudflare.DNS.Record("Domain", {
+			...record,
+			name: "app.foliumhq.com",
+		});
+		yield* Cloudflare.DNS.Record("SiteDomain", {
+			...record,
+			name: "foliumhq.com",
+		});
+		yield* Cloudflare.DNS.Record("SiteWwwDomain", {
+			...record,
+			name: "www.foliumhq.com",
 		});
 
 		return {
