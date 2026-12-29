@@ -1,5 +1,5 @@
 import * as LiveRpc from "@foliumhq/live/live-rpc";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
 import { Deployment } from "./deployment";
@@ -57,7 +57,9 @@ export const Service = Schema.Struct({
 	placement: Placement,
 	domains: Schema.Array(Domain),
 	deployment: Schema.NullOr(Deployment),
-	isServing: Schema.Boolean,
+	isServing: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 });
 export type Service = typeof Service.Type;
 

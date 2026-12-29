@@ -1,6 +1,5 @@
 import { Service } from "@foliumhq/api/project";
 import {
-	getShownStatus,
 	getPhaseDuration,
 	getPhaseStatus,
 	getProgressLabel,
@@ -157,7 +156,7 @@ const DeploymentsDrawerNoDeps = Html.component({
 											.children(service.deployment?.commit?.message),
 										isDeploying(service) &&
 											StatusDot(h, { status: "pending", class: "ml-auto" }),
-										getShownStatus(service) === "live" &&
+										getServiceStatus(service) === "live" &&
 											StatusDot(h, { status: "online", class: "ml-auto" }),
 									),
 							),

@@ -94,8 +94,9 @@ const claimAddress = Effect.fn("claimAddress")(function* (
 			Effect.fnUntraced(function* () {
 				const suffix = SecureRandom.randomHexUnsafe(3);
 				const name = domain.name.replace(".", `-${suffix}.`);
+				yield* point(name);
 				yield* live.mutation(settle(domain, { name }));
-				return yield* point(name);
+				return name;
 			}),
 		),
 	);
