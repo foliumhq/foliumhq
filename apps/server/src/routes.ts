@@ -68,7 +68,8 @@ const Rpc = RpcServer.layerHttp({
 
 const Http = HttpApiBuilder.layer(Api).pipe(
 	Layer.provide([HealthHttp, RegisterHttp]),
-	HttpRouter.provideRequest(Layer.merge(CheckHostnameLive, BuildImageLive)),
+	Layer.provide(BuildImageLive),
+	HttpRouter.provideRequest(CheckHostnameLive),
 );
 
 export const Routes = Layer.mergeAll(

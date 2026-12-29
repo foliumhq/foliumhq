@@ -29,8 +29,11 @@ export const RegisterHttp = HttpApiBuilder.group(
 	"daemon",
 	Effect.fnUntraced(function* (handlers) {
 		const live = yield* Live;
+		const actions = yield* Effect.context<Handler<"BuildImage">>();
 		return handlers.handle("register", ({ payload }) =>
-			live.mutation(registerServer(payload)),
+			live
+				.mutation(registerServer(payload))
+				.pipe(Effect.provideContext(actions)),
 		);
 	}),
 );

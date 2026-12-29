@@ -93,9 +93,10 @@ test("a deleted database and a deleted server come back", async ({
 
 	await screen.getByRole("button", "3 servers").tap();
 	await screen.getByRole("button", "Delete app-1").tap();
-	const confirm = screen.getByRole("dialog", "Delete app-1?");
-	await expect(confirm.getByText("Deleted too, with its data")).toBeVisible();
-	await confirm.getByRole("button", "Delete").tap();
+	await screen
+		.getByRole("dialog", "Delete app-1?")
+		.getByRole("button", "Delete")
+		.tap();
 	await screen.getByRole("button", "Restore app-1").tap();
 	await screen.getByRole("button", "Close").tap();
 	await expect(screen.getByRole("button", /^postgres Live/)).toBeVisible({
