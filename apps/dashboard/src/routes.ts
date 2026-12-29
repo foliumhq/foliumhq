@@ -13,6 +13,12 @@ export const AppRoute = Route.union({
 			),
 		},
 	}),
+	Organization: Route.make("/o/:id", {
+		params: { id: Schema.String },
+	}),
+	NewProject: Route.make("/o/:id/new", {
+		params: { id: Schema.String },
+	}),
 	Project: Route.make("/p/:id", {
 		params: { id: Schema.String },
 	}),

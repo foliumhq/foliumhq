@@ -8,6 +8,7 @@ const statusDotVariants = cva("inline-block size-1.5 shrink-0 rounded-full", {
 			online: "bg-success",
 			pending: "bg-warning animate-[status-pending_1.15s_ease-in-out_infinite]",
 			failed: "bg-destructive",
+			idle: "bg-muted-foreground/50",
 		},
 	},
 });

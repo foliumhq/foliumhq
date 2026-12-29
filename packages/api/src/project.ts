@@ -77,6 +77,14 @@ export const Service = Schema.Struct({
 });
 export type Service = typeof Service.Type;
 
+export const ProjectStatus = Schema.Literals([
+	"idle",
+	"deploying",
+	"live",
+	"failed",
+]);
+export type ProjectStatus = typeof ProjectStatus.Type;
+
 export const Project = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
@@ -96,12 +104,60 @@ export const Project = Schema.Struct({
 });
 export type Project = typeof Project.Type;
 
+export const ProjectSummary = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	status: ProjectStatus,
+	detail: Schema.String,
+	services: Schema.Array(
+		Schema.Struct({
+			id: Schema.String,
+			name: Schema.String,
+			kind: ServiceKind,
+			position: CanvasPosition,
+			status: ProjectStatus,
+		}),
+	),
+	connections: Project.fields.connections,
+});
+export type ProjectSummary = typeof ProjectSummary.Type;
+
+export const ProjectName = Schema.Trimmed.check(
+	Schema.isNonEmpty(),
+	Schema.isMaxLength(60),
+);
+
+export const ProjectStart = Schema.Union([
+	Schema.TaggedStruct("Repo", { repo: Schema.String }),
+	Schema.TaggedStruct("Database", { engine: DatabaseEngine }),
+	Schema.TaggedStruct("Empty", { name: ProjectName }),
+]);
+export type ProjectStart = typeof ProjectStart.Type;
+
 const Changed = Schema.Struct({ hasChanged: Schema.Boolean });
 
 export class ProjectsRpc extends RpcGroup.make(
 	LiveRpc.query("Project", {
 		payload: { projectId: Schema.String },
 		success: Project,
+		error: NotFound,
+	}),
+	LiveRpc.query("Projects", {
+		payload: { organizationId: Schema.String },
+		success: Schema.Array(ProjectSummary),
+		error: NotFound,
+	}),
+	Rpc.make("CreateProject", {
+		payload: { organizationId: Schema.String, start: ProjectStart },
+		success: Schema.Struct({ projectId: Schema.String }),
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	Rpc.make("RenameProject", {
+		payload: { projectId: Schema.String, name: ProjectName },
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	Rpc.make("DeleteProject", {
+		payload: { projectId: Schema.String },
 		error: NotFound,
 	}),
 	Rpc.make("DeployRepo", {

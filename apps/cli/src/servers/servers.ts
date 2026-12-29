@@ -4,7 +4,8 @@ import { Argument, Command } from "effect/cli";
 import { Folium, readNow } from "../folium";
 import { formatTable } from "../format-table";
 import { Output } from "../output";
-import { openProject, projectFlag } from "../projects/open-project";
+import { findOrganization } from "../projects/find-organization";
+import { projectFlag } from "../projects/open-project";
 import { findServer } from "./find-server";
 
 const labels: Record<Server["status"], string> = {
@@ -21,7 +22,7 @@ const list = Command.make(
 	Effect.fn("servers.list")(function* ({ project: wanted }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { organizationId } = yield* openProject(wanted);
+		const organizationId = yield* findOrganization(wanted);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
 		yield* output.print(
 			{ servers },
@@ -48,7 +49,7 @@ const add = Command.make(
 	Effect.fn("servers.add")(function* ({ project: wanted }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { organizationId } = yield* openProject(wanted);
+		const organizationId = yield* findOrganization(wanted);
 		const { command } = yield* folium.CreateInstallCommand({ organizationId });
 		yield* output.print(
 			{
@@ -80,7 +81,7 @@ const rename = Command.make(
 	Effect.fn("servers.rename")(function* ({ server, name, project: wanted }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { organizationId } = yield* openProject(wanted);
+		const organizationId = yield* findOrganization(wanted);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
 		const found = yield* findServer(servers, server);
 		yield* folium.RenameServer({ serverId: found.id, name });
