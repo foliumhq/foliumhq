@@ -1,14 +1,17 @@
 import { Button } from "@foliumhq/ui/components/button";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { StatusDot } from "@foliumhq/ui/components/status-dot";
+import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ArrowLeft, Maximize2, Plus, Server } from "lucide";
+import { ArrowLeft, Maximize2, Plus } from "lucide";
+import { ServersButton } from "../servers-button";
+import { WorkspaceBar } from "../workspace-bar";
 
 export const ExpandRef = Html.ref("ExpandCanvas", "button");
 
-export type CanvasBarProps<M> = {
-	organization: string;
-	project: string;
+export type CanvasBarProps<M, Title> = {
+	organization: { id: string; name: string } | null;
+	title: Title;
 	serverCount: number;
 	canAdd: boolean;
 	isExpanded: boolean;
@@ -18,11 +21,11 @@ export type CanvasBarProps<M> = {
 	onToggleExpanded: M;
 };
 
-export function CanvasBar<M>(
+export function CanvasBar<M, Title extends View.Children<M>>(
 	h: Html.H<M>,
 	{
 		organization,
-		project,
+		title,
 		serverCount,
 		canAdd,
 		isExpanded,
@@ -30,36 +33,21 @@ export function CanvasBar<M>(
 		onPressAdd,
 		onPressServers,
 		onToggleExpanded,
-	}: CanvasBarProps<M>,
+	}: CanvasBarProps<M, Title>,
 ) {
 	const expandLabel = isExpanded ? "Back to site" : "Open workspace";
 
-	return h.div.class("workspace-bar").children(
-		h.div.class("project-name").children(
-			h.img.attrs({
-				src: "/assets/folium.svg",
-				alt: "",
-				width: "21",
-				height: "21",
-			}),
-			h.span.class("organization").children(organization),
-			project,
+	return WorkspaceBar(h, {
+		organization,
+		isLinked: isExpanded,
+		title: [
+			...title,
 			h.span
 				.class("environment")
 				.children(StatusDot(h, { status: "online" }), "Production"),
-		),
-		h.div.class("bar-actions").children(
-			Button(h, {
-				variant: "ghost",
-				size: "none",
-				class: "gap-2 text-[13px]",
-				onPress: onPressServers,
-			}).children(
-				Icon(h, { icon: Server }),
-				serverCount === 0
-					? "Add a server"
-					: `${serverCount} ${serverCount === 1 ? "server" : "servers"}`,
-			),
+		],
+		actions: [
+			ServersButton(h, { serverCount, onPress: onPressServers }),
 			canAdd &&
 				Button(h, {
 					variant: "outline",
@@ -80,6 +68,6 @@ export function CanvasBar<M>(
 						"aria-expanded": `${isExpanded}`,
 					})
 					.children(Icon(h, { icon: isExpanded ? ArrowLeft : Maximize2 })),
-		),
-	);
+		],
+	});
 }

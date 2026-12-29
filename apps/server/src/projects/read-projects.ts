@@ -1,0 +1,93 @@
+import type { Project } from "@foliumhq/api/project";
+import { Reader } from "@foliumhq/live/live";
+import {
+	and,
+	asc,
+	eq,
+	getTableColumns,
+	inArray,
+	isNotNull,
+	sql,
+} from "drizzle-orm";
+import { Effect } from "effect";
+import { deployments, imports, servers } from "../db/deploy-tables";
+import { domains } from "../db/domain-tables";
+import { previews } from "../db/preview-tables";
+import { connections, type projects, services } from "../db/project-tables";
+import { findLatestDeployments } from "../deployments/find-latest";
+
+export const readProjects = Effect.fn("readProjects")(function* (
+	found: ReadonlyArray<typeof projects.$inferSelect>,
+) {
+	const db = yield* Reader;
+	const projectIds = found.map(({ id }) => id);
+	const isWanted = inArray(services.projectId, projectIds);
+	const rows = yield* db
+		.select()
+		.from(services)
+		.where(isWanted)
+		.orderBy(asc(services.createdAt));
+	const links = yield* db
+		.select({
+			...getTableColumns(connections),
+			projectId: services.projectId,
+		})
+		.from(connections)
+		.innerJoin(services, eq(services.id, connections.from))
+		.where(isWanted);
+	const addresses = yield* db
+		.select({ ...getTableColumns(domains), address: servers.address })
+		.from(domains)
+		.innerJoin(services, eq(services.id, domains.serviceId))
+		.leftJoin(servers, eq(servers.id, domains.serverId))
+		.where(isWanted)
+		.orderBy(asc(domains.createdAt));
+	const pictures = yield* db
+		.select({
+			serviceId: previews.serviceId,
+			url: sql<string>`'/api/previews/' || ${previews.serviceId} || '?v=' || ${previews.deploymentId}`,
+		})
+		.from(previews)
+		.innerJoin(services, eq(services.id, previews.serviceId))
+		.where(and(isWanted, isNotNull(previews.image)));
+	const latest = yield* findLatestDeployments(projectIds);
+	const serving = yield* db
+		.select({ serviceId: deployments.serviceId })
+		.from(deployments)
+		.innerJoin(services, eq(services.id, deployments.serviceId))
+		.where(and(isWanted, eq(deployments.status, "live")));
+	const reading = yield* db
+		.select()
+		.from(imports)
+		.where(inArray(imports.projectId, projectIds))
+		.orderBy(asc(imports.createdAt));
+
+	return found.map((project): Project => ({
+		...project,
+		services: rows
+			.filter(({ projectId }) => projectId === project.id)
+			.map(({ column, row, isPlacementAutomatic, serverIds, ...service }) => ({
+				...service,
+				position: { column, row },
+				placement: { isAutomatic: isPlacementAutomatic, serverIds },
+				domains: addresses
+					.filter(({ serviceId }) => serviceId === service.id)
+					.map(({ address, ...domain }) => ({
+						...domain,
+						dnsHost: null,
+						records:
+							domain.isFolium || address === null
+								? []
+								: [{ type: "A" as const, name: domain.name, value: address }],
+					})),
+				deployment:
+					latest.find(({ serviceId }) => serviceId === service.id) ?? null,
+				isServing: serving.some(({ serviceId }) => serviceId === service.id),
+				previewUrl:
+					pictures.find(({ serviceId }) => serviceId === service.id)?.url ??
+					null,
+			})),
+		connections: links.filter(({ projectId }) => projectId === project.id),
+		imports: reading.filter(({ projectId }) => projectId === project.id),
+	}));
+});

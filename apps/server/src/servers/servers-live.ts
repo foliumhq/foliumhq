@@ -11,18 +11,7 @@ import { ServerConfig } from "../config";
 import { hashToken } from "../daemon/hash-token";
 import { members } from "../db/auth-tables";
 import { installTokens, servers } from "../db/deploy-tables";
-
-const checkMember = Effect.fn("checkMember")(function* (id: string) {
-	const db = yield* Reader;
-	const user = yield* CurrentUser;
-	const [member] = yield* db
-		.select()
-		.from(members)
-		.where(and(eq(members.organizationId, id), eq(members.userId, user.id)));
-	if (member === undefined) {
-		return yield* new NotFound({ entity: "organization", id });
-	}
-});
+import { checkMember } from "../projects/find-owned";
 
 const findServer = Effect.fn("findServer")(function* (id: string) {
 	const db = yield* Reader;

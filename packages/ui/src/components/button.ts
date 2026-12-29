@@ -12,6 +12,8 @@ export const buttonVariants = cva(
 					"bg-primary text-primary-foreground hover:bg-primary/92 font-[540]",
 				outline:
 					"border-foreground/15 bg-foreground/2 text-card-foreground hover:bg-foreground/7 hover:text-accent-foreground border",
+				destructive:
+					"bg-destructive text-primary-foreground hover:bg-destructive/90 font-[540]",
 				ghost: "text-muted-foreground hover:text-accent-foreground",
 				link: "text-foreground hover:text-secondary-foreground font-medium",
 			},
