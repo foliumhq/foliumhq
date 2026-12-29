@@ -16,7 +16,7 @@ const CLIENT_ID = "folium-cli";
 const Code = Schema.Struct({
 	device_code: Schema.String,
 	user_code: Schema.String,
-	verification_uri: Schema.String,
+	verification_uri_complete: Schema.String,
 	interval: Schema.Finite,
 });
 
@@ -112,7 +112,7 @@ export const login = Command.make(
 		}
 
 		const code = yield* requestCode(url);
-		const link = code.verification_uri;
+		const link = code.verification_uri_complete;
 		if (output.isJson) {
 			return yield* output.print(
 				{
