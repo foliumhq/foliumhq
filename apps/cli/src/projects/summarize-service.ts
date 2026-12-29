@@ -33,6 +33,7 @@ export const summarizeService = (service: Service) => {
 		isServing: service.isServing,
 		isServerOffline: service.isServerOffline,
 		url: domain === null ? null : `https://${domain}`,
+		internalAddress: service.internalAddress,
 		error: getServiceError(service),
 		source: service.source,
 		port: service.port,

@@ -20,7 +20,7 @@ import {
 	SubscriptionRef,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { demoRepos, demoState } from "./demo-state";
+import { demoRepos, demoState, toInternalAddress } from "./demo-state";
 import { editDemoVariables, parseDemoVariables } from "./demo-variables";
 
 type DemoServer = Server & { organizationId: string };
@@ -387,6 +387,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						live.deployment === null
 							? null
 							: { ...live.deployment, status: "live" },
+					internalAddress: toInternalAddress(live),
 					isServing: true,
 					isServerOffline: false,
 				})),
@@ -449,6 +450,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								settings: { startCommand: null, healthPath: null },
 								deploysOnPush: true,
 								domains: [],
+								internalAddress: null,
 								deployment: null,
 								isServing: false,
 								isServerOffline: false,

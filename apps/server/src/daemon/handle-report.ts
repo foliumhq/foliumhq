@@ -176,7 +176,11 @@ export const handleReport = Effect.fn("handleReport")(function* (
 			});
 		}
 		if (report.step === "live") {
-			yield* update({ status: "live", start: yield* endPhase(start, "done") });
+			yield* update({
+				status: "live",
+				start: yield* endPhase(start, "done"),
+				hasInternalName: report.hasInternalName,
+			});
 			yield* updateUsers(serviceId, running.port);
 			const { hasAddress } = yield* publishService(serviceId, serverId);
 			yield* db

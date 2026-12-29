@@ -27,6 +27,13 @@ function liveDomain(name: string): Domain {
 	};
 }
 
+export function toInternalAddress({
+	name,
+	port,
+}: Pick<Service, "name" | "port">) {
+	return port === null ? null : `${name}.folium.internal:${port}`;
+}
+
 function repo(name: string, directory: string, summary: string): ServiceSource {
 	return {
 		_tag: "Repo",
@@ -60,6 +67,7 @@ function liveService(
 		settings: { startCommand: null, healthPath: null },
 		deploysOnPush: true,
 		domains: service.domains.map(liveDomain),
+		internalAddress: toInternalAddress(service),
 		deployment: {
 			id: `${id}-live`,
 			serviceId: id,

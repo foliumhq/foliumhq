@@ -11,6 +11,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import { Effect } from "effect";
+import { toInternalName } from "../daemon/to-internal-name";
 import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { previews } from "../db/preview-tables";
@@ -68,7 +69,12 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.where(and(isWanted, isNotNull(previews.image)));
 	const latest = yield* findLatestDeployments(projectIds);
 	const serving = yield* db
-		.select({ serviceId: deployments.serviceId, server: servers.status })
+		.select({
+			serviceId: deployments.serviceId,
+			server: servers.status,
+			port: deployments.port,
+			hasInternalName: deployments.hasInternalName,
+		})
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
 		.leftJoin(servers, eq(servers.id, deployments.serverId))
@@ -96,8 +102,14 @@ export const readProjects = Effect.fn("readProjects")(function* (
 					const copies = serving.filter(
 						({ serviceId }) => serviceId === service.id,
 					);
+					const named = copies.find(({ hasInternalName }) => hasInternalName);
+					const port = named?.port ?? service.port;
 					return {
 						...service,
+						internalAddress:
+							named === undefined || port === null
+								? null
+								: `${toInternalName(service.name)}:${port}`,
 						settings: { startCommand, healthPath },
 						position: { column, row },
 						placement: { isAutomatic: isPlacementAutomatic, serverIds },

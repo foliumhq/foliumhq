@@ -301,6 +301,7 @@ async fn start(
         reports.send(Report::Progress {
             deployment_id: workload.deployment_id.clone(),
             step,
+            has_internal_name: Some(true),
         })
     };
     let log = |phase, text: String| {
@@ -427,7 +428,7 @@ async fn create(
     ensure_network(docker, &network).await?;
 
     let endpoint = EndpointSettings {
-        aliases: Some(vec![workload.name.clone()]),
+        aliases: Some(vec![workload.name.clone(), workload.internal_name.clone()]),
         ..Default::default()
     };
     let environment = workload.environment.iter();

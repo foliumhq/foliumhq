@@ -10,6 +10,7 @@ export const Workload = Schema.Struct({
 	serviceId: Schema.String,
 	projectId: Schema.String,
 	name: Schema.String,
+	internalName: Schema.String,
 	image: Schema.String,
 	downloadPath: Schema.NullOr(Schema.String),
 	port: Schema.NullOr(Schema.Int),
@@ -86,6 +87,7 @@ export const Report = Schema.Union([
 	Schema.TaggedStruct("Progress", {
 		deploymentId: Schema.String,
 		step: Schema.Literals(["pulling", "starting", "live"]),
+		hasInternalName: Schema.optional(Schema.Boolean),
 	}),
 	Schema.TaggedStruct("Failed", {
 		deploymentId: Schema.String,

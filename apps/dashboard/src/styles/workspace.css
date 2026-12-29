@@ -853,8 +853,10 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 }
 .drawer-bar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 14px;
+	justify-content: flex-end;
+	gap: 4px 14px;
 	min-height: 48px;
 	padding: 7px 22px;
 	color: var(--secondary-foreground);
@@ -873,6 +875,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 .drawer-tabs {
 	display: flex;
 	gap: 2px;
+	margin-right: auto;
 }
 .drawer-tabs button {
 	height: 30px;
@@ -899,6 +902,17 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	justify-content: flex-end;
 	gap: 8px;
 	margin-left: auto;
+}
+.internal-address {
+	color: var(--muted-foreground);
+	font: 12px var(--font-mono);
+	letter-spacing: 0;
+}
+.internal-address svg {
+	width: 14px;
+}
+.internal-address + .drawer-actions {
+	margin-left: 0;
 }
 .drawer-actions a svg {
 	color: var(--muted-foreground);
@@ -1510,15 +1524,17 @@ button.dialog-row:disabled {
 	.projects-search {
 		width: 190px;
 	}
-	.drawer-bar {
-		flex-wrap: wrap;
-		row-gap: 4px;
-		padding-block: 7px;
-	}
 	.drawer-tabs {
 		order: 1;
 		width: 100%;
 		margin-left: -10px;
+	}
+	.internal-address {
+		order: 1;
+		margin: 0 auto 0 -12px;
+	}
+	.internal-address + .drawer-actions {
+		margin-left: auto;
 	}
 	.phases li + li::before {
 		width: 14px;

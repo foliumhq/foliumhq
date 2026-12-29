@@ -1,0 +1,42 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "0c074ac5-467c-49d7-9e2d-ba8ed9591ead",
+	"prevIds": ["35b7f60f-a38e-437a-a671-d5e325160fe8"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": [
+				"column",
+				"public",
+				"deployments",
+				"has_internal_name"
+			],
+			"writes": [
+				"s|col|public.deployments.has_internal_name",
+				"n|col|public.deployments.has_internal_name",
+				"e|col|public.deployments.has_internal_name"
+			],
+			"reads": ["n|tbl|public.deployments", "n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "has_internal_name",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "false",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		}
+	]
+}

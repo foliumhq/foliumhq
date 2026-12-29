@@ -76,6 +76,9 @@ export const Service = Schema.Struct({
 		Schema.withDecodingDefaultKey(Effect.succeed(false)),
 	),
 	domains: Schema.Array(Domain),
+	internalAddress: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	deployment: Schema.NullOr(Deployment),
 	isServing: Schema.Boolean.pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(false)),
