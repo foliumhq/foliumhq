@@ -16,6 +16,20 @@
         "typescript": "7.1.2",
       },
     },
+    "apps/cli": {
+      "name": "@foliumhq/cli",
+      "version": "0.1.0",
+      "bin": {
+        "folium": "dist/folium.js",
+      },
+      "devDependencies": {
+        "@effect/platform-node": "catalog:",
+        "@foliumhq/api": "workspace:*",
+        "@foliumhq/config": "workspace:*",
+        "@foliumhq/live": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "apps/dashboard": {
       "name": "dashboard",
       "dependencies": {
@@ -297,6 +311,8 @@
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
 
     "@foliumhq/api": ["@foliumhq/api@workspace:packages/api"],
+
+    "@foliumhq/cli": ["@foliumhq/cli@workspace:apps/cli"],
 
     "@foliumhq/config": ["@foliumhq/config@workspace:packages/config"],
 

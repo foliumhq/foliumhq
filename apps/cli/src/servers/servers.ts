@@ -1,0 +1,71 @@
+import type { Server } from "@foliumhq/api/server";
+import { Effect } from "effect";
+import { Command } from "effect/cli";
+import { Folium, readNow } from "../folium";
+import { formatTable } from "../format-table";
+import { Output } from "../output";
+import { openProject, projectFlag } from "../projects/open-project";
+
+const labels: Record<Server["status"], string> = {
+	creating: "Creating",
+	connecting: "Connecting",
+	online: "Online",
+	offline: "Offline",
+	failed: "Failed",
+};
+
+const list = Command.make(
+	"list",
+	{ project: projectFlag },
+	Effect.fn("servers.list")(function* ({ project: wanted }) {
+		const folium = yield* Folium;
+		const output = yield* Output;
+		const { organizationId } = yield* openProject(wanted);
+		const servers = yield* readNow(folium.Servers({ organizationId }));
+		yield* output.print(
+			{ servers },
+			servers.length === 0
+				? "No servers yet. Run folium servers add"
+				: formatTable(
+						servers.map(({ name, status, freePercent, error }) => [
+							name,
+							error ?? labels[status],
+							`${Math.round(freePercent)}% free`,
+						]),
+					),
+		);
+	}),
+).pipe(
+	Command.withAlias("ls"),
+	Command.withDescription("List your servers"),
+	Command.provide(Folium.layer),
+);
+
+const add = Command.make(
+	"add",
+	{ project: projectFlag },
+	Effect.fn("servers.add")(function* ({ project: wanted }) {
+		const folium = yield* Folium;
+		const output = yield* Output;
+		const { organizationId } = yield* openProject(wanted);
+		const { command } = yield* folium.CreateInstallCommand({ organizationId });
+		yield* output.print(
+			{
+				command,
+				message: "Run command as root on the server. It works once, for a day",
+				next: ["folium servers list"],
+			},
+			`Run this as root on the server. It works once, for a day:\n  ${command}`,
+		);
+	}),
+).pipe(
+	Command.withDescription(
+		"Print the command that connects a Linux machine to Folium",
+	),
+	Command.provide(Folium.layer),
+);
+
+export const servers = Command.make("servers").pipe(
+	Command.withDescription("See and connect servers"),
+	Command.withSubcommands([list, add]),
+);

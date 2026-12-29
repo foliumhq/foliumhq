@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
+import { parseRepo } from "@foliumhq/api/parse-repo";
 import { findApps, type Package } from "./find-apps";
-import { parseRepo } from "./parse-repo";
 
 const packages: ReadonlyArray<Package> = [
 	{ directory: "", json: { scripts: { build: "turbo run build" } } },

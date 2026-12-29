@@ -1,6 +1,8 @@
 import { Live } from "@foliumhq/live/live";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { bearer } from "better-auth/plugins/bearer";
+import { deviceAuthorization } from "better-auth/plugins/device-authorization";
 import { organization } from "better-auth/plugins/organization";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { Context, Effect, Layer, Option, Redacted } from "effect";
@@ -34,7 +36,15 @@ const make = Effect.gen(function* () {
 				github: { clientId, clientSecret: Redacted.value(clientSecret) },
 			}),
 		}),
-		plugins: [organization()],
+		plugins: [
+			organization(),
+			bearer(),
+			deviceAuthorization({
+				verificationUri: "/device",
+				validateClient: (clientId) => clientId === "folium-cli",
+			}),
+		],
+		rateLimit: { customRules: { "/device": { window: 60, max: 30 } } },
 		databaseHooks: {
 			session: {
 				create: {

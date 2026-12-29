@@ -1,0 +1,23 @@
+import { Runtime, Schema } from "effect";
+
+export class CliFailure extends Schema.TaggedError<
+	CliFailure,
+	{ readonly brand: unique symbol }
+>()("CliFailure", {
+	code: Schema.Literals([
+		"bad_usage",
+		"not_logged_in",
+		"login_failed",
+		"unreachable",
+		"not_found",
+		"unavailable",
+		"deploy_failed",
+		"no_server",
+		"file_exists",
+		"unexpected",
+	]),
+	message: Schema.String,
+	next: Schema.Array(Schema.String),
+}) {
+	override readonly [Runtime.errorReported] = false;
+}

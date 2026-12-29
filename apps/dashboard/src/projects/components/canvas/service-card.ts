@@ -1,4 +1,11 @@
 import type { Service } from "@foliumhq/api/project";
+import {
+	getPhaseStatus,
+	getServiceDetail,
+	getServiceStatus,
+	phaseNames,
+	type ServiceStatus,
+} from "@foliumhq/api/service-status";
 import { Icon } from "@foliumhq/ui/components/icon";
 import {
 	StatusDot,
@@ -7,13 +14,6 @@ import {
 import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import type { Html } from "effect/ui/html";
 import { Server } from "lucide";
-import {
-	getPhaseStatus,
-	getServiceDetail,
-	getServiceStatus,
-	phaseNames,
-	type ServiceStatus,
-} from "#domain/projects/service-status";
 import { serviceIcons } from "./service-icons";
 
 const statusDots: Record<ServiceStatus, StatusDotProps | null> = {

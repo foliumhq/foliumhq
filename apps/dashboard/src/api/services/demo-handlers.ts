@@ -4,6 +4,7 @@ import { FoliumRpc } from "@foliumhq/api/folium-rpc";
 import { NotFound } from "@foliumhq/api/not-found";
 import type { Project, Service } from "@foliumhq/api/project";
 import type { Server } from "@foliumhq/api/server";
+import { Unavailable } from "@foliumhq/api/unavailable";
 import {
 	DateTime,
 	Effect,
@@ -518,6 +519,8 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					service.deployment === null ? null : service.deployment.commit,
 				);
 			}),
+			EditVariables: () =>
+				new Unavailable({ message: "The demo edits variables as one text" }),
 			MoveService: Effect.fnUntraced(function* ({ serviceId, position }) {
 				yield* findService(serviceId);
 				yield* SubscriptionRef.update(state, (current) =>

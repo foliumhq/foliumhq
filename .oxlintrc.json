@@ -75,7 +75,12 @@
 	},
 	"overrides": [
 		{
-			"files": ["apps/server/**", "packages/api/**", "packages/live/**"],
+			"files": [
+				"apps/cli/**",
+				"apps/server/**",
+				"packages/api/**",
+				"packages/live/**"
+			],
 			"rules": {
 				"typescript/no-unsafe-argument": "error",
 				"typescript/no-unsafe-assignment": "error",

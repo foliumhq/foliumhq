@@ -1,22 +1,23 @@
 import { NotFound } from "@foliumhq/api/not-found";
+import { parseRepo } from "@foliumhq/api/parse-repo";
 import { ProjectsRpc } from "@foliumhq/api/project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
+import { asc, eq, getTableColumns } from "drizzle-orm";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { deployments, imports, servers } from "../db/deploy-tables";
+import { imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
 import { startDeployment } from "../deployments/start-deployment";
 import { checkCanBuild } from "../repos/check-can-build";
-import { parseRepo } from "../repos/parse-repo";
 import { readRepo } from "../repos/read-repo";
 import { addService } from "./add-service";
+import { editVariables } from "./edit-variables";
 import { findProject, findService } from "./find-owned";
-import { findBadLine } from "./parse-variables";
+import { saveVariables } from "./save-variables";
 
 const databases = {
 	postgres: {
@@ -176,31 +177,16 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		return variables;
 	}),
 	SetVariables: Effect.fn("SetVariables")(function* ({ serviceId, variables }) {
-		const db = yield* Writer;
+		yield* saveVariables(yield* findService(serviceId), variables);
+	}),
+	EditVariables: Effect.fn("EditVariables")(function* ({
+		serviceId,
+		set,
+		remove,
+	}) {
 		const service = yield* findService(serviceId);
-		if (variables === service.variables) return;
-		const badLine = findBadLine(variables);
-		if (badLine !== undefined) {
-			return yield* new Unavailable({
-				message: `“${badLine}” has no value. Write it like NAME=value`,
-			});
-		}
-		yield* db
-			.update(services)
-			.set({ variables })
-			.where(eq(services.id, serviceId));
-		const building = yield* db
-			.select()
-			.from(deployments)
-			.where(
-				and(
-					eq(deployments.serviceId, serviceId),
-					eq(deployments.status, "running"),
-					isNull(deployments.image),
-				),
-			);
-		if (building.length > 0) return;
-		yield* startDeployment(serviceId);
+		const variables = yield* editVariables(service.variables, set, remove);
+		yield* saveVariables(service, variables);
 	}),
 	MoveService: Effect.fn("MoveService")(function* ({ serviceId, position }) {
 		const db = yield* Writer;

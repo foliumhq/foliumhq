@@ -10,11 +10,17 @@ export const AuthLive = Layer.effect(
 		const { publicUrl } = yield* ServerConfig;
 
 		return Effect.fn("Auth")(function* (effect, { headers }) {
-			const { origin = publicUrl.origin, cookie = "" } = headers;
+			const {
+				origin = publicUrl.origin,
+				cookie = "",
+				authorization = "",
+			} = headers;
 			if (origin !== publicUrl.origin) return yield* new Unauthorized();
 
 			const session = yield* Effect.tryPromise(() =>
-				auth.api.getSession({ headers: new Headers({ cookie }) }),
+				auth.api.getSession({
+					headers: new Headers({ cookie, authorization }),
+				}),
 			).pipe(Effect.orDie);
 			if (session === null) return yield* new Unauthorized();
 

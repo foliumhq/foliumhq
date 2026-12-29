@@ -1,5 +1,5 @@
 const REPO =
-	/^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?([a-z\d-]+\/[\w.-]*[\w-][\w.-]*)(?:\/.*)?$/i;
+	/^(?:(?:https?:\/\/|ssh:\/\/git@|git@)?(?:www\.)?github\.com[/:])?([a-z\d-]+\/[\w.-]*[\w-][\w.-]*)(?:\/.*)?$/i;
 const FOLDER = /\/tree\/[^/]+\/([^?#]+?)\/?(?:[?#].*)?$/;
 
 export const parseRepo = (input: string) => {

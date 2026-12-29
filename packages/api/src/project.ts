@@ -113,6 +113,14 @@ export class ProjectsRpc extends RpcGroup.make(
 		payload: { serviceId: Schema.String, variables: Schema.String },
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
+	Rpc.make("EditVariables", {
+		payload: {
+			serviceId: Schema.String,
+			set: Schema.Record(Schema.String, Schema.String),
+			remove: Schema.Array(Schema.String),
+		},
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
 	Rpc.make("MoveService", {
 		payload: { serviceId: Schema.String, position: CanvasPosition },
 		error: NotFound,

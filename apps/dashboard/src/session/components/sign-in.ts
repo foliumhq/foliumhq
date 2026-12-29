@@ -19,6 +19,7 @@ const SignInMessage = UiSchema.TaggedEnum({
 
 const SignInNoDeps = Html.component({
 	name: "SignIn",
+	props: Schema.Struct({ callbackUrl: Schema.String }),
 	model: Schema.Struct({
 		email: Schema.String,
 		password: Schema.String,
@@ -30,7 +31,7 @@ const SignInNoDeps = Html.component({
 	update: {
 		ClickedGitHub: ($) =>
 			$.evolve({ hasFailed: false }).run(
-				SignInWithGitHub.make({ callbackUrl: "/app" }).pipe(
+				SignInWithGitHub.make({ callbackUrl: $.props.callbackUrl }).pipe(
 					Command.match({
 						onSuccess: ({ url }) =>
 							SignInMessage.SucceededSignInWithGitHub({ url }),
@@ -56,7 +57,9 @@ const SignInNoDeps = Html.component({
 			),
 		SucceededSignInWithPassword: ($) =>
 			$.run(
-				OpenUrl.make({ url: "/app", target: "_self" }).pipe(Command.asNoop),
+				OpenUrl.make({ url: $.props.callbackUrl, target: "_self" }).pipe(
+					Command.asNoop,
+				),
 			),
 		FailedSignIn: ($) => $.evolve({ hasFailed: true }),
 	},

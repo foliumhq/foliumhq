@@ -57,6 +57,8 @@ temp
 !/AGENTS.md
 !/CLAUDE.md
 !/README.md
+!/apps/cli/README.md
+!/apps/cli/skills/folium/SKILL.md
 !/packages/ui/README.md
 !/packages/api/README.md
 !/packages/live/README.md

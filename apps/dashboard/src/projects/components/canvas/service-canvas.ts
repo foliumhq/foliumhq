@@ -1,12 +1,12 @@
 import type { Project, Service } from "@foliumhq/api/project";
 import type { Server } from "@foliumhq/api/server";
+import { isDeploying } from "@foliumhq/api/service-status";
 import type { FlowArgs } from "@foliumhq/ui/flow/attach-flow";
 import { FlowPane, FlowViewport } from "@foliumhq/ui/flow/flow";
 import { FlowControls } from "@foliumhq/ui/flow/flow-controls";
 import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import { Mount } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
-import { isDeploying } from "#domain/projects/service-status";
 import type { CanvasCard, Screen } from "./canvas-layout";
 import { ServerMenu } from "./server-menu";
 import { ServiceActions } from "./service-actions";
