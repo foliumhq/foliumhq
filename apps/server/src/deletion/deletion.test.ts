@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { Auth, CurrentUser } from "@foliumhq/api/auth";
 import { ProjectsRpc } from "@foliumhq/api/project";
 import { ServersRpc } from "@foliumhq/api/server";
@@ -172,7 +173,7 @@ const signIn = Effect.fn(function* (id: string) {
 });
 
 const toHash = (credential: string) =>
-	new Bun.CryptoHasher("sha256").update(credential).digest("hex");
+	createHash("sha256").update(credential).digest("hex");
 
 test(
 	"a purge only removes what was deleted, and finishes after a failure",

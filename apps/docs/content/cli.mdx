@@ -33,7 +33,7 @@ Run the same install command again to update.
 Common flags shared across project commands:
 
 - `--project <name-or-id>`, `-p <name-or-id>`: Select a project. Only needed when your account has more than one project.
-- `--wait` / `--no-wait`: Commands that start a deployment (`deploy`, `add`, `redeploy`, `move`, `env set`, `env remove`, `env push`) wait until all affected services are live or failed by default. Pass `--no-wait` to return immediately.
+- `--wait` / `--no-wait`: Commands that start a deployment (`deploy`, `add`, `redeploy`, `restore`, `move`, `env set`, `env remove`, `env push`) wait until all affected services are live or failed by default. Pass `--no-wait` to return immediately.
 
 Credentials are stored with mode `0600` at `$XDG_CONFIG_HOME/folium/credentials.json` (default `~/.config/folium/credentials.json`).
 
@@ -49,14 +49,16 @@ In JSON mode, `folium login` prints a link and a second command with `--device-c
 
 ## Deploy
 
-| Command                     | What it does                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| `folium deploy [<repo>]`    | Deploy a public GitHub repo, or deploy it again if it's already in the project. |
-| `folium add <what>`         | Add `postgres`, `redis` or a Docker image.                                      |
-| `folium list`               | List services with their status and address. Alias: `ls`.                       |
-| `folium logs <service>`     | Print the build and start logs of the latest deployment, and follow it.         |
-| `folium redeploy <service>` | Deploy one service again.                                                       |
-| `folium cancel <service>`   | Stop a deployment that is running.                                              |
+| Command                      | What it does                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| `folium deploy [<repo>]`     | Deploy a public GitHub repo, or deploy it again if it's already in the project. |
+| `folium add <what>`          | Add `postgres`, `redis` or a Docker image.                                      |
+| `folium list`                | List services with their status and address. Alias: `ls`.                       |
+| `folium logs <service>`      | Print the build and start logs of the latest deployment, and follow it.         |
+| `folium redeploy <service>`  | Deploy one service again.                                                       |
+| `folium cancel <service>`    | Stop a deployment that is running.                                              |
+| `folium delete <service>`    | Stop and delete a service. Alias: `rm`.                                         |
+| `folium restore [<service>]` | Bring back a service deleted in the last 7 days. Leave it out to list them.     |
 
 `folium deploy` takes `owner/name`, a repo URL or a folder URL, and defaults to the `origin` of the folder you're in. It deploys what is on GitHub, not your local files.
 
@@ -81,6 +83,8 @@ folium logs api
 | `folium domains remove <domain>`           | Take a domain off its service. Alias: `rm`.                                   |
 | `folium servers list`                      | List servers with their status and free memory. Alias: `ls`.                  |
 | `folium servers add`                       | Print the command that connects a server. It works once, for a day.           |
+| `folium servers delete <server>`           | Delete a server. Add `--with-services` if services run on it. Alias: `rm`.    |
+| `folium servers restore [<server>]`        | Bring back a server deleted in the last 7 days. Leave it out to list them.    |
 | `folium move <service> [<server>]`         | Pin a service to a server. Leave the server out to go back to automatic.      |
 
 ```bash
@@ -129,4 +133,5 @@ Possible `error.code` values:
 | `deploy_failed` | Repo import, build, startup check, or free address setup failed.                                                                    |
 | `no_server`     | No eligible server is online to place the deployment.                                                                               |
 | `file_exists`   | `folium env pull` target file already exists without `--force`.                                                                     |
+| `has_services`  | Services run on the server you want to delete. The message says what happens to each.                                               |
 | `unexpected`    | Unhandled client or server error.                                                                                                   |
