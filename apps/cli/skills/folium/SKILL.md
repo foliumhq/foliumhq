@@ -28,8 +28,8 @@ The CLI describes itself, so this file lists no flags. Run `folium --help`, and
 ## Log in
 
 `folium login` returns a `url`, a `code` and a `next` command. Give the user the
-url and the code, then run `next`: it waits until they approve. Never approve it
-for them.
+url and the code so they can type it in their browser, then run `next`: it waits
+until they approve. Never approve it for them.
 
 ## Deploy and fix
 

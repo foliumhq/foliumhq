@@ -51,6 +51,7 @@ folium env push api .env.production
 
 - Standard `.env` syntax is supported: `#` comments, optional `export ` prefixes, single/double/backtick quotes, multi-line quoted values, and empty values (`EMPTY=`).
 - Every non-comment line must contain `=`.
+- Variables are limited to 100 KB per service.
 - Saving a change redeploys the commit that is live, or the one being deployed. Only **Redeploy** takes the latest commit.
 - For repo services with a detected port, Folium sets `PORT` to that port last, overriding any `PORT` in your variables.
 
