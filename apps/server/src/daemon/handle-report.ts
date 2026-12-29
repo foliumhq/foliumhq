@@ -78,7 +78,7 @@ const saveAddress = Effect.fn("saveAddress")(function* (
 
 export const handleReport = Effect.fn("handleReport")(function* (
 	serverId: string,
-	report: Report,
+	report: Exclude<Report, { _tag: "AppLogs" }>,
 ) {
 	const db = yield* Writer;
 	if (report._tag === "Load") {
