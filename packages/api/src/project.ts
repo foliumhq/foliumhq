@@ -47,8 +47,8 @@ export const Placement = Schema.Struct({
 export type Placement = typeof Placement.Type;
 
 export const ServiceSettings = Schema.Struct({
-	startCommand: Schema.NullOr(Schema.String),
-	healthPath: Schema.NullOr(Schema.String),
+	startCommand: Schema.NullOr(Schema.String.check(Schema.isMaxLength(2_000))),
+	healthPath: Schema.NullOr(Schema.String.check(Schema.isMaxLength(500))),
 });
 export type ServiceSettings = typeof ServiceSettings.Type;
 

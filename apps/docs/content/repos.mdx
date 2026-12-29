@@ -46,10 +46,17 @@ Folium detects the package manager from the lockfile at the repository root:
 
 For each `package.json`, Folium checks `dependencies` and `devDependencies` in order:
 
-- **Site (`site`)**: `next` (Next.js), `nuxt` (Nuxt), `astro` (Astro), `vite` (Vite).
+- **Site (`site`)**: `next` (Next.js), `nuxt` (Nuxt), `@sveltejs/kit` (SvelteKit), `@tanstack/react-start` (TanStack Start), `astro` (Astro), `vite` (Vite).
 - **API (`api`)**: `hono` (Hono), `elysia` (Elysia), `fastify` (Fastify), `express` (Express), `effect` (Effect).
 
-A package becomes a deployable service only if it has a `start` script, or if it is a `site` framework with a `build` script and no `start` script (served as static files from `<folder>/dist`, so set your framework's output folder to `dist`). Packages without those scripts, such as shared libraries, are skipped.
+A package becomes a deployable service only if it has a `start` script, or if it is a `site` framework with a `build` script. Packages without those scripts, such as shared libraries, are skipped.
+
+A `site` with no `start` script runs like this:
+
+- **Nuxt, SvelteKit, TanStack Start and Astro with `@astrojs/node`** start the server their build makes.
+- **Everything else** is served as static files from `<folder>/dist`. SvelteKit with `adapter-static` uses `build`, and `nuxt generate` uses `.output/public`.
+
+If Folium guesses wrong, set a [start command](#start-command-and-health-check).
 
 Services detected as `site` automatically get a [free Folium address](/domains#free-folium-addresses) when the control plane has an apps domain configured. Services detected as `api` (including `Dockerfile` and non-JS repos) stay private until you attach a [custom domain](/domains#your-own-domain).
 
@@ -76,11 +83,27 @@ Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine wit
 
 Runtime [variables](/variables) are injected when the container starts on your server, not during the build.
 
-### Ports and startup checks
+### Ports
 
 New repo services start with `PORT=3000`. If the built image declares one or more TCP `EXPOSE` ports, Folium records the lowest exposed TCP port and sets `PORT` to that value when starting the container.
 
-After starting the container, `foliumd` checks TCP connectivity on that port once per second for up to 60 seconds. If the process exits, restarts, or does not answer on its port within 60 seconds, the deployment fails and the previous container stays live.
+### Start command and health check
+
+Before a new version replaces the old one, `foliumd` requests `/` on its port. It goes live after three good answers in a row. If that doesn't happen within 60 seconds, or the process exits or restarts, the deployment fails and the previous container stays live.
+
+Any answer below 500 is good, so an API with nothing on `/` passes with a 404. To check a page that has to work, set a health check path. Then only a 2xx or 3xx is good.
+
+- **Canvas**: Click the service card, then **Settings**.
+- **CLI**: Run `folium settings`:
+
+```bash
+folium settings api --health /health
+folium settings api --start "node dist/server.js"
+```
+
+Saving redeploys the service. An empty value goes back to automatic.
+
+Servers connected before December 29, 2026 only check that the port opens. Run the install command on them again to get the health check.
 
 ## Deploying on push
 
@@ -115,7 +138,7 @@ folium cancel api
 
 ## Failures and logs
 
-Every deployment moves through three phases: **Build**, **Deploy** (transferring the image to your server), and **Start** (starting the container and waiting for its port).
+Every deployment moves through three phases: **Build**, **Deploy** (transferring the image to your server), and **Start** (starting the container and checking that it answers).
 
 - **Canvas**: Open the **Deployments** drawer at the bottom of the canvas and select a service to inspect its phase timings and log output.
 - **CLI**: Stream the latest deployment's build, deploy, and startup logs:
