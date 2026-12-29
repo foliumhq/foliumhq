@@ -11,7 +11,7 @@ When you deploy a GitHub repo, the control plane builds a container image in an 
 
 For databases and Docker images, `foliumd` pulls the image straight from the registry on your server and starts it locally.
 
-Every project gets its own Docker bridge network on the server (`folium-<projectId>`). Services in the same project reach each other by service name, also [between servers](/servers#private-network-between-servers), while staying private from the internet unless you give them a domain.
+Every project gets its own Docker bridge network on the server (`folium-<projectId>`). Services in the same project reach each other at `<service>.folium.internal` (or by service name), also [between servers](/servers#private-network-between-servers), while staying private from the internet unless you give them a domain.
 
 ## What keeps running if Folium is down
 

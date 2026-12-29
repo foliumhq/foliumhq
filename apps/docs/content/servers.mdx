@@ -59,6 +59,8 @@ Running the install script changes the following on your machine:
 | `/etc/systemd/system/foliumd.service` | Systemd unit started after `docker.service` and `network-online.target`, set to `Restart=always` (`RestartSec=5`).   |
 | `/var/lib/folium/credential`          | Mode `0600` file holding the server's permanent credential after registration (override folder with `FOLIUM_STATE`). |
 | `/var/lib/folium/used-token`          | The last install token, so a new install command is noticed.                                                         |
+| `/var/lib/folium/mesh-key`            | Mode `0600` file holding the server's WireGuard private key for the private network.                                 |
+| `/var/lib/folium/desired.json`        | Mode `0600` file saving the last desired state (without secrets) so the private network survives restarts.           |
 
 Once connected, `foliumd` manages these Docker resources on the machine:
 
@@ -73,7 +75,7 @@ Once connected, `foliumd` manages these Docker resources on the machine:
 
 ## Private network between servers
 
-When a project has services on more than one server, Folium connects those servers with [WireGuard](https://www.wireguard.com), and the services reach each other by name, like `http://api:3000`. There is nothing to set up.
+When a project has services on more than one server, Folium connects those servers with [WireGuard](https://www.wireguard.com), and the services reach each other at their internal address (like `api.folium.internal:3000`, or the short name `http://api:3000`). There is nothing to set up.
 
 - Traffic goes straight from one server to the other, encrypted, and never through Folium.
 - Each server makes its own private key and never sends it. Folium only passes along the public ones.
@@ -89,7 +91,7 @@ Both servers can keep every port closed, but each has to find the other. That wo
 
 If Folium receives no heartbeat from a server for 30 seconds, the server status changes to **Offline**, and the services whose only copy runs there show **Offline** instead of **Live**. Losing the connection to Folium doesn't stop the services on that machine.
 
-After 5 minutes offline, Folium deploys the server's live services again on another online server, from the same commit. It does this once for each time the server goes away, and only for services with automatic placement and no volume that stand alone. Services pinned to the server and databases wait for it to come back. So does a service that uses another service's values, or whose values another service uses, because services on different servers can't reach each other yet. A deployment still in progress moves the same way, or waits for an eligible server to come **Online**.
+After 5 minutes offline, Folium deploys the server's live services again on another online server, from the same commit. It does this once for each time the server goes away, and only for services with automatic placement and no volume that stand alone. Services pinned to the server and databases wait for it to come back. So does a service that uses another service's values, or whose values another service uses, because Folium keeps them on the same server. A deployment still in progress moves the same way, or waits for an eligible server to come **Online**.
 
 ## Placement and moving a service
 
