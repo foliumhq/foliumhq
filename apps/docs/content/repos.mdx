@@ -76,7 +76,7 @@ That reads only `<folder>/package.json` and deploys that single app.
 
 ## How builds and ports work
 
-Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine, which gets the service's variables. For a private repo, it also gets a token that reads only that repo and is revoked right after the clone, before any of your code runs. The build has a 15-minute timeout, and the VM is deleted as soon as the image is fetched or the build fails.
+Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine, which gets the service's variables. For a private repo, it also gets a token that reads only that repo and is revoked right after the clone, before any of your code runs. The build has a 15-minute timeout, and the VM is deleted as soon as the image is fetched or the build fails. If Folium restarts during a build, it reconnects to the same VM and resumes the logs (or retries the build once if the VM is gone), and if a built image is lost before a server fetches it, Folium rebuilds the same commit automatically.
 
 - With a root `Dockerfile` (and no generated workspace build/start commands), Folium runs `docker buildx build`.
 - Otherwise, Folium prepares a build plan with Railpack and builds it with BuildKit. Development dependencies are left out of the final image.
@@ -138,7 +138,7 @@ folium cancel api
 
 ## Failures and logs
 
-Every deployment moves through three phases: **Build**, **Deploy** (transferring the image to your server), and **Start** (starting the container and checking that it answers).
+Every deployment moves through three phases: **Build**, **Deploy** (transferring the image to your server), and **Start** (starting the container and checking that it answers). If a repo import gets no answer from GitHub within 2 minutes, or a **Deploy** or **Start** phase doesn't finish within an hour, it fails so you can try again.
 
 - **Canvas**: Open the **Deployments** drawer at the bottom of the canvas and select a service to inspect its phase timings and log output.
 - **CLI**: Stream the latest deployment's build, deploy, and startup logs:
