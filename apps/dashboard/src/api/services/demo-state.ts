@@ -58,6 +58,7 @@ function liveService(
 		position: service.position,
 		placement: { isAutomatic: true, serverIds: service.serverIds },
 		settings: { startCommand: null, healthPath: null },
+		deploysOnPush: true,
 		domains: service.domains.map(liveDomain),
 		deployment: {
 			id: `${id}-live`,

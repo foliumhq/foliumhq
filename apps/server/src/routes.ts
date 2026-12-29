@@ -27,6 +27,9 @@ import { DomainChecks } from "./domains/domain-checks";
 import { DomainsLive } from "./domains/domains-live";
 import { PublishDomainLive } from "./domains/publish-domain";
 import { MovedDeployments } from "./domains/retire-moved";
+import { GitHubApp } from "./github/github-app";
+import { GitHubClient } from "./github/github-client";
+import { GitHubHttp } from "./github/github-http";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
 import { PreviewHttp } from "./previews/preview-http";
@@ -71,6 +74,7 @@ export const Routes = Layer.mergeAll(
 	InstallHttp,
 	DashboardHttp,
 	DaemonSocket.pipe(HttpRouter.provideRequest(PublishDomainLive)),
+	GitHubHttp.pipe(HttpRouter.provideRequest(BuildImageLive)),
 	ImageHttp,
 	ImageCleanup,
 	OfflineServers,
@@ -80,12 +84,10 @@ export const Routes = Layer.mergeAll(
 	Previews,
 	Rpc,
 ).pipe(
-	Layer.provide([
-		BetterAuth.layer,
-		GitHub.layer,
-		Builder.layer,
-		Cloudflare.layer,
-	]),
+	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer]),
+	Layer.provide(GitHubClient.layer),
+	Layer.provide(BetterAuth.layer),
+	Layer.provide(GitHubApp.layer),
 	Layer.provide(Database),
 	Layer.provide([FetchHttpClient.layer, BunServices.layer]),
 );

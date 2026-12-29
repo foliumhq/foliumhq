@@ -6,8 +6,12 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { SetSettings } from "../commands/set-settings";
 
+const getBranch = (source: Service["source"]) =>
+	source._tag === "Repo" ? source.branch : "";
+
 const SettingsDialogMessage = UiSchema.TaggedEnum({
 	RequestedCloseDialog: {},
+	UpdatedBranch: { branch: Schema.String },
 	UpdatedStartCommand: { startCommand: Schema.String },
 	UpdatedHealthPath: { healthPath: Schema.String },
 	SubmittedSettings: {},
@@ -23,6 +27,7 @@ const SettingsDialogNoDeps = Html.component({
 	name: "SettingsDialog",
 	props: Schema.Struct({ service: Service }),
 	model: Schema.Struct({
+		branch: Schema.String,
 		startCommand: Schema.String,
 		healthPath: Schema.String,
 		error: Schema.NullOr(Schema.String),
@@ -32,15 +37,17 @@ const SettingsDialogNoDeps = Html.component({
 }).make({
 	init: ({
 		props: {
-			service: { settings },
+			service: { settings, source },
 		},
 	}) => ({
+		branch: getBranch(source),
 		startCommand: settings.startCommand ?? "",
 		healthPath: settings.healthPath ?? "",
 		error: null,
 	}),
 	update: {
 		RequestedCloseDialog: ($) => $.emit(SettingsDialogEvents.RequestedClose()),
+		UpdatedBranch: ($, { branch }) => $.evolve({ branch, error: null }),
 		UpdatedStartCommand: ($, { startCommand }) =>
 			$.evolve({ startCommand, error: null }),
 		UpdatedHealthPath: ($, { healthPath }) =>
@@ -49,6 +56,7 @@ const SettingsDialogNoDeps = Html.component({
 			$.evolve({ error: null }).run(
 				SetSettings.make({
 					serviceId: $.props.service.id,
+					branch: $.model.branch,
 					settings: {
 						startCommand: $.model.startCommand,
 						healthPath: $.model.healthPath,
@@ -69,9 +77,10 @@ const SettingsDialogNoDeps = Html.component({
 		SucceededSetSettings: ($) => $.emit(SettingsDialogEvents.RequestedClose()),
 		FailedSetSettings: ($, { reason }) => $.evolve({ error: reason }),
 	},
-	view: (h, { startCommand, healthPath, error }) => {
-		const { settings } = h.props.service;
+	view: (h, { branch, startCommand, healthPath, error }) => {
+		const { settings, source, deploysOnPush } = h.props.service;
 		const isUnchanged =
+			branch === getBranch(source) &&
 			startCommand === (settings.startCommand ?? "") &&
 			healthPath === (settings.healthPath ?? "");
 
@@ -85,6 +94,27 @@ const SettingsDialogNoDeps = Html.component({
 					.class("dialog-settings")
 					.on("submit", SettingsDialogMessage.SubmittedSettings())
 					.children(
+						source._tag === "Repo" &&
+							h.label.children(
+								"Branch",
+								h.input
+									.attrs({
+										autocomplete: "off",
+										autocapitalize: "off",
+										spellcheck: "false",
+										required: "",
+									})
+									.value(branch)
+									.on("input", ({ value }) =>
+										SettingsDialogMessage.UpdatedBranch({ branch: value }),
+									),
+							),
+						source._tag === "Repo" &&
+							!deploysOnPush &&
+							h.a
+								.class("dialog-hint")
+								.attrs({ href: "/api/github/connect", rel: "external" })
+								.children("Add this repo from GitHub to deploy every push"),
 						h.label.children(
 							"Start command",
 							h.input

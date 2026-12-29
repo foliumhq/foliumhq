@@ -1,5 +1,5 @@
 import { Unauthorized } from "@foliumhq/api/auth";
-import { Repo, ReposUnavailable } from "@foliumhq/api/repo";
+import { RepoList, ReposUnavailable } from "@foliumhq/api/repo";
 import { Effect, Schema } from "effect";
 import { RpcClientError } from "effect/rpc";
 import { Query } from "effect/ui";
@@ -9,7 +9,7 @@ export class SearchRepos extends Query.Service<SearchRepos>()(
 	"repos/SearchRepos",
 	{
 		args: { search: Schema.String },
-		success: Schema.Array(Repo),
+		success: RepoList,
 		error: Schema.Union([
 			ReposUnavailable,
 			Unauthorized,

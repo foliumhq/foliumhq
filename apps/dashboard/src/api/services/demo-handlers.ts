@@ -360,6 +360,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								position: { column: slot % 3, row: Math.floor(slot / 3) },
 								placement: { isAutomatic: true, serverIds: [] },
 								settings: { startCommand: null, healthPath: null },
+								deploysOnPush: true,
 								domains: [],
 								deployment: null,
 								isServing: false,
@@ -583,9 +584,10 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					),
 				),
 			Repos: ({ search }) =>
-				Effect.succeed(
-					demoRepos.filter(({ fullName }) => fullName.includes(search)),
-				),
+				Effect.succeed({
+					repos: demoRepos.filter(({ fullName }) => fullName.includes(search)),
+					connectUrl: null,
+				}),
 			ServerOffers: () =>
 				Effect.succeed([
 					{
@@ -627,10 +629,21 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				);
 				return { hasChanged: true };
 			}),
-			SetSettings: Effect.fnUntraced(function* ({ serviceId, settings }) {
+			SetSettings: Effect.fnUntraced(function* ({
+				serviceId,
+				settings,
+				branch = "main",
+			}) {
 				const { service } = yield* findService(serviceId);
 				yield* SubscriptionRef.update(state, (current) =>
-					withService(current, serviceId, (found) => ({ ...found, settings })),
+					withService(current, serviceId, (found) => ({
+						...found,
+						settings,
+						source:
+							found.source._tag === "Repo"
+								? { ...found.source, branch }
+								: found.source,
+					})),
 				);
 				yield* startDeployment(
 					serviceId,

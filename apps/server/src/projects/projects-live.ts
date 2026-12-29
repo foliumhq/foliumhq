@@ -122,8 +122,12 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		yield* startDeployment(serviceId);
 		return { hasChanged: true };
 	}),
-	SetSettings: Effect.fn("SetSettings")(function* ({ serviceId, settings }) {
-		return yield* saveSettings(yield* findService(serviceId), settings);
+	SetSettings: Effect.fn("SetSettings")(function* ({
+		serviceId,
+		settings,
+		branch,
+	}) {
+		return yield* saveSettings(yield* findService(serviceId), settings, branch);
 	}),
 	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
 		const { variables } = yield* findService(serviceId);

@@ -17,6 +17,7 @@ import { Json, Output } from "./output";
 import { list } from "./projects/list";
 import { projects } from "./projects/projects";
 import { settings } from "./projects/settings";
+import { repos } from "./repos/repos";
 import { move } from "./servers/move";
 import { servers } from "./servers/servers";
 import { login } from "./session/login";
@@ -34,7 +35,7 @@ const folium = Command.make("folium").pipe(
 		},
 		{
 			group: "Configure",
-			commands: [projects, env, settings, domains, servers, move],
+			commands: [projects, env, settings, domains, repos, servers, move],
 		},
 		{ group: "Account", commands: [login, logout, whoami] },
 		{ group: "Agents", commands: [agent, api] },

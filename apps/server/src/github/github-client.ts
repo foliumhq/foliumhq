@@ -1,0 +1,209 @@
+import { Live, Reader } from "@foliumhq/live/live";
+import { and, desc, eq } from "drizzle-orm";
+import {
+	Cache,
+	Context,
+	Effect,
+	Layer,
+	Option,
+	Redacted,
+	Schema,
+} from "effect";
+import {
+	HttpClient,
+	HttpClientError,
+	HttpClientRequest,
+	HttpClientResponse,
+} from "effect/http";
+import { BetterAuth } from "../auth/better-auth";
+import { accounts } from "../db/auth-tables";
+import { GitHubApp } from "./github-app";
+
+export type Token = Option.Option<Redacted.Redacted>;
+
+const Installation = Schema.Struct({ id: Schema.Int });
+
+const RepoToken = Schema.Struct({
+	token: Schema.RedactedFromValue(Schema.String),
+});
+
+const catchStatus =
+	(statuses: ReadonlyArray<number>) =>
+	<A, E, R>(effect: Effect.Effect<A, E, R>) =>
+		effect.pipe(
+			Effect.asSome,
+			Effect.catchIf(
+				(error) =>
+					HttpClientError.isHttpClientError(error) &&
+					statuses.includes(error.response?.status ?? 0),
+				() => Effect.succeedNone,
+			),
+		);
+export const noneIfMissing = catchStatus([404, 422]);
+export const noneIfRefused = catchStatus([401, 403, 404]);
+
+const findAccount = Effect.fn("findGitHubAccount")(function* (userId: string) {
+	const db = yield* Reader;
+	const [account] = yield* db
+		.select({ id: accounts.id, gitHubId: accounts.accountId })
+		.from(accounts)
+		.where(and(eq(accounts.userId, userId), eq(accounts.providerId, "github")))
+		.orderBy(desc(accounts.updatedAt))
+		.limit(1);
+	return account;
+});
+
+const make = Effect.gen(function* () {
+	const http = yield* HttpClient.HttpClient;
+	const live = yield* Live;
+	const gitHubApp = yield* GitHubApp;
+	const betterAuth = yield* BetterAuth;
+
+	const send = <A>(
+		request: HttpClientRequest.HttpClientRequest,
+		schema: Schema.Codec<A, unknown>,
+		token: Token,
+	) =>
+		request.pipe(
+			HttpClientRequest.setHeader("user-agent", "folium"),
+			Option.match(token, {
+				onNone: () => (request) => request,
+				onSome: (token) => HttpClientRequest.bearerToken(token),
+			}),
+			http.execute,
+			Effect.flatMap(HttpClientResponse.filterStatusOk),
+			Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
+			Effect.scoped,
+			Effect.timeout("15 seconds"),
+		);
+	const get = <A>(
+		path: string,
+		schema: Schema.Codec<A, unknown>,
+		token: Token,
+	) =>
+		send(
+			HttpClientRequest.get(new URL(path, "https://api.github.com")),
+			schema,
+			token,
+		);
+
+	const userTokens = yield* Cache.make({
+		capacity: 1_000,
+		timeToLive: "200 millis",
+		lookup: (userId: string) =>
+			Effect.gen(function* () {
+				const account = yield* live.read(findAccount(userId));
+				if (account === undefined || Option.isNone(yield* gitHubApp.keys)) {
+					return Option.none();
+				}
+				const auth = yield* betterAuth.current;
+				const { accessToken } = yield* Effect.tryPromise(() =>
+					auth.api.getAccessToken({ body: { accountId: account.id, userId } }),
+				);
+				return accessToken.startsWith("ghu_")
+					? Option.some(Redacted.make(accessToken))
+					: Option.none();
+			}).pipe(Effect.catch(() => Effect.succeedNone)),
+	});
+
+	const getUserToken = (userId: string) => Cache.get(userTokens, userId);
+
+	const getRepoToken = Effect.fn("GitHubClient.getRepoToken")(function* (
+		repoId: number,
+	) {
+		if (Option.isNone(yield* gitHubApp.keys)) return Option.none();
+		const jwt = Option.some(yield* gitHubApp.makeJwt);
+		const installation = yield* get(
+			`/repositories/${repoId}/installation`,
+			Installation,
+			jwt,
+		).pipe(noneIfMissing);
+		if (Option.isNone(installation)) return Option.none();
+		const create = send(
+			HttpClientRequest.post(
+				`https://api.github.com/app/installations/${installation.value.id}/access_tokens`,
+			).pipe(
+				HttpClientRequest.bodyJsonUnsafe({
+					repository_ids: [repoId],
+					permissions: { contents: "read", metadata: "read" },
+				}),
+			),
+			RepoToken,
+			jwt,
+		);
+		return yield* Effect.acquireRelease(create, ({ token }) =>
+			HttpClientRequest.delete(
+				"https://api.github.com/installation/token",
+			).pipe(
+				HttpClientRequest.setHeader("user-agent", "folium"),
+				HttpClientRequest.bearerToken(token),
+				http.execute,
+				Effect.scoped,
+				Effect.timeout("15 seconds"),
+				Effect.ignore,
+			),
+		).pipe(
+			Effect.map(({ token }) => token),
+			noneIfRefused,
+		);
+	});
+
+	const canRead = Effect.fn("GitHubClient.canRead")(function* (
+		userId: string | null,
+		repoId: number,
+		repoToken: Token,
+	) {
+		if (userId === null) return false;
+		const account = yield* live.read(findAccount(userId));
+		if (account === undefined) return false;
+		const { login } = yield* get(
+			`/user/${account.gitHubId}`,
+			Schema.Struct({ login: Schema.String }),
+			repoToken,
+		);
+		const { permission } = yield* get(
+			`/repositories/${repoId}/collaborators/${login}/permission`,
+			Schema.Struct({ permission: Schema.String }),
+			repoToken,
+		);
+		return permission !== "none";
+	});
+
+	const isConnected = Effect.fn("GitHubClient.isConnected")(function* (
+		userId: string,
+	) {
+		const token = yield* getUserToken(userId);
+		if (Option.isNone(token)) return false;
+		const installations = yield* get(
+			"/user/installations?per_page=1",
+			Schema.Struct({ total_count: Schema.Int }),
+			token,
+		).pipe(noneIfRefused);
+		return Option.isSome(installations);
+	});
+
+	const getInstallPage = Effect.gen(function* () {
+		const { html_url: page } = yield* get(
+			"/app",
+			Schema.Struct({ html_url: Schema.String }),
+			Option.some(yield* gitHubApp.makeJwt),
+		);
+		return `${page}/installations/new`;
+	});
+
+	return {
+		get,
+		getUserToken,
+		getRepoToken,
+		canRead,
+		isConnected,
+		getInstallPage,
+	};
+});
+
+export class GitHubClient extends Context.Service<
+	GitHubClient,
+	Effect.Success<typeof make>
+>()("server/github/GitHubClient") {
+	static readonly layer = Layer.effect(GitHubClient, make);
+}

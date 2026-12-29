@@ -66,6 +66,9 @@ export const Service = Schema.Struct({
 			Effect.succeed({ startCommand: null, healthPath: null }),
 		),
 	),
+	deploysOnPush: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 	domains: Schema.Array(Domain),
 	deployment: Schema.NullOr(Deployment),
 	isServing: Schema.Boolean.pipe(
@@ -185,7 +188,11 @@ export class ProjectsRpc extends RpcGroup.make(
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	Rpc.make("SetSettings", {
-		payload: { serviceId: Schema.String, settings: ServiceSettings },
+		payload: {
+			serviceId: Schema.String,
+			settings: ServiceSettings,
+			branch: Schema.optional(Schema.String),
+		},
 		success: Changed,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),

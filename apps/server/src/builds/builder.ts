@@ -27,6 +27,7 @@ export class BuildFailed extends Data.TaggedError("BuildFailed")<{
 type Build<E, R> = {
 	readonly repo: string;
 	readonly sha: string;
+	readonly cloneToken: Option.Option<Redacted.Redacted>;
 	readonly tag: string;
 	readonly plan: BuildPlan;
 	readonly startCommand: string | null;
@@ -79,6 +80,7 @@ const make = Effect.gen(function* () {
 		function* <E, R>({
 			repo,
 			sha,
+			cloneToken,
 			tag,
 			plan,
 			startCommand,
@@ -93,6 +95,10 @@ const make = Effect.gen(function* () {
 				env: {
 					REPO: repo,
 					SHA: sha,
+					CLONE_TOKEN: Option.match(cloneToken, {
+						onNone: () => "",
+						onSome: Redacted.value,
+					}),
 					TAG: tag,
 					BUILD_COMMAND: plan.buildCommand ?? "",
 					START_COMMAND: plan.startCommand ?? "",

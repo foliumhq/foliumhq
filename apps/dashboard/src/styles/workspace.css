@@ -750,6 +750,16 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	text-align: left;
 	cursor: pointer;
 }
+.palette-row.loading {
+	pointer-events: none;
+}
+.palette-row.loading::before {
+	width: var(--width);
+	height: 12px;
+	border-radius: 4px;
+	background: var(--accent);
+	content: "";
+}
 .palette-row:is(:hover, :focus-visible) {
 	background: var(--accent);
 }
@@ -1217,8 +1227,16 @@ button.dialog-row:disabled {
 	font-size: 12px;
 	font-weight: 450;
 }
-.dialog-settings label + label {
+.dialog-settings :is(label, a) + label {
 	margin-top: 16px;
+}
+.dialog-hint {
+	display: inline-block;
+	margin-top: 8px;
+	color: var(--secondary-foreground);
+	font-size: 13px;
+	text-decoration: underline;
+	text-underline-offset: 3px;
 }
 .dialog-settings input {
 	display: block;
