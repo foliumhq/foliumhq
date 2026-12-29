@@ -1,6 +1,7 @@
 import * as boat from "@distilled.cloud/boat-dev/boat";
 import { fromApiKey } from "@distilled.cloud/boat-dev/Credentials";
 import {
+	Cause,
 	Clock,
 	Context,
 	Data,
@@ -84,7 +85,7 @@ const make = Effect.gen(function* () {
 			.deleteSandbox({ sandboxId, xAsciiConfirmDelete: sandboxId })
 			.pipe(Effect.retry({ times: 3 }), Effect.ignore);
 
-	const startMachine = Effect.fnUntraced(function* (deploymentId: string) {
+	const createMachine = Effect.fnUntraced(function* (deploymentId: string) {
 		const { sandboxes: leftovers } = yield* boat.listSandboxes({
 			label: [`deployment=${deploymentId}`],
 		});
@@ -103,41 +104,51 @@ const make = Effect.gen(function* () {
 					schedule: Schedule.spaced("5 seconds"),
 				}),
 			);
-		yield* boat.getSandbox({ sandboxId: sandbox.id }).pipe(
+		return sandbox.id;
+	});
+
+	const startScript = Effect.fnUntraced(function* (
+		sandboxId: string,
+		{ repo, sha, tag, plan }: Build,
+	) {
+		yield* boat.getSandbox({ sandboxId }).pipe(
 			Effect.repeat({
 				until: ({ sandbox }) => readyStates.includes(sandbox?.state ?? ""),
 				schedule: Schedule.spaced("500 millis"),
 			}),
 			Effect.timeout("1 minute"),
 		);
-		return sandbox.id;
+		const started = yield* boat.executeSandboxCommand({
+			sandboxId,
+			command: buildScript,
+			detached: true,
+			env: {
+				REPO: repo,
+				SHA: sha,
+				TAG: tag,
+				BUILD_COMMAND: plan.buildCommand ?? "",
+				START_COMMAND: plan.startCommand ?? "",
+				OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
+			},
+		});
+		if (!("processId" in started)) {
+			return yield* Effect.die("Boat didn’t start the build");
+		}
+		const startedAt = yield* Clock.currentTimeMillis;
+		return { sandboxId, processId: started.processId, startedAt };
 	});
 
-	const start = Effect.fn("Builder.start")(
-		function* ({ deploymentId, repo, sha, tag, plan }: Build) {
-			const sandboxId = yield* startMachine(deploymentId);
-			const started = yield* boat.executeSandboxCommand({
-				sandboxId,
-				command: buildScript,
-				detached: true,
-				env: {
-					REPO: repo,
-					SHA: sha,
-					TAG: tag,
-					BUILD_COMMAND: plan.buildCommand ?? "",
-					START_COMMAND: plan.startCommand ?? "",
-					OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
-				},
-			});
-			if (!("processId" in started)) {
-				return yield* Effect.die("Boat didn’t start the build");
-			}
-			const startedAt = yield* Clock.currentTimeMillis;
-			return { sandboxId, processId: started.processId, startedAt };
-		},
-		Effect.timeoutOrElse({ duration: TIME_LIMIT, orElse: tookTooLong }),
-		Effect.provideContext(context),
-	);
+	const start = Effect.fn("Builder.start")(function* (build: Build) {
+		const sandboxId = yield* createMachine(build.deploymentId).pipe(
+			Effect.timeoutOrElse({ duration: TIME_LIMIT, orElse: tookTooLong }),
+		);
+		return yield* startScript(sandboxId, build).pipe(
+			Effect.timeout("2 minutes"),
+			Effect.onError((cause) =>
+				Cause.hasInterrupts(cause) ? Effect.void : deleteMachine(sandboxId),
+			),
+		);
+	}, Effect.provideContext(context));
 
 	const download = Effect.fnUntraced(function* <E, R>({
 		sandboxId,

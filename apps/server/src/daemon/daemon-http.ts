@@ -93,7 +93,7 @@ const findImage = Effect.fn("findImage")(function* (
 ) {
 	const db = yield* Reader;
 	const [image] = yield* db
-		.select({ id: deployments.id, serverId: servers.id })
+		.select({ id: deployments.id })
 		.from(deployments)
 		.innerJoin(servers, eq(servers.id, deployments.serverId))
 		.where(
@@ -122,7 +122,7 @@ export const ImageHttp = HttpRouter.use((router) =>
 				const path = getImagePath(imagesPath, image.id);
 				if (!(yield* fs.exists(path))) {
 					yield* live
-						.mutation(rebuildImage(image.id, image.serverId))
+						.mutation(rebuildImage(image.id))
 						.pipe(Effect.provideContext(actions));
 					return HttpServerResponse.empty({ status: 404 });
 				}
