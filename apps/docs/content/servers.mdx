@@ -97,7 +97,7 @@ Leave out the server name to switch back to automatic placement:
 folium move api
 ```
 
-Moving a service starts a new deployment on the target server. A repo service is built again from the latest commit on its default branch. If the service has a domain, the old server keeps serving traffic until the domain switches over:
+Moving a service starts a new deployment on the target server. A repo service is built again from the latest commit on its branch. If the service has a domain, the old server keeps serving traffic until the domain switches over:
 
 - Free Folium addresses retire the old deployment 6 minutes after the address is live on the new server.
 - Custom domains reset to **Waiting for DNS** with the new server's IP, and retire the old deployment 1 hour after the domain is live on the new server.
