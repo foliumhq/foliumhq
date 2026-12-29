@@ -46,6 +46,7 @@ export const services = snakeCase.table(
 		kind: text().$type<ServiceKind>().notNull(),
 		source: jsonb().$type<ServiceSource>().notNull(),
 		repoId: bigint({ mode: "number" }),
+		deploysOnPush: boolean().notNull().default(false),
 		userId: text().references(() => users.id, { onDelete: "set null" }),
 		port: integer(),
 		column: doublePrecision().notNull(),

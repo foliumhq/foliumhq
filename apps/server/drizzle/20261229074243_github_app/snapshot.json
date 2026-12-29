@@ -2,7 +2,7 @@
 	"type": "diff",
 	"version": "10",
 	"dialect": "postgres",
-	"id": "4e5b8e70-b580-4607-baba-5b858a00b99e",
+	"id": "1c59aa22-5274-42bb-a60d-fddab4878f92",
 	"prevIds": ["0279e64b-e4bd-4dae-a6e0-60512e6305aa"],
 	"footprints": [
 		{
@@ -38,6 +38,16 @@
 				"s|col|public.services.repo_id",
 				"n|col|public.services.repo_id",
 				"e|col|public.services.repo_id"
+			],
+			"reads": ["n|tbl|public.services", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "services", "deploys_on_push"],
+			"writes": [
+				"s|col|public.services.deploys_on_push",
+				"n|col|public.services.deploys_on_push",
+				"e|col|public.services.deploys_on_push"
 			],
 			"reads": ["n|tbl|public.services", "n|sch|public"]
 		},
@@ -201,6 +211,22 @@
 				"notNull": false,
 				"dimensions": 0,
 				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "services",
+				"name": "deploys_on_push",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "false",
 				"generated": null,
 				"identity": null,
 				"entityType": "columns"

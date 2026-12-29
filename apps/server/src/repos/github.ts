@@ -10,7 +10,6 @@ import {
 	Stream,
 } from "effect";
 import { ServerConfig } from "../config";
-import { GitHubApp } from "../github/github-app";
 import {
 	GitHubClient,
 	noneIfMissing,
@@ -74,7 +73,6 @@ const explainAs =
 
 const make = Effect.gen(function* () {
 	const client = yield* GitHubClient;
-	const gitHubApp = yield* GitHubApp;
 	const { gitHubToken: serverToken } = yield* ServerConfig;
 
 	const ownRepos = yield* Cache.make({
@@ -255,7 +253,8 @@ const make = Effect.gen(function* () {
 		const repoToken = yield* client.getRepoToken(id);
 		const token = Option.orElse(repoToken, () => serverToken);
 		const row = yield* client.get(`/repositories/${id}`, RepoRow, token);
-		if (!row.private) return { row, token };
+		const deploysOnPush = Option.isSome(repoToken);
+		if (!row.private) return { row, token, deploysOnPush };
 		if (Option.isNone(repoToken)) {
 			return yield* new RepoUnreadable({
 				message: `${row.full_name} is private. Add it from GitHub first`,
@@ -266,7 +265,7 @@ const make = Effect.gen(function* () {
 				message: `Your GitHub account can’t read ${row.full_name}`,
 			});
 		}
-		return { row, token };
+		return { row, token, deploysOnPush };
 	});
 
 	const readHead = Effect.fn("GitHub.readHead")(function* ({
@@ -275,19 +274,18 @@ const make = Effect.gen(function* () {
 	}: Source) {
 		return yield* Effect.gen(function* () {
 			const open = yield* openSource(source);
-			const { row, token } = open;
+			const { row, token, deploysOnPush } = open;
 			const commit = yield* findHead(open, branch);
 			if (Option.isNone(commit)) {
 				return yield* new RepoUnreadable({
 					message: `There’s no branch called ${branch} in ${row.full_name}`,
 				});
 			}
-			const hasApp = Option.isSome(yield* gitHubApp.keys);
 			return {
 				repo: row.full_name,
 				repoId: row.id,
 				commit: commit.value,
-				needsInstall: hasApp && token === serverToken,
+				deploysOnPush,
 				cloneToken: row.private ? token : Option.none(),
 			};
 		}).pipe(explainAs(`Couldn’t read ${branch} in ${source.repo}`));

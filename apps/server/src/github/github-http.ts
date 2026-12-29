@@ -12,10 +12,12 @@ import { GitHub } from "../repos/github";
 import { deployPush, Push } from "./deploy-push";
 import { GitHubApp } from "./github-app";
 import { GitHubClient } from "./github-client";
+import { Access, saveAccess } from "./save-access";
 import { makeSetupPage } from "./setup-page";
 
 const STATE_COOKIE = "folium_github_setup";
 
+const decodeAccess = Schema.decodeEffect(Schema.fromJsonString(Access));
 const decodePush = Schema.decodeEffect(Schema.fromJsonString(Push));
 
 export const GitHubHttp = HttpRouter.use((router) =>
@@ -50,9 +52,12 @@ export const GitHubHttp = HttpRouter.use((router) =>
 				if (!(yield* gitHubApp.isFromGitHub(body, signature))) {
 					return HttpServerResponse.empty({ status: 401 });
 				}
+				const json = new TextDecoder().decode(body);
 				if (event === "push") {
-					const push = yield* decodePush(new TextDecoder().decode(body));
-					yield* live.mutation(deployPush(deliveryId, push));
+					yield* live.mutation(deployPush(deliveryId, yield* decodePush(json)));
+				}
+				if (event.startsWith("installation")) {
+					yield* live.mutation(saveAccess(yield* decodeAccess(json)));
 				}
 				return HttpServerResponse.empty();
 			}),

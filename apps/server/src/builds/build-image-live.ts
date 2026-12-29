@@ -63,7 +63,7 @@ export const BuildImageLive = buildImage.toLayer({
 				.read(checkCanBuild())
 				.pipe(Effect.provideService(CurrentUser, { id: source.userId }));
 		}
-		const { repo, repoId, needsInstall, cloneToken, ...head } =
+		const { repo, repoId, deploysOnPush, cloneToken, ...head } =
 			yield* gitHub.readHead(source);
 		const commit = known ?? head.commit;
 		yield* live.mutation(
@@ -77,20 +77,13 @@ export const BuildImageLive = buildImage.toLayer({
 					.update(services)
 					.set({
 						repoId,
+						deploysOnPush,
 						userId: source.userId,
 						source: sql`jsonb_set(${services.source}, '{repo}', to_jsonb(${repo}::text))`,
 					})
 					.where(eq(services.id, serviceId));
 			}),
 		);
-		if (needsInstall) {
-			yield* live.mutation(
-				saveOutput(
-					deploymentId,
-					`Pushes won’t deploy by themselves until you add ${repo} from GitHub`,
-				),
-			);
-		}
 		yield* fs.makeDirectory(imagesPath, { recursive: true });
 		const port = yield* builder.build({
 			repo,
