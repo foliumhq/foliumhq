@@ -4,11 +4,12 @@ import { ProjectsRpc } from "@foliumhq/api/project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, asc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNotNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
+import { previews } from "../db/preview-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
 import { startDeployment } from "../deployments/start-deployment";
@@ -55,6 +56,14 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.leftJoin(servers, eq(servers.id, domains.serverId))
 			.where(eq(services.projectId, projectId))
 			.orderBy(asc(domains.createdAt));
+		const pictures = yield* db
+			.select({
+				serviceId: previews.serviceId,
+				url: sql<string>`'/api/previews/' || ${previews.serviceId} || '?v=' || ${previews.deploymentId}`,
+			})
+			.from(previews)
+			.innerJoin(services, eq(services.id, previews.serviceId))
+			.where(and(eq(services.projectId, projectId), isNotNull(previews.image)));
 		const latest = yield* findLatestDeployments(projectId);
 		const serving = yield* db
 			.select({ serviceId: deployments.serviceId })
@@ -89,6 +98,9 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 					deployment:
 						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
 					isServing: serving.some(({ serviceId }) => serviceId === service.id),
+					previewUrl:
+						pictures.find(({ serviceId }) => serviceId === service.id)?.url ??
+						null,
 				}),
 			),
 			connections: links,

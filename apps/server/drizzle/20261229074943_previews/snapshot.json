@@ -1,0 +1,127 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "bffd0320-3568-471c-9255-b425c754978e",
+	"prevIds": ["0279e64b-e4bd-4dae-a6e0-60512e6305aa"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "previews"],
+			"writes": [
+				"s|tbl|public.previews",
+				"n|tbl|public.previews",
+				"e|tbl|public.previews",
+				"n|rel|public.previews",
+				"n|type|public.previews",
+				"n|rel|public.previews_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "previews"],
+			"writes": [
+				"s|fk|public.previews.previews_service_id_services_id_fkey",
+				"n|fk|public.previews.previews_service_id_services_id_fkey",
+				"e|fk|public.previews.previews_service_id_services_id_fkey",
+				"n|con|public.previews.previews_service_id_services_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.previews",
+				"n|sch|public",
+				"n|tbl|public.services",
+				"n|sch|public",
+				"n|col|public.previews.service_id",
+				"n|col|public.services.id",
+				"e|uniqueness|public.services.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "previews",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "previews",
+				"name": "service_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "previews",
+				"name": "deployment_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "previews",
+				"name": "image",
+				"type": "bytea",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "previews",
+				"name": "previews_service_id_services_id_fkey",
+				"nameExplicit": false,
+				"columns": ["service_id"],
+				"schemaTo": "public",
+				"tableTo": "services",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "previews",
+				"name": "previews_pkey",
+				"columns": ["service_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		}
+	]
+}
