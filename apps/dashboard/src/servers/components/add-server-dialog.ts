@@ -72,6 +72,7 @@ const AddServerDialogMessage = UiSchema.TaggedEnum({
 
 const AddServerDialogEvents = UiSchema.TaggedEnum({
 	RequestedClose: {},
+	StartedRename: {},
 	RequestedRename: { serverId: Schema.String, name: Schema.String },
 });
 
@@ -156,7 +157,10 @@ const AddServerDialogNoDeps = Html.component({
 						),
 					),
 		CompletedCopy: ($, { isCopied }) => $.evolve({ isCopied }),
-		UpdatedServerName: ($, renaming) => $.evolve({ renaming, error: null }),
+		UpdatedServerName: ($, renaming) =>
+			$.evolve({ renaming, error: null }).emit(
+				AddServerDialogEvents.StartedRename(),
+			),
 		SubmittedServerName: ($, { serverId }) => {
 			const { renaming } = $.model;
 			const left = $.evolve({ renaming: null }).run(leaveServerName(serverId));

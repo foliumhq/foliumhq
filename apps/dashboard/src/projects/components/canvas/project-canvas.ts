@@ -46,6 +46,7 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	ClickedServer: { serverId: Schema.String },
 	ClickedAddServer: {},
 	RequestedCloseServerDialog: {},
+	StartedRenameServer: {},
 	RequestedRenameServer: { serverId: Schema.String, name: Schema.String },
 	ChangedServers: {},
 	ClickedAddDomain: {},
@@ -254,6 +255,7 @@ const ProjectCanvasNoDeps = Html.component({
 					menuServiceId: null,
 					error: null,
 				}),
+			StartedRenameServer: () => $.evolve({ error: null }),
 			RequestedRenameServer: ({ serverId, name }) =>
 				AsyncResult.isSuccess($.queries.project)
 					? $.evolve({ error: null }).run(
@@ -511,6 +513,7 @@ const ProjectCanvasNoDeps = Html.component({
 								renameError: model.error,
 							},
 							onEmit: {
+								StartedRename: () => ProjectCanvasMessage.StartedRenameServer(),
 								RequestedRename: ({ serverId, name }) =>
 									ProjectCanvasMessage.RequestedRenameServer({
 										serverId,
