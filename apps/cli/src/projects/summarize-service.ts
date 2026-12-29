@@ -14,6 +14,7 @@ const labels: Record<ServiceStatus, string> = {
 	deploy: "Deploying",
 	start: "Starting",
 	live: "Live",
+	offline: "Offline",
 	failed: "Failed",
 };
 
@@ -30,6 +31,7 @@ export const summarizeService = (service: Service) => {
 		kind: service.kind,
 		status: getServiceStatus(service),
 		isServing: service.isServing,
+		isServerOffline: service.isServerOffline,
 		url: domain === null ? null : `https://${domain}`,
 		error: getServiceError(service),
 		source: service.source,

@@ -68,9 +68,10 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.where(and(isWanted, isNotNull(previews.image)));
 	const latest = yield* findLatestDeployments(projectIds);
 	const serving = yield* db
-		.select({ serviceId: deployments.serviceId })
+		.select({ serviceId: deployments.serviceId, server: servers.status })
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
+		.leftJoin(servers, eq(servers.id, deployments.serverId))
 		.where(and(isWanted, eq(deployments.status, "live")));
 	const reading = yield* db
 		.select()
@@ -91,28 +92,42 @@ export const readProjects = Effect.fn("readProjects")(function* (
 					startCommand,
 					healthPath,
 					...service
-				}) => ({
-					...service,
-					settings: { startCommand, healthPath },
-					position: { column, row },
-					placement: { isAutomatic: isPlacementAutomatic, serverIds },
-					domains: addresses
-						.filter(({ serviceId }) => serviceId === service.id)
-						.map(({ address, ...domain }) => ({
-							...domain,
-							dnsHost: null,
-							records:
-								domain.isFolium || address === null
-									? []
-									: [{ type: "A" as const, name: domain.name, value: address }],
-						})),
-					deployment:
-						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
-					isServing: serving.some(({ serviceId }) => serviceId === service.id),
-					previewUrl:
-						pictures.find(({ serviceId }) => serviceId === service.id)?.url ??
-						null,
-				}),
+				}) => {
+					const copies = serving.filter(
+						({ serviceId }) => serviceId === service.id,
+					);
+					return {
+						...service,
+						settings: { startCommand, healthPath },
+						position: { column, row },
+						placement: { isAutomatic: isPlacementAutomatic, serverIds },
+						domains: addresses
+							.filter(({ serviceId }) => serviceId === service.id)
+							.map(({ address, ...domain }) => ({
+								...domain,
+								dnsHost: null,
+								records:
+									domain.isFolium || address === null
+										? []
+										: [
+												{
+													type: "A" as const,
+													name: domain.name,
+													value: address,
+												},
+											],
+							})),
+						deployment:
+							latest.find(({ serviceId }) => serviceId === service.id) ?? null,
+						isServing: copies.length > 0,
+						isServerOffline:
+							copies.length > 0 &&
+							copies.every(({ server }) => server === "offline"),
+						previewUrl:
+							pictures.find(({ serviceId }) => serviceId === service.id)?.url ??
+							null,
+					};
+				},
 			),
 		connections: findConnections(
 			rows.filter(({ projectId }) => projectId === project.id),

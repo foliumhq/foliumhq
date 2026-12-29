@@ -17,6 +17,7 @@ const statuses: Record<ServiceStatus, ProjectStatus> = {
 	deploy: "deploying",
 	start: "deploying",
 	live: "live",
+	offline: "failed",
 	failed: "failed",
 };
 
@@ -40,6 +41,13 @@ export function summarizeProject(project: Project): ProjectSummary {
 		connections: project.connections,
 	};
 
+	const offline = project.services.find(
+		(service) => getShownStatus(service) === "offline",
+	);
+	if (offline !== undefined) {
+		const detail = `${offline.name}’s server is offline`;
+		return { ...summary, status: "failed", detail };
+	}
 	const failed = services.find(({ status }) => status === "failed");
 	if (failed !== undefined) {
 		return { ...summary, status: "failed", detail: `${failed.name} failed` };

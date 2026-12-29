@@ -39,7 +39,7 @@ Running `folium login` in JSON mode does not block or open a browser. It prints 
 ```json
 {
 	"status": "waiting_for_person",
-	"message": "Ask the person to open url and approve this code, then run next. It waits until they do",
+	"message": "Ask the person to open url and type this code there, then run next. It waits until they do",
 	"url": "https://app.foliumhq.com/device?user_code=XXXXXXXX",
 	"code": "XXXXXXXX",
 	"next": [
@@ -48,7 +48,7 @@ Running `folium login` in JSON mode does not block or open a browser. It prints 
 }
 ```
 
-Give the `url` and `code` to the user so they can approve it in their browser, then run the `next` command. It polls until the user approves and saves credentials to `~/.config/folium/credentials.json`.
+Give the `url` and `code` to the user so they can type the code in their browser, then run the `next` command. The page ignores the code in the link, so a link someone else sends can't approve their login. It polls until the user approves and saves credentials to `~/.config/folium/credentials.json`.
 
 ## Typical deploy and debug loop
 

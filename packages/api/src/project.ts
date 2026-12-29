@@ -80,6 +80,9 @@ export const Service = Schema.Struct({
 	isServing: Schema.Boolean.pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(false)),
 	),
+	isServerOffline: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 	previewUrl: Schema.NullOr(Schema.String).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),

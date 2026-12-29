@@ -23,6 +23,7 @@ import { editVariables } from "./edit-variables";
 import { findCircle } from "./find-circle";
 import {
 	checkMember,
+	checkServers,
 	findDeletedService,
 	findProject,
 	findService,
@@ -117,6 +118,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			isAutomatic === service.isPlacementAutomatic &&
 			(isAutomatic || isSameServer);
 		if (isUnchanged) return { hasChanged: false };
+		yield* checkServers(service.projectId, serverIds);
 
 		const [current] = service.serverIds;
 		const isLeaving = current !== undefined && !serverIds.includes(current);

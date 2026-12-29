@@ -388,6 +388,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							? null
 							: { ...live.deployment, status: "live" },
 					isServing: true,
+					isServerOffline: false,
 				})),
 			);
 		});
@@ -450,6 +451,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								domains: [],
 								deployment: null,
 								isServing: false,
+								isServerOffline: false,
 								previewUrl: null,
 							};
 						}),
