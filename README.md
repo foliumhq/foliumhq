@@ -6,6 +6,7 @@ Bun + Turborepo, scaffolded with [Better T Stack](https://better-t-stack.dev). T
 - `apps/daemon`: `foliumd`, the Rust program that runs on each server and starts its containers. Its types come from `apps/server/src/daemon/protocol.ts`: run `bun run daemon:protocol` in `apps/server` after changing it
 - `apps/dashboard`: the site and the canvas, one [Effect UI](https://effect.website) app, on port 3002. It answers the contract from an in-memory demo (`src/api/services/demo-handlers.ts`) unless you start it with `VITE_BACKEND=live`, which sends `/api`, `/rpc` and `/install` to the server at `API_URL` (default `http://localhost:3000`)
 - `apps/cli`: `folium`, the command line for people and agents, see its [README](apps/cli/README.md)
+- `apps/docs`: the docs, one [Fumadocs](https://fumadocs.dev) site on port 3004. Pages are the MDX files in `content`, and it builds to static files
 - `apps/web`: serves the dashboard build on port 3003 for the browser tests. foliumhq.com itself runs on Folium, deployed from the `apps/dashboard` folder
 - `apps/infra`: the server, database and DNS records Folium itself runs on, as one [Alchemy](https://alchemy.run) file. In `apps/infra`, `bun run plan` shows what would change and `bun run deploy` changes it. Folium's own container isn't in it: Folium deploys that
 - `packages/ui`: the design system, see its [README](packages/ui/README.md)

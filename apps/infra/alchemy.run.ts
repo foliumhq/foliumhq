@@ -130,6 +130,10 @@ export default Alchemy.Stack(
 			...record,
 			name: "www.foliumhq.com",
 		});
+		yield* Cloudflare.DNS.Record("DocsDomain", {
+			...record,
+			name: "docs.foliumhq.com",
+		});
 
 		return {
 			instanceId: server.instanceId,
