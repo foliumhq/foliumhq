@@ -1,0 +1,85 @@
+---
+title: Variables
+description: Manage runtime environment variables and connect services to databases or other services in the same project.
+---
+
+## Editing variables on the canvas
+
+Click a service card and click **Variables**. Paste or edit standard `.env` lines (`NAME=value`), then click **Save and redeploy**.
+
+The **Variables** button is shown for app and image services, not databases.
+
+## Managing variables from the CLI
+
+List variable names without printing secret values:
+
+```bash
+folium env list api
+```
+
+Set or update one or more variables while keeping existing variables and comments intact:
+
+```bash
+folium env set api LOG_LEVEL=debug WORKERS=4
+```
+
+Remove one or more variables:
+
+```bash
+folium env remove api LOG_LEVEL
+```
+
+Save all variables for a service to a local `.env` file (created with mode `0600`; pass `--force` to overwrite an existing file):
+
+```bash
+folium env pull api
+folium env pull api .env.production --force
+```
+
+Replace every variable on a service with the contents of a local `.env` file:
+
+```bash
+folium env push api .env.production
+```
+
+<Callout type="warn" title="env push replaces everything">
+	`folium env push` overwrites the entire variable set on the service with the
+	file you pass. Any variable not in that file is removed.
+</Callout>
+
+<Callout type="warn" title="A change also deploys your latest commit">
+	Changing a variable on a repo service builds it again from the latest commit
+	on its default branch, not from the commit that is live.
+</Callout>
+
+## Format and behavior
+
+- Standard `.env` syntax is supported: `#` comments, optional `export ` prefixes, single/double/backtick quotes, multi-line quoted values, and empty values (`EMPTY=`).
+- Every non-comment line must contain `=`.
+- Saving a change redeploys the service. If a build is already running, that build uses the new variables.
+- Variables are injected at container runtime, not during the repo build.
+- For repo services with a detected port, Folium sets `PORT` to that port last, overriding any `PORT` in your variables.
+
+## Reaching a database or another service
+
+Every service in a project running on the **same server** joins the Docker bridge network `folium-<projectId>` with a DNS alias equal to its service name (for example `postgres`, `redis`, or `api`).
+
+Private networking currently works within a single server; Folium does not route private traffic between different servers yet. If you have multiple servers, keep an app and its database on the same machine:
+
+```bash
+folium servers list
+folium list
+folium move api <server-name>
+```
+
+Folium does not inject `DATABASE_URL` or `REDIS_URL` automatically. Read the generated password on the database's server (see [Databases and Docker images](/databases-and-images#database-passwords)), then set the connection string on your app using the database service's name as the host:
+
+```bash
+# Postgres (default user and database: postgres, port 5432)
+folium env set api DATABASE_URL=postgres://postgres:<password>@postgres:5432/postgres
+
+# Redis (port 6379)
+folium env set api REDIS_URL=redis://:<password>@redis:6379
+```
+
+For service-to-service HTTP calls on the same server, use the target service's name and port (for example `http://api:3000`).
