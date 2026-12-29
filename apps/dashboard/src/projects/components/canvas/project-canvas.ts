@@ -9,6 +9,7 @@ import { Redeploy } from "#deployments/commands/redeploy";
 import { DeploymentsDrawer } from "#deployments/components/deployments-drawer";
 import { AddDomainDialog } from "#domains/components/add-domain-dialog";
 import { SearchRepos } from "#repos/queries/search-repos";
+import { RenameServer } from "#servers/commands/rename-server";
 import { AddServerDialog } from "#servers/components/add-server-dialog";
 import { WatchServers } from "#servers/queries/watch-servers";
 import { WatchSession } from "#session/queries/watch-session";
@@ -45,6 +46,8 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	ClickedServer: { serverId: Schema.String },
 	ClickedAddServer: {},
 	RequestedCloseServerDialog: {},
+	StartedRenameServer: {},
+	RequestedRenameServer: { serverId: Schema.String, name: Schema.String },
 	ChangedServers: {},
 	ClickedAddDomain: {},
 	RequestedCloseDomainDialog: {},
@@ -250,7 +253,19 @@ const ProjectCanvasNoDeps = Html.component({
 					serverDialog: hasOnlineServer ? "another" : "first",
 					hasOfferedServer: true,
 					menuServiceId: null,
+					error: null,
 				}),
+			StartedRenameServer: () => $.evolve({ error: null }),
+			RequestedRenameServer: ({ serverId, name }) =>
+				AsyncResult.isSuccess($.queries.project)
+					? $.evolve({ error: null }).run(
+							RenameServer.make({
+								organizationId: $.queries.project.value.organizationId,
+								serverId,
+								name,
+							}).pipe(reportUnavailable),
+						)
+					: model,
 			RequestedCloseServerDialog: () =>
 				$.evolve({ serverDialog: "closed" as const }),
 			ChangedServers: () => {
@@ -493,8 +508,17 @@ const ProjectCanvasNoDeps = Html.component({
 					model.serverDialog !== "closed" &&
 						AddServerDialog(h, {
 							key: "add-server",
-							props: { organizationId: project.organizationId },
+							props: {
+								organizationId: project.organizationId,
+								renameError: model.error,
+							},
 							onEmit: {
+								StartedRename: () => ProjectCanvasMessage.StartedRenameServer(),
+								RequestedRename: ({ serverId, name }) =>
+									ProjectCanvasMessage.RequestedRenameServer({
+										serverId,
+										name,
+									}),
 								RequestedClose: () =>
 									ProjectCanvasMessage.RequestedCloseServerDialog(),
 							},
@@ -536,6 +560,7 @@ export const ProjectCanvas = ProjectCanvasNoDeps.pipe(
 			MoveService.layer,
 			RemoveImport.layer,
 			Redeploy.layer,
+			RenameServer.layer,
 		),
 	),
 );
