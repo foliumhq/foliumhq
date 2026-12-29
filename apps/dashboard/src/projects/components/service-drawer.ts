@@ -9,7 +9,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { makeTabs } from "effect/ui/kit";
-import { ArrowUpRight, ChevronDown, GitCommitHorizontal } from "lucide";
+import { ArrowUpRight, ChevronDown, GitCommitHorizontal, Trash2 } from "lucide";
 import { CancelDeployment } from "#deployments/commands/cancel-deployment";
 import { DeploymentLog } from "#deployments/components/deployment-log";
 import { WatchDeploymentLogs } from "#deployments/queries/watch-deployment-logs";
@@ -42,6 +42,7 @@ const ServiceDrawerMessage = UiSchema.TaggedEnum({
 	SelectedTab: { tab: DrawerTab, serviceId: Schema.String },
 	ClickedConnect: { serviceId: Schema.String, databaseId: Schema.String },
 	ClickedRedeploy: { serviceId: Schema.String },
+	ClickedDelete: { serviceId: Schema.String },
 	ClickedCancel: { deploymentId: Schema.String },
 	ClickedRawEditor: {},
 });
@@ -50,6 +51,7 @@ const ServiceDrawerEvents = UiSchema.TaggedEnum({
 	Selected: { serviceId: Schema.String },
 	RequestedConnect: { serviceId: Schema.String, databaseId: Schema.String },
 	RequestedRedeploy: { serviceId: Schema.String },
+	RequestedDelete: { serviceId: Schema.String },
 });
 
 function getShown(
@@ -117,6 +119,8 @@ const ServiceDrawerNoDeps = Html.component({
 			$.evolve({ tab: "deployments" as const }).emit(
 				ServiceDrawerEvents.RequestedRedeploy({ serviceId }),
 			),
+		ClickedDelete: ($, { serviceId }) =>
+			$.emit(ServiceDrawerEvents.RequestedDelete({ serviceId })),
 		ClickedCancel: ($, { deploymentId }) =>
 			$.run(
 				CancelDeployment.make({ deploymentId }).pipe(
@@ -285,6 +289,15 @@ const ServiceDrawerNoDeps = Html.component({
 											deploymentId: deployment.id,
 										}),
 									}).children("Cancel"),
+								Button(h, {
+									variant: "ghost",
+									size: "icon",
+									onPress: ServiceDrawerMessage.ClickedDelete({
+										serviceId: shown.id,
+									}),
+								})
+									.attr("aria-label", `Delete ${shown.name}`)
+									.children(Icon(h, { icon: Trash2 })),
 								fold,
 							),
 						),

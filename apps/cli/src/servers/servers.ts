@@ -6,7 +6,9 @@ import { formatTable } from "../format-table";
 import { Output } from "../output";
 import { findOrganization } from "../projects/find-organization";
 import { projectFlag } from "../projects/open-project";
+import { deleteServer } from "./delete";
 import { findServer } from "./find-server";
+import { restoreServer } from "./restore";
 
 const labels: Record<Server["status"], string> = {
 	creating: "Creating",
@@ -97,6 +99,6 @@ const rename = Command.make(
 );
 
 export const servers = Command.make("servers").pipe(
-	Command.withDescription("See, connect and rename servers"),
-	Command.withSubcommands([list, add, rename]),
+	Command.withDescription("See, connect, rename and delete servers"),
+	Command.withSubcommands([list, add, rename, deleteServer, restoreServer]),
 );

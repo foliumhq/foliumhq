@@ -7,6 +7,7 @@ import {
 	getTableColumns,
 	inArray,
 	isNotNull,
+	isNull,
 	sql,
 } from "drizzle-orm";
 import { Effect } from "effect";
@@ -27,7 +28,7 @@ const findConnections = (
 			.map(({ to }) => to);
 		const used = findReferenced(service, project).map(({ id }) => id);
 		return [...new Set([...linked, ...used])]
-			.filter((to) => to !== service.id)
+			.filter((to) => to !== service.id && project.some(({ id }) => id === to))
 			.map((to) => ({ from: service.id, to }));
 	});
 
@@ -36,7 +37,10 @@ export const readProjects = Effect.fn("readProjects")(function* (
 ) {
 	const db = yield* Reader;
 	const projectIds = found.map(({ id }) => id);
-	const isWanted = inArray(services.projectId, projectIds);
+	const isWanted = and(
+		inArray(services.projectId, projectIds),
+		isNull(services.purgeAt),
+	);
 	const rows = yield* db
 		.select()
 		.from(services)

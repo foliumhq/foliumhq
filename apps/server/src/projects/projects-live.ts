@@ -4,10 +4,14 @@ import { summarizeProject } from "@foliumhq/api/summarize-project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, asc, eq, ne } from "drizzle-orm";
-import { Effect } from "effect";
+import { and, asc, eq, gt, ne, sql } from "drizzle-orm";
+import { DateTime, Effect } from "effect";
 import { imports } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
+import { checkPerson } from "../deletion/check-person";
+import { deleteServices } from "../deletion/delete-services";
+import { restoreService } from "../deletion/restore-service";
+import { placeDeployments } from "../deployments/place-deployments";
 import { redeployCurrent } from "../deployments/redeploy-current";
 import { addDatabase } from "./add-database";
 import { addService } from "./add-service";
@@ -17,7 +21,12 @@ import { createProject } from "./create-project";
 import { deployRepo } from "./deploy-repo";
 import { editVariables } from "./edit-variables";
 import { findCircle } from "./find-circle";
-import { checkMember, findProject, findService } from "./find-owned";
+import {
+	checkMember,
+	findDeletedService,
+	findProject,
+	findService,
+} from "./find-owned";
 import { parseVariables } from "./parse-variables";
 import { canMove, findProjectServices } from "./prepare-service";
 import { readProjects } from "./read-projects";
@@ -191,5 +200,42 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		const db = yield* Writer;
 		yield* findService(serviceId);
 		yield* db.update(services).set(position).where(eq(services.id, serviceId));
+	}),
+	DeletedServices: Effect.fn("DeletedServices")(function* ({ projectId }) {
+		const db = yield* Reader;
+		yield* findProject(projectId);
+		const rows = yield* db
+			.select()
+			.from(services)
+			.where(
+				and(
+					eq(services.projectId, projectId),
+					gt(services.purgeAt, sql`now()`),
+				),
+			)
+			.orderBy(asc(services.purgeAt));
+		return rows.flatMap(({ purgeAt, ...service }) =>
+			purgeAt === null
+				? []
+				: [{ ...service, purgeAt: DateTime.fromDateUnsafe(purgeAt) }],
+		);
+	}),
+	DeleteService: Effect.fn("DeleteService")(function* ({ serviceId }) {
+		const { projectId } = yield* findService(serviceId);
+		const { organizationId } = yield* findProject(projectId);
+		yield* deleteServices([serviceId]);
+		yield* placeDeployments(organizationId);
+	}),
+	RestoreService: Effect.fn("RestoreService")(function* ({ serviceId }) {
+		return yield* restoreService(yield* findDeletedService(serviceId));
+	}),
+	PurgeService: Effect.fn("PurgeService")(function* ({ serviceId }) {
+		const db = yield* Writer;
+		yield* checkPerson();
+		yield* findDeletedService(serviceId);
+		yield* db
+			.update(services)
+			.set({ purgeAt: sql`now()` })
+			.where(eq(services.id, serviceId));
 	}),
 });

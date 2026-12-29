@@ -81,7 +81,9 @@ folium servers add
 - Use `folium connect <service> <database>` instead of handling a database's password yourself.
 - Use `folium env list <service>` to check which variable names are set without reading secret values.
 - If you run `folium env pull <service>`, keep the file on disk and do not print its contents into chat logs.
-- Confirm with the user before running `folium env push`, `folium env remove`, `folium domains remove`, `folium projects delete`, or `folium move`, since none of them ask for confirmation.
+- Confirm with the user before running `folium env push`, `folium env remove`, `folium domains remove`, `folium projects delete`, `folium move`, `folium delete`, or `folium servers delete`, since none of them ask for confirmation.
+- `folium delete` and `folium servers delete` can be undone for 7 days with `folium restore` and `folium servers restore`. Only a person can delete for good before that, on the canvas.
+- `folium projects delete` can't be undone. It deletes every service in the project, including deleted ones that could still be restored.
 
 ## Calling the API directly
 

@@ -17,13 +17,18 @@ import {
 	Copy,
 	Pencil,
 	Server as ServerIcon,
+	Trash2,
 } from "lucide";
 import { CopyText } from "#components/copy-text";
+import { formatDay } from "#components/format-day";
 import { OpenUrl } from "#components/open-url";
 import { CreateInstallCommand } from "../commands/create-install-command";
 import { CreateServer } from "../commands/create-server";
+import { RestoreServer } from "../commands/restore-server";
 import { ListServerOffers } from "../queries/list-server-offers";
+import { WatchDeletedServers } from "../queries/watch-deleted-servers";
 import { WatchServers } from "../queries/watch-servers";
+import { DeleteServerDialog, ServerDeletion } from "./delete-server-dialog";
 
 const providerNames: Record<Server["provider"], string> = {
 	vultr: "Vultr",
@@ -64,6 +69,9 @@ const AddServerDialogMessage = UiSchema.TaggedEnum({
 	SucceededCreateInstallCommand: { command: Schema.String },
 	ClickedCopy: {},
 	CompletedCopy: { isCopied: Schema.Boolean },
+	ClickedDelete: { deletion: ServerDeletion },
+	RequestedCloseDelete: {},
+	ClickedRestore: { serverId: Schema.String },
 	UpdatedServerName: { serverId: Schema.String, name: Schema.String },
 	SubmittedServerName: { serverId: Schema.String },
 	PressedEscapeInServerName: { serverId: Schema.String },
@@ -86,6 +94,7 @@ const AddServerDialogNoDeps = Html.component({
 		command: Schema.NullOr(Schema.String),
 		isCopied: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
+		deletion: Schema.NullOr(ServerDeletion),
 		renaming: Schema.NullOr(
 			Schema.Struct({ serverId: Schema.String, name: Schema.String }),
 		),
@@ -98,6 +107,10 @@ const AddServerDialogNoDeps = Html.component({
 			query: WatchServers,
 			args: ({ props }) => ({ organizationId: props.organizationId }),
 		},
+		deleted: {
+			query: WatchDeletedServers,
+			args: ({ props }) => ({ organizationId: props.organizationId }),
+		},
 	},
 }).make({
 	init: ($) =>
@@ -105,6 +118,7 @@ const AddServerDialogNoDeps = Html.component({
 			command: null,
 			isCopied: false,
 			error: null,
+			deletion: null,
 			renaming: null,
 		}).run(
 			CreateInstallCommand.make({
@@ -157,6 +171,21 @@ const AddServerDialogNoDeps = Html.component({
 						),
 					),
 		CompletedCopy: ($, { isCopied }) => $.evolve({ isCopied }),
+		ClickedDelete: ($, { deletion }) => $.evolve({ deletion }),
+		RequestedCloseDelete: ($) => $.evolve({ deletion: null }),
+		ClickedRestore: ($, { serverId }) =>
+			$.evolve({ error: null }).run(
+				RestoreServer.make({ serverId }).pipe(
+					Command.match({
+						onSuccess: () => Component.noop,
+						onFailure: (error) =>
+							AddServerDialogMessage.FailedRequest({
+								reason:
+									error._tag === "Unavailable" ? error.message : UNREACHABLE,
+							}),
+					}),
+				),
+			),
 		UpdatedServerName: ($, renaming) =>
 			$.evolve({ renaming, error: null }).emit(
 				AddServerDialogEvents.StartedRename(),
@@ -177,12 +206,24 @@ const AddServerDialogNoDeps = Html.component({
 			$.evolve({ renaming: null }).run(leaveServerName(serverId)),
 		FailedRequest: ($, { reason }) => $.evolve({ error: reason }),
 	},
-	view: (h, { command, isCopied, error, renaming }) => {
+	view: (h, { command, isCopied, error, deletion, renaming }) => {
+		if (deletion !== null) {
+			return DeleteServerDialog(h, {
+				key: `delete-${deletion.id}`,
+				props: deletion,
+				onEmit: {
+					RequestedClose: () => AddServerDialogMessage.RequestedCloseDelete(),
+				},
+			});
+		}
 		const servers = AsyncResult.isSuccess(h.queries.servers)
 			? h.queries.servers.value
 			: [];
 		const offers = AsyncResult.isSuccess(h.queries.offers)
 			? h.queries.offers.value
+			: [];
+		const deleted = AsyncResult.isSuccess(h.queries.deleted)
+			? h.queries.deleted.value
 			: [];
 		const isCreating = h.isRunning(CreateServer);
 
@@ -253,15 +294,64 @@ const AddServerDialogNoDeps = Html.component({
 											.filter((part) => part !== "")
 											.join(" · "),
 									),
-									h.span
-										.class("row-end")
-										.children(
-											StatusDot(h, { status: serverDots[server.status] }),
-											server.error ?? serverStatuses[server.status],
-										),
+									h.span.class("row-end").children(
+										StatusDot(h, { status: serverDots[server.status] }),
+										server.error ?? serverStatuses[server.status],
+										Button(h, {
+											variant: "ghost",
+											size: "icon",
+											onPress: AddServerDialogMessage.ClickedDelete({
+												deletion: {
+													id: server.id,
+													name: server.name,
+													isForGood: false,
+												},
+											}),
+										})
+											.attr("aria-label", `Delete ${server.name}`)
+											.children(Icon(h, { icon: Trash2 })),
+									),
 								),
 						),
 					),
+				deleted.length > 0 && h.h3.key("deleted").children("Deleted"),
+				deleted.length > 0 &&
+					h.ul
+						.key("deleted-list")
+						.class("dialog-list")
+						.children(
+							deleted.map(({ id, name, purgeAt }) =>
+								h.li
+									.key(id)
+									.class("dialog-row")
+									.children(
+										Icon(h, { icon: ServerIcon }),
+										name,
+										h.small(`Until ${formatDay(purgeAt)}`),
+										h.span.class("row-end").children(
+											Button(h, {
+												variant: "outline",
+												size: "sm",
+												disabled: h.isRunning(RestoreServer),
+												onPress: AddServerDialogMessage.ClickedRestore({
+													serverId: id,
+												}),
+											})
+												.attr("aria-label", `Restore ${name}`)
+												.children("Restore"),
+											Button(h, {
+												variant: "ghost",
+												size: "icon",
+												onPress: AddServerDialogMessage.ClickedDelete({
+													deletion: { id, name, isForGood: true },
+												}),
+											})
+												.attr("aria-label", `Delete ${name} for good`)
+												.children(Icon(h, { icon: Trash2 })),
+										),
+									),
+							),
+						),
 				offers.length > 0 && h.h3.key("create").children("Create one"),
 				h.div
 					.class("dialog-list")
@@ -323,6 +413,8 @@ export const AddServerDialog = AddServerDialogNoDeps.pipe(
 	Component.provide([
 		ListServerOffers.layer,
 		WatchServers.layer,
+		WatchDeletedServers.layer,
+		RestoreServer.layer,
 		CreateServer.layer,
 		CreateInstallCommand.layer,
 	]),

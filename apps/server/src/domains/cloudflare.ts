@@ -146,6 +146,56 @@ const make = Effect.gen(function* () {
 			: call("PUT", `${path}/${existing.id}`, Item, record);
 	});
 
+	const removeRecords = Effect.fnUntraced(function* (
+		zoneId: string,
+		filter: Record<string, string>,
+		tunnelIds: ReadonlyArray<string>,
+	) {
+		const path = `/zones/${zoneId}/dns_records`;
+		const query = new URLSearchParams({ ...filter, per_page: "1000" });
+		const records = yield* call(
+			"GET",
+			`${path}?${query.toString()}`,
+			Schema.Array(DnsRecord),
+		);
+		const addresses = tunnelIds.map(getTunnelAddress);
+		yield* Effect.forEach(
+			records.filter(({ content }) => addresses.includes(content)),
+			({ id }) => call("DELETE", `${path}/${id}`, Schema.Unknown),
+			{ discard: true },
+		);
+	});
+
+	const removeAddress = Effect.fn("Cloudflare.removeAddress")(function* (
+		name: string,
+		ownTunnelIds: ReadonlyArray<string>,
+	) {
+		if (Option.isNone(apps)) return;
+		const zone = yield* findZone();
+		yield* removeRecords(zone.id, { name }, ownTunnelIds);
+	});
+
+	const closeTunnel = Effect.fn("Cloudflare.closeTunnel")(function* (
+		tunnelId: string,
+	) {
+		if (Option.isNone(apps)) return;
+		const { id: zoneId, account } = yield* findZone();
+		const content = getTunnelAddress(tunnelId);
+		yield* removeRecords(zoneId, { content }, [tunnelId]);
+
+		const path = `/accounts/${account.id}/cfd_tunnel`;
+		const query = new URLSearchParams({ uuid: tunnelId, is_deleted: "false" });
+		const open = yield* call(
+			"GET",
+			`${path}?${query.toString()}`,
+			Schema.Array(Item),
+		);
+		for (const { id } of open.filter(({ id }) => id === tunnelId)) {
+			yield* call("DELETE", `${path}/${id}/connections`, Schema.Unknown);
+			yield* call("DELETE", `${path}/${id}`, Schema.Unknown);
+		}
+	});
+
 	const takeScreenshot = Effect.fn("Cloudflare.takeScreenshot")(function* (
 		url: string,
 	) {
@@ -164,7 +214,13 @@ const make = Effect.gen(function* () {
 		return Buffer.from(image);
 	});
 
-	return { openTunnel, pointToTunnel, takeScreenshot };
+	return {
+		openTunnel,
+		pointToTunnel,
+		removeAddress,
+		closeTunnel,
+		takeScreenshot,
+	};
 });
 
 export class Cloudflare extends Context.Service<

@@ -98,7 +98,9 @@ export const BuildImageLive = buildImage.toLayer({
 			if (userId !== null) {
 				yield* live
 					.read(checkCanBuild())
-					.pipe(Effect.provideService(CurrentUser, { id: userId }));
+					.pipe(
+						Effect.provideService(CurrentUser, { id: userId, isAgent: true }),
+					);
 			}
 			const { repo, repoId, deploysOnPush, cloneToken, ...head } =
 				yield* gitHub.readHead({

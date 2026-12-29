@@ -415,6 +415,7 @@ version = "0.1.0"
 dependencies = [
  "bollard",
  "futures-util",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

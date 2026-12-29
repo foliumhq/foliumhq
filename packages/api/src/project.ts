@@ -120,6 +120,14 @@ export const Reference = Schema.Struct({
 });
 export type Reference = typeof Reference.Type;
 
+export const DeletedService = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	kind: ServiceKind,
+	purgeAt: Schema.DateTimeUtcFromMillis,
+});
+export type DeletedService = typeof DeletedService.Type;
+
 export const ProjectSummary = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
@@ -251,5 +259,23 @@ export class ProjectsRpc extends RpcGroup.make(
 	Rpc.make("MoveService", {
 		payload: { serviceId: Schema.String, position: CanvasPosition },
 		error: NotFound,
+	}),
+	LiveRpc.query("DeletedServices", {
+		payload: { projectId: Schema.String },
+		success: Schema.Array(DeletedService),
+		error: NotFound,
+	}),
+	Rpc.make("DeleteService", {
+		payload: { serviceId: Schema.String },
+		error: NotFound,
+	}),
+	Rpc.make("RestoreService", {
+		payload: { serviceId: Schema.String },
+		success: Schema.Struct({ name: Schema.String }),
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	Rpc.make("PurgeService", {
+		payload: { serviceId: Schema.String },
+		error: Schema.Union([NotFound, Unavailable]),
 	}),
 ).middleware(Auth) {}

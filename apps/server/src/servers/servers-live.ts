@@ -4,28 +4,53 @@ import { ServerOffersRpc, ServersRpc } from "@foliumhq/api/server";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, asc, eq, getTableColumns, ne, sql } from "drizzle-orm";
-import { Effect } from "effect";
+import {
+	and,
+	arrayContains,
+	asc,
+	eq,
+	getTableColumns,
+	gt,
+	isNotNull,
+	isNull,
+	ne,
+	type SQL,
+	sql,
+} from "drizzle-orm";
+import { DateTime, Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { ServerConfig } from "../config";
 import { hashToken } from "../daemon/hash-token";
 import { members } from "../db/auth-tables";
 import { installTokens, servers } from "../db/deploy-tables";
+import { projects, services } from "../db/project-tables";
+import { checkPerson } from "../deletion/check-person";
+import { deleteServer } from "../deletion/delete-server";
+import { isOnServer } from "../deletion/is-on-server";
+import { restoreServer } from "../deletion/restore-server";
 import { checkMember } from "../projects/find-owned";
+import { findProjectServices } from "../projects/prepare-service";
+import { resolveVariables } from "../projects/resolve-variables";
 
-const findServer = Effect.fn("findServer")(function* (id: string) {
+const findServer = Effect.fn("findServer")(function* (
+	id: string,
+	condition: SQL,
+) {
 	const db = yield* Reader;
 	const user = yield* CurrentUser;
 	const [server] = yield* db
 		.select(getTableColumns(servers))
 		.from(servers)
 		.innerJoin(members, eq(members.organizationId, servers.organizationId))
-		.where(and(eq(servers.id, id), eq(members.userId, user.id)));
+		.where(and(eq(servers.id, id), eq(members.userId, user.id), condition));
 	if (server === undefined) {
 		return yield* new NotFound({ entity: "server", id });
 	}
 	return server;
 });
+
+const isActive = isNull(servers.purgeAt);
+const isRestorable = gt(servers.purgeAt, sql`now()`);
 
 export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 	Servers: Effect.fn("Servers")(function* ({ organizationId }) {
@@ -34,7 +59,7 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 		return yield* db
 			.select()
 			.from(servers)
-			.where(eq(servers.organizationId, organizationId))
+			.where(and(eq(servers.organizationId, organizationId), isActive))
 			.orderBy(asc(servers.createdAt));
 	}),
 	CreateServer: () =>
@@ -60,7 +85,7 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 		name: input,
 	}) {
 		const db = yield* Writer;
-		const { organizationId } = yield* findServer(serverId);
+		const { organizationId } = yield* findServer(serverId, isActive);
 		const name = input.trim();
 		if (name === "" || name.length > 63) {
 			return yield* new Unavailable({
@@ -74,6 +99,7 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 				and(
 					eq(servers.organizationId, organizationId),
 					eq(servers.name, name),
+					isActive,
 					ne(servers.id, serverId),
 				),
 			);
@@ -83,6 +109,93 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 			});
 		}
 		yield* db.update(servers).set({ name }).where(eq(servers.id, serverId));
+	}),
+	ServerServices: Effect.fn("ServerServices")(function* ({ serverId }) {
+		const db = yield* Reader;
+		const { organizationId } = yield* findServer(serverId, isActive);
+		const others = yield* db
+			.select()
+			.from(servers)
+			.where(
+				and(
+					eq(servers.organizationId, organizationId),
+					ne(servers.id, serverId),
+					eq(servers.status, "online"),
+				),
+			);
+		const hosted = yield* db
+			.select({
+				service: getTableColumns(services),
+				project: projects.name,
+			})
+			.from(services)
+			.innerJoin(projects, eq(projects.id, services.projectId))
+			.where(and(yield* isOnServer(serverId), isNull(services.purgeAt)))
+			.orderBy(asc(services.createdAt));
+		const deletedIds = hosted.flatMap(({ service: { id, volumePath } }) =>
+			volumePath === null ? [] : [id],
+		);
+		return yield* Effect.forEach(
+			hosted,
+			Effect.fnUntraced(function* ({ service, project }) {
+				const { id, name, kind, projectId } = service;
+				if (deletedIds.includes(id)) {
+					return { id, name, kind, project, outcome: "deleted" as const };
+				}
+				const all = yield* findProjectServices(projectId);
+				const kept = all.filter((other) => !deletedIds.includes(other.id));
+				const canStart = yield* resolveVariables(service, kept).pipe(
+					Effect.isSuccess,
+				);
+				const place = others.length > 0 ? "moves" : "waits";
+				return {
+					id,
+					name,
+					kind,
+					project,
+					outcome: canStart ? place : "stops",
+				} as const;
+			}),
+		);
+	}),
+	DeletedServers: Effect.fn("DeletedServers")(function* ({ organizationId }) {
+		const db = yield* Reader;
+		yield* checkMember(organizationId);
+		const rows = yield* db
+			.select()
+			.from(servers)
+			.where(and(eq(servers.organizationId, organizationId), isRestorable))
+			.orderBy(asc(servers.purgeAt));
+		return rows.flatMap(({ purgeAt, ...server }) =>
+			purgeAt === null
+				? []
+				: [{ ...server, purgeAt: DateTime.fromDateUnsafe(purgeAt) }],
+		);
+	}),
+	DeleteServer: Effect.fn("DeleteServer")(function* ({ serverId }) {
+		yield* deleteServer(yield* findServer(serverId, isActive));
+	}),
+	RestoreServer: Effect.fn("RestoreServer")(function* ({ serverId }) {
+		yield* findServer(serverId, isRestorable);
+		yield* restoreServer(serverId);
+	}),
+	PurgeServer: Effect.fn("PurgeServer")(function* ({ serverId }) {
+		const db = yield* Writer;
+		yield* checkPerson();
+		yield* findServer(serverId, isRestorable);
+		yield* db
+			.update(services)
+			.set({ purgeAt: sql`now()` })
+			.where(
+				and(
+					arrayContains(services.serverIds, [serverId]),
+					isNotNull(services.purgeAt),
+				),
+			);
+		yield* db
+			.update(servers)
+			.set({ purgeAt: sql`now()` })
+			.where(eq(servers.id, serverId));
 	}),
 });
 

@@ -1,4 +1,4 @@
-import { DatabaseEngine } from "@foliumhq/api/project";
+import { DatabaseEngine, DeletedService } from "@foliumhq/api/project";
 import { FitFlow, ZoomFlow } from "@foliumhq/ui/flow/flow-commands";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -16,8 +16,11 @@ import { ConnectDatabase } from "../../commands/connect-database";
 import { DeployRepo } from "../../commands/deploy-repo";
 import { MoveService } from "../../commands/move-service";
 import { RemoveImport } from "../../commands/remove-import";
+import { RestoreService } from "../../commands/restore-service";
 import { SetPlacement } from "../../commands/set-placement";
+import { WatchDeletedServices } from "../../queries/watch-deleted-services";
 import { WatchProject } from "../../queries/watch-project";
+import { DeleteServiceDialog, ServiceDeletion } from "../delete-service-dialog";
 import { ProjectMenu } from "../project-menu";
 import { ServiceDrawer } from "../service-drawer";
 import { WorkspaceNotice } from "../workspace-notice";
@@ -29,6 +32,7 @@ import {
 	getScreen,
 	Screen,
 } from "./canvas-layout";
+import { DeletedServices } from "./deleted-services";
 import { RepoPalette } from "./repo-palette";
 import { FlowRef, ServiceCanvas } from "./service-canvas";
 import { Stage } from "./stage";
@@ -52,6 +56,10 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	ChangedServers: {},
 	ClickedConnect: { serviceId: Schema.String, databaseId: Schema.String },
 	ClickedRedeploy: { serviceId: Schema.String },
+	ClickedDelete: { serviceId: Schema.String },
+	ClickedPurge: { service: DeletedService },
+	RequestedCloseDelete: {},
+	ClickedRestore: { serviceId: Schema.String },
 	ChangedProjectMenu: { isActive: Schema.Boolean },
 	RequestedDeploy: {},
 	SelectedDeployment: { serviceId: Schema.String },
@@ -119,6 +127,7 @@ const ProjectCanvasNoDeps = Html.component({
 		menuServiceId: Schema.NullOr(Schema.String),
 		serverDialog: Schema.Literals(["closed", "first", "another"]),
 		hasOfferedServer: Schema.Boolean,
+		deletion: Schema.NullOr(ServiceDeletion),
 		isProjectMenuActive: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 		isPointerCoarse: Schema.Boolean,
@@ -152,6 +161,15 @@ const ProjectCanvasNoDeps = Html.component({
 					? { search: model.search }
 					: undefined,
 		},
+		deleted: {
+			query: WatchDeletedServices,
+			args: ({ model, props, queries }) =>
+				model.isPaletteOpen ||
+				(AsyncResult.isSuccess(queries.project) &&
+					queries.project.value.services.length === 0)
+					? { projectId: props.projectId }
+					: undefined,
+		},
 	},
 }).make({
 	init: () => ({
@@ -161,6 +179,7 @@ const ProjectCanvasNoDeps = Html.component({
 		menuServiceId: null,
 		serverDialog: "closed" as const,
 		hasOfferedServer: false,
+		deletion: null,
 		isProjectMenuActive: false,
 		error: null,
 		isPointerCoarse: false,
@@ -290,6 +309,19 @@ const ProjectCanvasNoDeps = Html.component({
 					),
 				),
 			ClickedRedeploy: ({ serviceId }) => redeploy(serviceId),
+			ClickedDelete: ({ serviceId }) => {
+				const service = services.find(({ id }) => id === serviceId);
+				if (service === undefined) return model;
+				const { id, name, kind } = service;
+				return $.evolve({ deletion: { id, name, kind, isForGood: false } });
+			},
+			ClickedPurge: ({ service: { id, name, kind } }) =>
+				$.evolve({ deletion: { id, name, kind, isForGood: true } }),
+			RequestedCloseDelete: () => $.evolve({ deletion: null }),
+			ClickedRestore: ({ serviceId }) =>
+				$.evolve({ isPaletteOpen: false, search: "", error: null }).run(
+					RestoreService.make({ serviceId }).pipe(reportUnavailable),
+				),
 			ChangedProjectMenu: ({ isActive }) =>
 				$.evolve({ isProjectMenuActive: isActive }),
 			RequestedDeploy: () => {
@@ -364,6 +396,7 @@ const ProjectCanvasNoDeps = Html.component({
 			model.menuServiceId !== null ||
 			props.stage !== "preview") &&
 			model.serverDialog === "closed" &&
+			model.deletion === null &&
 			!model.isProjectMenuActive &&
 			HtmlSubscription.shortcuts([
 				{ key: "Escape", message: ProjectCanvasMessage.PressedEscape() },
@@ -455,6 +488,17 @@ const ProjectCanvasNoDeps = Html.component({
 											ProjectCanvasMessage.ClickedRepo({ repo }),
 										onPressDatabase: (engine) =>
 											ProjectCanvasMessage.ClickedDatabase({ engine }),
+										children: [
+											DeletedServices(h, {
+												services: AsyncResult.isSuccess(h.queries.deleted)
+													? h.queries.deleted.value
+													: [],
+												onPressRestore: (serviceId) =>
+													ProjectCanvasMessage.ClickedRestore({ serviceId }),
+												onPressPurge: (service) =>
+													ProjectCanvasMessage.ClickedPurge({ service }),
+											}),
+										],
 									})
 								: ServiceCanvas(h, {
 										project,
@@ -507,6 +551,8 @@ const ProjectCanvasNoDeps = Html.component({
 									}),
 								RequestedRedeploy: ({ serviceId }) =>
 									ProjectCanvasMessage.ClickedRedeploy({ serviceId }),
+								RequestedDelete: ({ serviceId }) =>
+									ProjectCanvasMessage.ClickedDelete({ serviceId }),
 							},
 						}),
 					model.serverDialog !== "closed" &&
@@ -525,6 +571,15 @@ const ProjectCanvasNoDeps = Html.component({
 									}),
 								RequestedClose: () =>
 									ProjectCanvasMessage.RequestedCloseServerDialog(),
+							},
+						}),
+					model.deletion !== null &&
+						DeleteServiceDialog(h, {
+							key: `delete-${model.deletion.id}`,
+							props: model.deletion,
+							onEmit: {
+								RequestedClose: () =>
+									ProjectCanvasMessage.RequestedCloseDelete(),
 							},
 						}),
 				);
@@ -546,6 +601,8 @@ export const ProjectCanvas = ProjectCanvasNoDeps.pipe(
 			SetPlacement.layer,
 			MoveService.layer,
 			RemoveImport.layer,
+			RestoreService.layer,
+			WatchDeletedServices.layer,
 			Redeploy.layer,
 			RenameServer.layer,
 		),

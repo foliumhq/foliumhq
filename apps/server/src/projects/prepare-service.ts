@@ -1,5 +1,5 @@
 import { Reader } from "@foliumhq/live/live";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { servers } from "../db/deploy-tables";
 import { services } from "../db/project-tables";
@@ -20,7 +20,7 @@ export const findProjectServices = Effect.fn("findProjectServices")(function* (
 	return yield* db
 		.select()
 		.from(services)
-		.where(eq(services.projectId, projectId))
+		.where(and(eq(services.projectId, projectId), isNull(services.purgeAt)))
 		.orderBy(asc(services.createdAt));
 });
 

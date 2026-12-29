@@ -32,7 +32,10 @@ export const PreviewHttp = HttpRouter.use((router) =>
 				if (session === null) return HttpServerResponse.empty({ status: 401 });
 
 				const image = yield* live.read(findPreview(serviceId)).pipe(
-					Effect.provideService(CurrentUser, { id: session.user.id }),
+					Effect.provideService(CurrentUser, {
+						id: session.user.id,
+						isAgent: session.session.isCli,
+					}),
 					Effect.catchTag("NotFound", () => Effect.succeed(null)),
 				);
 				if (image === null) return HttpServerResponse.empty({ status: 404 });

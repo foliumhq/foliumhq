@@ -1,5 +1,5 @@
 import { Writer } from "@foliumhq/live/live";
-import { eq, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import { gitHubDeliveries } from "../db/github-tables";
 import { services } from "../db/project-tables";
@@ -54,7 +54,9 @@ export const deployPush = Effect.fn("deployPush")(function* (
 	const found = yield* db
 		.select()
 		.from(services)
-		.where(eq(services.repoId, push.repository.id));
+		.where(
+			and(eq(services.repoId, push.repository.id), isNull(services.purgeAt)),
+		);
 	const apps = found.flatMap(({ id, projectId, source }) =>
 		source._tag === "Repo" && push.ref === `refs/heads/${source.branch}`
 			? { id, projectId, folder: source.directory }

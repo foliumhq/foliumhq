@@ -26,6 +26,7 @@ const makeService = (
 	userId: null,
 	startCommand: null,
 	healthPath: null,
+	purgeAt: null,
 	plan: null,
 	createdAt: DateTime.toDate(DateTime.makeUnsafe(0)),
 	...values,

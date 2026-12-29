@@ -19,6 +19,7 @@ import {
 } from "./daemon/daemon-http";
 import { DashboardHttp } from "./dashboard-http";
 import { Database } from "./db/database";
+import { PurgeDeleted } from "./deletion/purge-deleted";
 import { AppLogs } from "./deployments/app-logs";
 import {
 	DeploymentLogsLive,
@@ -68,6 +69,7 @@ const Rpc = RpcServer.layerHttp({
 
 const Http = HttpApiBuilder.layer(Api).pipe(
 	Layer.provide([HealthHttp, RegisterHttp]),
+	Layer.provide(BuildImageLive),
 	HttpRouter.provideRequest(CheckHostnameLive),
 );
 
@@ -89,6 +91,7 @@ export const Routes = Layer.mergeAll(
 	StrandedDeployments,
 	StuckDeployments,
 	DomainChecks,
+	PurgeDeleted,
 	PreviewHttp,
 	Previews,
 	Rpc,

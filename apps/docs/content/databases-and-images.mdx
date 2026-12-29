@@ -32,6 +32,10 @@ Databases stay private: Folium never assigns them a free address, and the canvas
 
 Databases stay on the server that holds their volume. Moving a database to another server is not supported yet.
 
+Deleting a database stops it and keeps its volume for 7 days. Restore it in that time, from **Add** or with `folium restore`, and its data is back. After that, the volume is removed too.
+
+An app that uses the database can't deploy while it's deleted, and says so. Restoring the database deploys the app again.
+
 <Callout type="warn" title="Folium doesn't back up databases">
 	The volume on that server is the only copy of your data. Set up your own
 	backups, for example with `pg_dump`, before you store anything you can't lose.

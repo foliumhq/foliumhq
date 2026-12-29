@@ -56,6 +56,7 @@ Running the install script changes the following on your machine:
 | `/etc/folium/env`                     | Created with `umask 077` (root-only). Stores `FOLIUM_URL` and the one-time `FOLIUM_TOKEN`.                           |
 | `/etc/systemd/system/foliumd.service` | Systemd unit started after `docker.service` and `network-online.target`, set to `Restart=always` (`RestartSec=5`).   |
 | `/var/lib/folium/credential`          | Mode `0600` file holding the server's permanent credential after registration (override folder with `FOLIUM_STATE`). |
+| `/var/lib/folium/used-token`          | The last install token, so a new install command is noticed.                                                         |
 
 Once connected, `foliumd` manages these Docker resources on the machine:
 
@@ -108,3 +109,14 @@ Moving a service starts a new deployment on the target server. A repo service is
 	first deployed. Pinning a database to another server is rejected because its
 	data would stay behind on the original machine.
 </Callout>
+
+## Deleting a server
+
+In the **Servers** dialog, click the bin next to a server, or run `folium servers delete`. Folium shows what runs on it first:
+
+- **Apps and images** stop, then start on another online server, or wait until there is one. An app from a repo is built again first, so it's down until that finishes.
+- **Databases** are deleted with the server, because their data is only there. An app that uses one stops until you restore it.
+
+The server stops running your services, and its volumes stay on its disk. For 7 days you can restore it, with its databases, from the same dialog or with `folium servers restore`. After that, Folium forgets it and can no longer remove what is on the machine.
+
+To connect the machine again, run a new install command on it. Within the 7 days it comes back as the same server, with its databases. Later, it's a new server.

@@ -20,6 +20,9 @@
 					"type": "integer",
 					"minimum": -9007199254740991,
 					"maximum": 9007199254740991
+				},
+				"previousCredentialHash": {
+					"anyOf": [{ "type": "string" }, { "type": "null" }]
 				}
 			},
 			"required": [
@@ -119,6 +122,12 @@
 					}
 				},
 				"tunnelToken": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"removedVolumes": {
+					"anyOf": [
+						{ "type": "array", "items": { "type": "string" } },
+						{ "type": "null" }
+					]
+				},
 				"watchedLogs": {
 					"anyOf": [
 						{ "type": "array", "items": { "type": "string" } },
@@ -160,6 +169,15 @@
 						"_tag": { "type": "string", "enum": ["PortsTaken"] }
 					},
 					"required": ["_tag"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["VolumeRemoved"] },
+						"serviceId": { "type": "string" }
+					},
+					"required": ["_tag", "serviceId"],
 					"additionalProperties": false
 				},
 				{

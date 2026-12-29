@@ -1,7 +1,7 @@
 import { Reader } from "@foliumhq/live/live";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
-import { deployments } from "../db/deploy-tables";
+import { deployments, servers, volumeRemovals } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
 import { services } from "../db/project-tables";
 import { parseVariables } from "../projects/parse-variables";
@@ -34,6 +34,20 @@ export const findDesired = Effect.fn("findDesired")(function* (
 	serverId: string,
 ) {
 	const db = yield* Reader;
+	const [server] = yield* db
+		.select()
+		.from(servers)
+		.where(eq(servers.id, serverId));
+	if (server === undefined) return null;
+	if (server.purgeAt !== null) {
+		return { serverId, workloads: [], tunnelToken: null };
+	}
+
+	const removals = yield* db
+		.select()
+		.from(volumeRemovals)
+		.where(eq(volumeRemovals.serverId, serverId))
+		.orderBy(asc(volumeRemovals.serviceId));
 	const [tunnel] = yield* db
 		.select()
 		.from(tunnels)
@@ -103,5 +117,10 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			return [workload];
 		},
 	);
-	return { serverId, workloads, tunnelToken: tunnel?.token ?? null };
+	return {
+		serverId,
+		workloads,
+		tunnelToken: tunnel?.token ?? null,
+		removedVolumes: removals.map(({ serviceId }) => serviceId),
+	};
 });

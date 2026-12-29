@@ -2,6 +2,7 @@ use std::{collections::HashMap, net::SocketAddr, time::Duration};
 
 use bollard::{
     Docker,
+    errors::Error,
     models::{
         ContainerCreateBody, ContainerInspectResponse, EndpointSettings, HostConfig,
         HostConfigLogConfig, NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
@@ -9,7 +10,7 @@ use bollard::{
     query_parameters::{
         CreateContainerOptionsBuilder, CreateImageOptionsBuilder, InspectImageOptions,
         ListContainersOptionsBuilder, ListImagesOptionsBuilder, LogsOptionsBuilder,
-        RemoveContainerOptionsBuilder, RemoveImageOptions,
+        RemoveContainerOptionsBuilder, RemoveImageOptions, RemoveVolumeOptionsBuilder,
     },
 };
 use futures_util::{StreamExt, TryStreamExt};
@@ -47,10 +48,39 @@ pub fn get_network(workload: &Workload) -> String {
     format!("folium-{}", workload.project_id)
 }
 
+fn get_volume(service_id: &str) -> String {
+    format!("folium-{service_id}")
+}
+
 pub async fn remove_container(docker: &Docker, id: &str) -> Result<()> {
     let options = RemoveContainerOptionsBuilder::new().force(true).build();
     docker.remove_container(id, Some(options)).await?;
     Ok(())
+}
+
+fn has_status(error: &Error, expected: u16) -> bool {
+    matches!(error, Error::DockerResponseServerError { status_code, .. } if *status_code == expected)
+}
+
+async fn stop_and_remove(docker: &Docker, id: &str) -> Result<()> {
+    match docker.stop_container(id, None).await {
+        Err(error) if !has_status(&error, 404) => return Err(error.into()),
+        _ => {}
+    }
+    let options = RemoveContainerOptionsBuilder::new().force(true).build();
+    match docker.remove_container(id, Some(options)).await {
+        Err(error) if !has_status(&error, 404) && !has_status(&error, 409) => {
+            return Err(error.into());
+        }
+        _ => {}
+    }
+    for _ in 0..30 {
+        match docker.inspect_container(id, None).await {
+            Err(error) if has_status(&error, 404) => return Ok(()),
+            _ => sleep(Duration::from_secs(1)).await,
+        }
+    }
+    Err("The previous container didn’t go away.".into())
 }
 
 async fn list_labels(docker: &Docker) -> Result<Vec<(String, HashMap<String, String>)>> {
@@ -95,13 +125,37 @@ async fn remove_unwanted(
         images.retain(|image| !wanted.iter().any(|workload| workload.image == *image));
     }
     for (id, _) in containers {
-        docker.stop_container(&id, None).await?;
-        remove_container(docker, &id).await?;
+        stop_and_remove(docker, &id).await?;
     }
     for image in images {
         docker
             .remove_image(&image, None::<RemoveImageOptions>, None)
             .await?;
+    }
+    Ok(())
+}
+
+async fn remove_volumes(
+    docker: &Docker,
+    desired: &ProtocolDesired,
+    reports: &Reports,
+) -> Result<()> {
+    for service_id in desired.removed_volumes.iter().flatten() {
+        let is_running = desired
+            .workloads
+            .iter()
+            .any(|workload| workload.service_id == *service_id);
+        if is_running {
+            continue;
+        }
+        let volume = get_volume(service_id);
+        let options = RemoveVolumeOptionsBuilder::new().force(true).build();
+        match docker.remove_volume(&volume, Some(options)).await {
+            Ok(()) => reports.send(Report::VolumeRemoved {
+                service_id: service_id.clone(),
+            })?,
+            Err(error) => eprintln!("Couldn’t remove {volume}: {error}"),
+        }
     }
     Ok(())
 }
@@ -116,7 +170,8 @@ pub async fn keep_applied(
         let latest = desired.borrow_and_update().clone();
         let applied = async {
             proxy.apply(&docker, &latest, &reports).await?;
-            remove_unwanted(&docker, &latest, &desired).await
+            remove_unwanted(&docker, &latest, &desired).await?;
+            remove_volumes(&docker, &latest, &reports).await
         };
         let retry_seconds = match applied.await {
             Ok(()) => 60,
@@ -242,8 +297,7 @@ pub async fn pull(docker: &Docker, image: &str) -> Result<()> {
 async fn remove_previous(docker: &Docker, workload: &Workload) -> Result<()> {
     for (id, labels) in list_labels(docker).await? {
         if labels.get(SERVICE_LABEL) == Some(&workload.service_id) {
-            docker.stop_container(&id, None).await?;
-            remove_container(docker, &id).await?;
+            stop_and_remove(docker, &id).await?;
         }
     }
     Ok(())
@@ -277,7 +331,7 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
             (SERVICE_LABEL.into(), workload.service_id.clone()),
         ])),
         host_config: Some(HostConfig {
-            binds: volume.map(|path| vec![format!("folium-{}:{path}", workload.service_id)]),
+            binds: volume.map(|path| vec![format!("{}:{path}", get_volume(&workload.service_id))]),
             log_config: Some(HostConfigLogConfig {
                 typ: Some("json-file".into()),
                 config: Some(HashMap::from([

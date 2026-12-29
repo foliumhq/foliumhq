@@ -23,9 +23,17 @@ import { SecureRandom } from "effect/crypto";
 import { demoRepos, demoState } from "./demo-state";
 import { editDemoVariables, parseDemoVariables } from "./demo-variables";
 
+type DemoServer = Server & { organizationId: string };
+
 export type DemoState = {
 	projects: ReadonlyArray<Project>;
-	servers: ReadonlyArray<Server & { organizationId: string }>;
+	servers: ReadonlyArray<DemoServer>;
+	deletedServices: ReadonlyArray<{
+		projectId: string;
+		service: Service;
+		purgeAt: DateTime.Utc;
+	}>;
+	deletedServers: ReadonlyArray<{ server: DemoServer; purgeAt: DateTime.Utc }>;
 	logs: ReadonlyMap<string, ReadonlyArray<LogLine>>;
 	variables: ReadonlyMap<string, string>;
 	deploymentCount: number;
@@ -197,6 +205,52 @@ function withNewDeployment(
 			createdAt,
 		},
 	}));
+}
+
+function withoutServices(
+	state: DemoState,
+	serviceIds: ReadonlyArray<string>,
+	purgeAt: DateTime.Utc,
+): DemoState {
+	return {
+		...state,
+		deletedServices: [
+			...state.deletedServices,
+			...state.projects.flatMap(({ id: projectId, services }) =>
+				services
+					.filter(({ id }) => serviceIds.includes(id))
+					.map((service) => ({ projectId, service, purgeAt })),
+			),
+		],
+		projects: state.projects.map((project) => ({
+			...project,
+			services: project.services.filter(({ id }) => !serviceIds.includes(id)),
+		})),
+	};
+}
+
+function withRestoredServices(
+	state: DemoState,
+	serviceIds: ReadonlyArray<string>,
+): DemoState {
+	const restored = state.deletedServices.filter(({ service }) =>
+		serviceIds.includes(service.id),
+	);
+	return {
+		...state,
+		deletedServices: state.deletedServices.filter(
+			(entry) => !restored.includes(entry),
+		),
+		projects: state.projects.map((project) => ({
+			...project,
+			services: [
+				...project.services,
+				...restored
+					.filter(({ projectId }) => projectId === project.id)
+					.map(({ service }) => service),
+			],
+		})),
+	};
 }
 
 export const DemoHandlers = FoliumRpc.toLayer(
@@ -525,6 +579,23 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				);
 			}
 		});
+
+		const inSevenDays = Effect.map(DateTime.now, DateTime.add({ days: 7 }));
+
+		const restoreServices = Effect.fnUntraced(function* (
+			serviceIds: ReadonlyArray<string>,
+		) {
+			yield* SubscriptionRef.update(state, (current) =>
+				withRestoredServices(current, serviceIds),
+			);
+			for (const id of serviceIds) {
+				const { service } = yield* findService(id);
+				yield* startDeployment(id, service.deployment?.commit ?? null);
+			}
+		});
+
+		const isOnServer = (serverId: string) => (service: Service) =>
+			service.placement.serverIds.includes(serverId);
 
 		return FoliumRpc.of({
 			Session: () =>
@@ -871,6 +942,120 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						...project,
 						imports: project.imports.filter(({ id }) => id !== importId),
 					})),
+				})),
+			DeletedServices: ({ projectId }) =>
+				watch(({ deletedServices }) =>
+					deletedServices
+						.filter((entry) => entry.projectId === projectId)
+						.map(({ service, purgeAt }) => ({ ...service, purgeAt })),
+				),
+			DeleteService: Effect.fnUntraced(function* ({ serviceId }) {
+				yield* findService(serviceId);
+				yield* FiberMap.remove(fibers, serviceId);
+				const purgeAt = yield* inSevenDays;
+				yield* SubscriptionRef.update(state, (current) =>
+					withoutServices(current, [serviceId], purgeAt),
+				);
+			}),
+			RestoreService: Effect.fnUntraced(function* ({ serviceId }) {
+				yield* restoreServices([serviceId]);
+				const { service } = yield* findService(serviceId);
+				return { name: service.name };
+			}),
+			PurgeService: ({ serviceId }) =>
+				SubscriptionRef.update(state, (current) => ({
+					...current,
+					deletedServices: current.deletedServices.filter(
+						({ service }) => service.id !== serviceId,
+					),
+				})),
+			ServerServices: ({ serverId }) =>
+				watch(({ projects }) =>
+					projects.flatMap((project) =>
+						project.services
+							.filter(isOnServer(serverId))
+							.map(({ id, name, kind }) => ({
+								id,
+								name,
+								kind,
+								project: project.name,
+								outcome:
+									kind === "database"
+										? ("deleted" as const)
+										: ("moves" as const),
+							})),
+					),
+				),
+			DeletedServers: ({ organizationId }) =>
+				watch(({ deletedServers }) =>
+					deletedServers
+						.filter(({ server }) => server.organizationId === organizationId)
+						.map(({ server, purgeAt }) => ({ ...server, purgeAt })),
+				),
+			DeleteServer: Effect.fnUntraced(function* ({ serverId }) {
+				const purgeAt = yield* inSevenDays;
+				const { projects } = yield* SubscriptionRef.get(state);
+				const hosted = projects
+					.flatMap(({ services }) => services)
+					.filter(isOnServer(serverId));
+				const databases = hosted.filter(({ kind }) => kind === "database");
+				const apps = hosted.filter(({ kind }) => kind !== "database");
+				yield* SubscriptionRef.update(state, (current) => {
+					const next = withoutServices(
+						current,
+						databases.map(({ id }) => id),
+						purgeAt,
+					);
+					return {
+						...next,
+						servers: next.servers.filter(({ id }) => id !== serverId),
+						deletedServers: [
+							...next.deletedServers,
+							...next.servers
+								.filter(({ id }) => id === serverId)
+								.map((server) => ({ server, purgeAt })),
+						],
+					};
+				});
+				for (const { id, deployment } of apps) {
+					yield* SubscriptionRef.update(state, (current) =>
+						withService(current, id, (service) => ({
+							...service,
+							placement: { isAutomatic: true, serverIds: [] },
+						})),
+					);
+					yield* startDeployment(id, deployment?.commit ?? null);
+				}
+			}),
+			RestoreServer: Effect.fnUntraced(function* ({ serverId }) {
+				const { deletedServices } = yield* SubscriptionRef.get(state);
+				yield* SubscriptionRef.update(state, (current) => ({
+					...current,
+					servers: [
+						...current.servers,
+						...current.deletedServers
+							.filter(({ server }) => server.id === serverId)
+							.map(({ server }) => server),
+					],
+					deletedServers: current.deletedServers.filter(
+						({ server }) => server.id !== serverId,
+					),
+				}));
+				yield* restoreServices(
+					deletedServices
+						.filter(({ service }) => isOnServer(serverId)(service))
+						.map(({ service }) => service.id),
+				);
+			}),
+			PurgeServer: ({ serverId }) =>
+				SubscriptionRef.update(state, (current) => ({
+					...current,
+					deletedServers: current.deletedServers.filter(
+						({ server }) => server.id !== serverId,
+					),
+					deletedServices: current.deletedServices.filter(
+						({ service }) => !isOnServer(serverId)(service),
+					),
 				})),
 			RemoveDomain: ({ domainId }) =>
 				SubscriptionRef.update(state, (current) => ({
