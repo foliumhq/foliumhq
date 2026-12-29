@@ -1,0 +1,74 @@
+---
+title: Databases and Docker images
+description: Run Postgres or Redis on your own server, or deploy any Docker image to your servers.
+---
+
+## Databases
+
+Folium can run **Postgres** and **Redis** directly on your servers as private services with persistent Docker volumes.
+
+| Engine     | Docker image         | Port   | Volume mount          | Password variable   |
+| ---------- | -------------------- | ------ | --------------------- | ------------------- |
+| `postgres` | `postgres:18-alpine` | `5432` | `/var/lib/postgresql` | `POSTGRES_PASSWORD` |
+| `redis`    | `redis:8-alpine`     | `6379` | `/data`               | `REDIS_PASSWORD`    |
+
+### Add a database
+
+- **Canvas**: Open an empty project or click **Add** in the top bar, then click **Postgres** or **Redis**.
+- **CLI**:
+
+```bash
+folium add postgres
+folium add redis
+```
+
+If a service with that name already exists in the project, Folium appends a number (`postgres-2`, `postgres-3`).
+
+### Storage and redeploys
+
+Each database mounts a named Docker volume (`folium-<serviceId>`) on the server where it first deploys. On redeploy, `foliumd` stops and removes the previous container before starting the new one so the volume is never opened by two containers at once. The database is down for that moment.
+
+Databases stay private: Folium never assigns them a free address, and the canvas hides domain controls for them.
+
+Databases stay on the server that holds their volume. Moving a database to another server is not supported yet.
+
+<Callout type="warn" title="Folium doesn't back up databases">
+	The volume on that server is the only copy of your data. Set up your own
+	backups, for example with `pg_dump`, before you store anything you can't lose.
+</Callout>
+
+### Database passwords
+
+When you add a database, Folium generates a random 48-character hex password and passes it to the container (`POSTGRES_PASSWORD` for Postgres, and `redis-server --requirepass <password>` for Redis).
+
+Folium does not show the password in the canvas or CLI yet. To read it, SSH into the server running the database and inspect the container's environment:
+
+```bash
+docker ps --filter name=folium-postgres --format '{{.Names}}'
+docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' <container-name>
+```
+
+For Postgres, the default user and database are both `postgres`. See [Variables](/variables#reaching-a-database-or-another-service) for how to wire the connection string into your app.
+
+## Docker images
+
+You can deploy any public Docker image using the CLI (the canvas **Add** palette currently lists GitHub repos, Postgres, and Redis).
+
+```bash
+folium add nginx:latest
+folium add ghcr.io/acme/worker:2
+```
+
+If you omit a tag, `foliumd` pulls `:latest`. The service name is taken from the image name without the registry path or tag (for example `worker` from `ghcr.io/acme/worker:2`).
+
+### Ports and domains for Docker images
+
+When `foliumd` starts an image container, it runs the same [health check](/repos#start-command-and-health-check) as for a repo, on the lowest `EXPOSE` TCP port declared in the image. A server that doesn't speak HTTP passes once its port opens. If the image exposes no TCP ports, the deployment goes live after a few seconds, as long as the container stays running.
+
+Image services can't have a domain or a persistent volume yet, so anything they write to disk is lost on the next deployment.
+
+To pass configuration to an image container, set environment [variables](/variables) on the service:
+
+```bash
+folium env set worker CONCURRENCY=4
+```

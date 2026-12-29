@@ -1,0 +1,132 @@
+---
+title: Deploying a repo
+description: How Folium detects apps in public GitHub repos and monorepos, runs builds, handles ports, and streams logs.
+---
+
+## Deploying from GitHub
+
+Folium deploys **public** GitHub repositories from their default branch's latest commit. Push your commits to GitHub before deploying; Folium does not upload uncommitted or unpushed local files.
+
+On the canvas, open the **Deploy a repo** palette (shown on an empty project, or click **Add** in the top bar), search and click a repo, or paste a GitHub address and press Enter.
+
+From the CLI, run `folium deploy` inside a git repo whose `origin` remote points to GitHub, or pass the repo explicitly:
+
+```bash
+folium deploy
+folium deploy owner/name
+folium deploy https://github.com/owner/name
+```
+
+Accepted formats are `owner/name`, `https://github.com/owner/name`, `git@github.com:owner/name.git`, or a GitHub folder URL ending in `/tree/<branch>/<folder>`.
+
+## What gets detected
+
+When you deploy a whole repository, Folium inspects its file tree in this order:
+
+1. **Root `Dockerfile`**: If a `Dockerfile` exists at the repository root and you did not point at a specific subfolder, Folium creates one `api` service and builds it directly with `docker buildx build`.
+2. **`package.json` apps**: Otherwise, Folium reads up to 50 `package.json` files up to three directories deep (skipping `node_modules`).
+3. **Other languages**: If there is no root `Dockerfile` and no `package.json`, Folium creates one `api` service and lets Railpack detect the runtime during the build.
+
+### JavaScript and TypeScript frameworks
+
+Folium detects the package manager from the lockfile at the repository root:
+
+| Lockfile                  | Package manager | Runtime |
+| ------------------------- | --------------- | ------- |
+| `bun.lock` or `bun.lockb` | Bun             | Bun     |
+| `pnpm-lock.yaml`          | pnpm            | Node    |
+| `yarn.lock`               | Yarn            | Node    |
+| None of the above         | npm             | Node    |
+
+For each `package.json`, Folium checks `dependencies` and `devDependencies` in order:
+
+- **Site (`site`)**: `next` (Next.js), `nuxt` (Nuxt), `@sveltejs/kit` (SvelteKit), `@tanstack/react-start` (TanStack Start), `astro` (Astro), `vite` (Vite).
+- **API (`api`)**: `hono` (Hono), `elysia` (Elysia), `fastify` (Fastify), `express` (Express), `effect` (Effect).
+
+A package becomes a deployable service only if it has a `start` script, or if it is a `site` framework with a `build` script. Packages without those scripts, such as shared libraries, are skipped.
+
+A `site` with no `start` script runs like this:
+
+- **Nuxt, SvelteKit, TanStack Start and Astro with `@astrojs/node`** start the server their build makes.
+- **Everything else** is served as static files from `<folder>/dist`. SvelteKit with `adapter-static` uses `build`, and `nuxt generate` uses `.output/public`.
+
+If Folium guesses wrong, set a [start command](#start-command-and-health-check).
+
+Services detected as `site` automatically get a [free Folium address](/domains#free-folium-addresses) when the control plane has an apps domain configured. Services detected as `api` (including `Dockerfile` and non-JS repos) stay private until you attach a [custom domain](/domains#your-own-domain).
+
+## Monorepos and subfolders
+
+If a repository contains deployable apps inside subdirectories, Folium ignores the root `package.json` and creates one service per app, using workspace commands (`bun run --filter`, `pnpm --filter`, `yarn workspace`, or `npm run --workspace`) for its `build` and `start` scripts.
+
+When a monorepo produces multiple services and has a single `site` or a single `api`, Folium names them `site` and `api`. If there is one `api` and one or more `site` services, Folium connects each site to the API on the canvas.
+
+To deploy only one folder of a monorepo (including when the repository root has a `Dockerfile`), pass its GitHub folder URL:
+
+```bash
+folium deploy https://github.com/acme/shop/tree/main/apps/web
+```
+
+That reads only `<folder>/package.json` and deploys that single app. Folium always builds the repository's default branch, even if the folder URL names another branch.
+
+## How builds and ports work
+
+Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine with no runtime secrets attached. The build has a 15-minute timeout, and the VM is deleted as soon as the image is fetched or the build fails.
+
+- With a root `Dockerfile` (and no generated workspace build/start commands), Folium runs `docker buildx build`.
+- Otherwise, Folium prepares a build plan with Railpack and builds it with BuildKit. Development dependencies are left out of the final image.
+
+Runtime [variables](/variables) are injected when the container starts on your server, not during the build.
+
+### Ports
+
+New repo services start with `PORT=3000`. If the built image declares one or more TCP `EXPOSE` ports, Folium records the lowest exposed TCP port and sets `PORT` to that value when starting the container.
+
+### Start command and health check
+
+Before a new version replaces the old one, `foliumd` requests `/` on its port. It goes live after three good answers in a row. If that doesn't happen within 60 seconds, or the process exits or restarts, the deployment fails and the previous container stays live.
+
+Any answer below 500 is good, so an API with nothing on `/` passes with a 404. To check a page that has to work, set a health check path. Then only a 2xx or 3xx is good.
+
+- **Canvas**: Click the service card, then **Settings**.
+- **CLI**: Run `folium settings`:
+
+```bash
+folium settings api --health /health
+folium settings api --start "node dist/server.js"
+```
+
+Saving redeploys the service. An empty value goes back to automatic.
+
+Servers connected before December 29, 2026 only check that the port opens. Run the install command on them again to get the health check.
+
+## Redeploys and cancelling
+
+Folium does not deploy automatically on `git push` yet. To deploy new commits from the default branch:
+
+- **Canvas**: Click the service card and click **Redeploy**.
+- **CLI**: Run `folium redeploy <service>`, or run `folium deploy` again for a repo already in the project (which redeploys all services imported from that repo, or just the targeted subfolder).
+
+```bash
+folium redeploy api
+```
+
+On the same server, the old container keeps serving traffic until the new container passes its startup check and Caddy reloads.
+
+To stop an in-progress deployment, click **Cancel** in the **Deployments** drawer or run:
+
+```bash
+folium cancel api
+```
+
+## Failures and logs
+
+Every deployment moves through three phases: **Build**, **Deploy** (transferring the image to your server), and **Start** (starting the container and checking that it answers).
+
+- **Canvas**: Open the **Deployments** drawer at the bottom of the canvas and select a service to inspect its phase timings and log output.
+- **CLI**: Stream the latest deployment's build, deploy, and startup logs:
+
+```bash
+folium logs api
+```
+
+`folium logs` follows the deployment while it runs and exits once it finishes. Startup logs include the last 20 lines printed by the container during the start check; live runtime log tailing after a deployment is live is not available yet.

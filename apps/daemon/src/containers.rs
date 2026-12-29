@@ -365,6 +365,9 @@ async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
     let Some(check) = workload.health_check.clone() else {
         return Ok(());
     };
+    if !check.path.starts_with('/') {
+        return Err("Its health check isn’t a path, like /health.".into());
+    }
     let (path, host) = (check.path.clone(), check.host.clone());
     let answer = spawn_blocking(move || {
         ureq::get(format!("http://{address}{path}"))

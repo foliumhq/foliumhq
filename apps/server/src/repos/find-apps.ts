@@ -89,7 +89,7 @@ const getStaticOutput = (
 	buildScript = "",
 ) => {
 	if (installed["@sveltejs/adapter-static"]) return "build";
-	if (buildScript.includes("nuxt generate")) return ".output/public";
+	if (/\bnux[it] generate/.test(buildScript)) return ".output/public";
 	return null;
 };
 
@@ -141,6 +141,10 @@ export const findApps = (
 				? null
 				: getServerCommand(folder, installed, manager === "bun");
 		const isStatic = !hasStart && serverCommand === null;
+		const doesRailpackKnowOutput =
+			isRoot &&
+			framework?.dependency === "vite" &&
+			scripts.build?.includes("vite build");
 		const build = run("build");
 		const usesAdapterAuto = installed["@sveltejs/adapter-auto"] !== undefined;
 		const app: App = {
@@ -154,9 +158,10 @@ export const findApps = (
 						? `GCP_BUILDPACKS=1 ${build}`
 						: build,
 				startCommand: run("start") ?? serverCommand,
-				outputDirectory: isStatic
-					? [directory, staticOutput ?? "dist"].filter(Boolean).join("/")
-					: null,
+				outputDirectory:
+					isStatic && !doesRailpackKnowOutput
+						? [directory, staticOutput ?? "dist"].filter(Boolean).join("/")
+						: null,
 			},
 		};
 		return [app];

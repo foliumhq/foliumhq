@@ -1,6 +1,6 @@
 # Folium
 
-Folium deploys apps to servers you already own. A project is a canvas: you see your services, where they run and how they connect, and you change them there. It's early, and the workspace still runs on demo data.
+Folium deploys apps to servers you already own. A project is a canvas: you see your services, where they run and how they connect, and you change them there. The live app and `folium` CLI deploy real repos, databases and images to your servers; the landing page demo runs on in-memory data.
 
 ## What we never trade away
 
@@ -29,7 +29,7 @@ Style belongs to the linter and the formatter, not to this file. If you want a n
 
 - One thread, one worktree. Never write to another checkout, `main` included: if you're in the main one, move to a worktree first. Commit instead of `git stash`, because every worktree shares the stash.
 - Before writing Effect code, read `node_modules/effect/AGENTS.md` in the package you're in. It matches the installed version, and what you remember probably doesn't.
-- The UI is Effect UI, not React. That guide links to its docs.
+- The UI is Effect UI, not React. That guide links to its docs. Only `apps/docs` is React, because Fumadocs is.
 - Copy the shape of the nearest feature before inventing one.
 - Add a test only for a realistic bug that types, lint and the other tests miss and that we'd drop work to fix. Adding none is fine. Don't test copy, styling, that a mock was called, or the same case at two layers.
 - Reviewing a PR? Hold every new test to that rule, and ask to delete the ones that fail it. Ask for a new test only if you can name the bug it would catch.
