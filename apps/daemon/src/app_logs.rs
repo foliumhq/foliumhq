@@ -1,7 +1,7 @@
 use std::{collections::VecDeque, time::Duration};
 
 use bollard::{Docker, query_parameters::LogsOptionsBuilder};
-use futures_util::StreamExt;
+use futures_util::{StreamExt, TryStreamExt};
 use tokio::{
     sync::mpsc::UnboundedSender,
     time::{interval, sleep},
@@ -16,11 +16,16 @@ use crate::{
 const MAX_LINES: usize = 200;
 const MAX_LENGTH: usize = 2_000;
 
+pub fn cut(text: &str) -> String {
+    text.chars().take(MAX_LENGTH).collect()
+}
+
 fn parse(line: &str) -> Option<Line> {
-    let (at, text) = line.trim_end().split_once(' ').unwrap_or((line, ""));
+    let line = line.trim_end();
+    let (at, text) = line.split_once(' ').unwrap_or((line, ""));
     (!at.is_empty()).then(|| Line {
         at: at.into(),
-        text: text.chars().take(MAX_LENGTH).collect(),
+        text: cut(text),
     })
 }
 
@@ -38,41 +43,50 @@ async fn read(
     workload: &Workload,
     reports: &UnboundedSender<Report>,
 ) -> Result<()> {
+    let name = get_name(workload);
+    let send = |lines: VecDeque<Line>| {
+        reports.send(Report::AppLogs {
+            deployment_id: workload.deployment_id.clone(),
+            lines: lines.into(),
+        })
+    };
     let options = LogsOptionsBuilder::new()
         .stdout(true)
         .stderr(true)
         .timestamps(true)
-        .follow(true)
-        .tail(&MAX_LINES.to_string())
-        .build();
-    let mut output = docker.logs(&get_name(workload), Some(options));
+        .tail(&MAX_LINES.to_string());
+
+    let recent = docker.logs(&name, Some(options.clone().build()));
+    let recent: Vec<_> = recent.try_collect().await?;
+    send(
+        recent
+            .iter()
+            .filter_map(|line| parse(&line.to_string()))
+            .collect(),
+    )?;
+
+    let mut output = docker.logs(&name, Some(options.follow(true).build()));
     let mut lines = VecDeque::new();
-    let mut has_sent = false;
     let mut every = interval(Duration::from_millis(300));
-    every.tick().await;
     loop {
-        let is_done = tokio::select! {
+        tokio::select! {
             line = output.next() => match line {
                 Some(line) => {
                     lines.extend(parse(&line?.to_string()));
                     if lines.len() > MAX_LINES {
                         lines.pop_front();
                     }
-                    continue;
                 }
-                None => true,
+                None => {
+                    send(lines)?;
+                    return Ok(());
+                }
             },
-            _ = every.tick() => false,
-        };
-        if !has_sent || !lines.is_empty() {
-            has_sent = true;
-            reports.send(Report::AppLogs {
-                deployment_id: workload.deployment_id.clone(),
-                lines: lines.drain(..).collect(),
-            })?;
-        }
-        if is_done {
-            return Ok(());
+            _ = every.tick() => {
+                if !lines.is_empty() {
+                    send(std::mem::take(&mut lines))?;
+                }
+            }
         }
     }
 }

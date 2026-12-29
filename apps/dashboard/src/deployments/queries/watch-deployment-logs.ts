@@ -8,6 +8,15 @@ import { Folium } from "#api/services/folium";
 
 const MAX_LINES = 1_000;
 
+const keepRecent = (lines: ReadonlyArray<LogLine>) => {
+	const firstStart = lines.findIndex(({ phase }) => phase === "start");
+	if (firstStart === -1) return lines;
+	return [
+		...lines.slice(0, firstStart),
+		...lines.slice(firstStart).slice(-MAX_LINES),
+	];
+};
+
 const reconnect = Schedule.spaced("1 second").pipe(
 	Schedule.while(({ input }) => Predicate.isTagged(input, "RpcClientError")),
 );
@@ -34,7 +43,7 @@ export class WatchDeploymentLogs extends Query.StreamService<WatchDeploymentLogs
 					Stream.mapAccum(
 						(): ReadonlyArray<LogLine> => [],
 						(lines, added) => {
-							const next = [...lines, ...added].slice(-MAX_LINES);
+							const next = keepRecent([...lines, ...added]);
 							return [next, [next]] as const;
 						},
 					),

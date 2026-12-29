@@ -22,6 +22,7 @@ use tokio::{
 
 use crate::{
     Result,
+    app_logs::cut,
     folium::Folium,
     protocol::{
         ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step, Report, Workload,
@@ -406,7 +407,7 @@ async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {
     let logs = docker.logs(name, Some(options));
     Ok(logs
         .filter_map(|line| async { line.ok() })
-        .map(|line| line.to_string().trim_end().to_string())
+        .map(|line| cut(line.to_string().trim_end()))
         .collect()
         .await)
 }
