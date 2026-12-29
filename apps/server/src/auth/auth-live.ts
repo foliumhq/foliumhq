@@ -27,6 +27,7 @@ export const AuthLive = Layer.effect(
 
 			return yield* Effect.provideService(effect, CurrentUser, {
 				id: session.user.id,
+				isAgent: session.session.isCli || /^bearer /i.test(authorization),
 			});
 		});
 	}),

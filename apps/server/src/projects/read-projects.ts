@@ -7,6 +7,7 @@ import {
 	getTableColumns,
 	inArray,
 	isNotNull,
+	isNull,
 	sql,
 } from "drizzle-orm";
 import { Effect } from "effect";
@@ -21,7 +22,10 @@ export const readProjects = Effect.fn("readProjects")(function* (
 ) {
 	const db = yield* Reader;
 	const projectIds = found.map(({ id }) => id);
-	const isWanted = inArray(services.projectId, projectIds);
+	const isWanted = and(
+		inArray(services.projectId, projectIds),
+		isNull(services.purgeAt),
+	);
 	const rows = yield* db
 		.select()
 		.from(services)
@@ -98,7 +102,10 @@ export const readProjects = Effect.fn("readProjects")(function* (
 						null,
 				}),
 			),
-		connections: links.filter(({ projectId }) => projectId === project.id),
+		connections: links.filter(
+			({ projectId, to }) =>
+				projectId === project.id && rows.some(({ id }) => id === to),
+		),
 		imports: reading.filter(({ projectId }) => projectId === project.id),
 	}));
 });

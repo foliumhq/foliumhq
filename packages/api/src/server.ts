@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
 import { NotFound } from "./not-found";
+import { ServiceKind } from "./project";
 import { Unavailable } from "./unavailable";
 
 export const CloudProvider = Schema.Literals(["vultr", "digitalocean", "aws"]);
@@ -25,6 +26,22 @@ export const Server = Schema.Struct({
 	error: Schema.NullOr(Schema.String),
 });
 export type Server = typeof Server.Type;
+
+export const DeletedServer = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	purgeAt: Schema.DateTimeUtcFromMillis,
+});
+export type DeletedServer = typeof DeletedServer.Type;
+
+export const ServerService = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	kind: ServiceKind,
+	project: Schema.String,
+	outcome: Schema.Literals(["deleted", "moves", "waits"]),
+});
+export type ServerService = typeof ServerService.Type;
 
 export const ServerOffer = Schema.Struct({
 	provider: CloudProvider,
@@ -52,6 +69,28 @@ export class ServersRpc extends RpcGroup.make(
 	}),
 	Rpc.make("RenameServer", {
 		payload: { serverId: Schema.String, name: Schema.String },
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	LiveRpc.query("ServerServices", {
+		payload: { serverId: Schema.String },
+		success: Schema.Array(ServerService),
+		error: NotFound,
+	}),
+	LiveRpc.query("DeletedServers", {
+		payload: { organizationId: Schema.String },
+		success: Schema.Array(DeletedServer),
+		error: NotFound,
+	}),
+	Rpc.make("DeleteServer", {
+		payload: { serverId: Schema.String },
+		error: NotFound,
+	}),
+	Rpc.make("RestoreServer", {
+		payload: { serverId: Schema.String },
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	Rpc.make("PurgeServer", {
+		payload: { serverId: Schema.String },
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 ).middleware(Auth) {}

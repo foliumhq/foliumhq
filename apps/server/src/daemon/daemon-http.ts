@@ -1,7 +1,7 @@
 import type { Handler } from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
-import { Effect, FileSystem, Schema, Stream } from "effect";
+import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { Effect, FileSystem, Predicate, Schema, Stream } from "effect";
 import {
 	HttpRouter,
 	type HttpServerRequest,
@@ -30,8 +30,11 @@ export const RegisterHttp = HttpApiBuilder.group(
 	"daemon",
 	Effect.fnUntraced(function* (handlers) {
 		const live = yield* Live;
+		const actions = yield* Effect.context<Handler<"BuildImage">>();
 		return handlers.handle("register", ({ payload }) =>
-			live.mutation(registerServer(payload)),
+			live
+				.mutation(registerServer(payload))
+				.pipe(Effect.provideContext(actions)),
 		);
 	}),
 );
@@ -68,8 +71,10 @@ export const DaemonSocket = HttpRouter.use((router) =>
 				const send = live.query(findDesired(server.id)).pipe(
 					Stream.zipLatestWith(
 						appLogs.watchedOn(server.id),
-						(desired, watchedLogs) => ({ ...desired, watchedLogs }),
+						(desired, watchedLogs) =>
+							desired === null ? null : { ...desired, watchedLogs },
 					),
+					Stream.takeWhile(Predicate.isNotNull),
 					Stream.mapEffect((desired) => encodeDesired(desired)),
 					Stream.runForEach(write),
 				);
@@ -110,6 +115,7 @@ const findImage = Effect.fn("findImage")(function* (
 			and(
 				eq(deployments.id, deploymentId),
 				eq(servers.credentialHash, hashToken(credential)),
+				isNull(servers.purgeAt),
 			),
 		);
 	return image;

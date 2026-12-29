@@ -8,6 +8,7 @@ import { ConfigProvider, Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
+import { buildImage } from "../builds/build-image";
 import { hashToken } from "../daemon/hash-token";
 import { registerServer } from "../daemon/register-server";
 import { members, users } from "../db/auth-tables";
@@ -47,7 +48,13 @@ const Jev = Layer.succeed(
 	),
 );
 
+const Builds = buildImage.toLayer({
+	run: () => Effect.never,
+	onFailure: () => Effect.void,
+});
+
 const Server = Layer.merge(ServersLive, CheckHostnameLive).pipe(
+	Layer.provideMerge(Builds),
 	Layer.provide(Jev),
 	Layer.provideMerge(Database),
 	Layer.provide(Config),
@@ -64,7 +71,7 @@ const signIn = Effect.fn(function* (id: string) {
 	);
 	return yield* RpcTest.makeClient(ServersRpc).pipe(
 		Effect.provideService(Auth, (effect) =>
-			Effect.provideService(effect, CurrentUser, { id }),
+			Effect.provideService(effect, CurrentUser, { id, isAgent: false }),
 		),
 	);
 });

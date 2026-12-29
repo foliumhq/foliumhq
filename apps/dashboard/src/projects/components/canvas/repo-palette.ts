@@ -3,6 +3,7 @@ import type { Repo } from "@foliumhq/api/repo";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { StatusDot } from "@foliumhq/ui/components/status-dot";
 import { DateTime } from "effect";
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
 import {
@@ -20,7 +21,7 @@ const databases = [
 	{ engine: "redis", label: "Redis", icon: Layers },
 ] as const;
 
-export type RepoPaletteProps<M> = {
+export type RepoPaletteProps<M, Children> = {
 	search: string;
 	repos: ReadonlyArray<Repo> | null;
 	connectUrl: string | null;
@@ -30,9 +31,10 @@ export type RepoPaletteProps<M> = {
 	onSubmitSearch: M;
 	onPressRepo: (repo: string) => M;
 	onPressDatabase: (engine: DatabaseEngine) => M;
+	children: Children;
 };
 
-export function RepoPalette<M>(
+export function RepoPalette<M, Children extends View.Children<M>>(
 	h: Html.H<M>,
 	{
 		search,
@@ -44,7 +46,8 @@ export function RepoPalette<M>(
 		onSubmitSearch,
 		onPressRepo,
 		onPressDatabase,
-	}: RepoPaletteProps<M>,
+		children,
+	}: RepoPaletteProps<M, Children>,
 ) {
 	if (reading !== null) {
 		return h.section
@@ -83,6 +86,7 @@ export function RepoPalette<M>(
 							onUpdate: ({ value }) => onUpdateSearch(value),
 						}),
 					),
+				...children,
 				h.div
 					.class("palette-rows")
 					.attr("aria-busy", `${repos === null && reposError === null}`)

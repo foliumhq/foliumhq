@@ -1,6 +1,6 @@
 import * as Action from "@foliumhq/live/action";
 import { Writer } from "@foliumhq/live/live";
-import { eq, max } from "drizzle-orm";
+import { and, eq, isNull, max } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import { imports } from "../db/deploy-tables";
 import { connections, services } from "../db/project-tables";
@@ -57,7 +57,7 @@ export const ReadRepoLive = readRepo.toLayer({
 		const existing = yield* db
 			.select({ source: services.source })
 			.from(services)
-			.where(eq(services.projectId, projectId));
+			.where(and(eq(services.projectId, projectId), isNull(services.purgeAt)));
 		const isHere = existing.some(
 			({ source }) => source._tag === "Repo" && source.repo === repo,
 		);

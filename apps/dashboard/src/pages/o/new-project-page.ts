@@ -153,6 +153,7 @@ const NewProjectPageNoDeps = Html.component({
 										NewProjectPageMessage.PickedStart({
 											start: { _tag: "Database", engine },
 										}),
+									children: [],
 								}),
 							),
 					);

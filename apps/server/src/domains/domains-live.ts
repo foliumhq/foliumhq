@@ -3,11 +3,19 @@ import { NotFound } from "@foliumhq/api/not-found";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import {
+	and,
+	eq,
+	getTableColumns,
+	inArray,
+	isNotNull,
+	isNull,
+} from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { ServerConfig } from "../config";
 import { servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
+import { services } from "../db/project-tables";
 import { findService } from "../projects/find-owned";
 import { parseDomain } from "./parse-domain";
 
@@ -43,9 +51,16 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 		}
 
 		const existing = yield* db
-			.select()
+			.select(getTableColumns(domains))
 			.from(domains)
-			.where(and(eq(domains.name, name), eq(domains.serverId, server.id)));
+			.innerJoin(services, eq(services.id, domains.serviceId))
+			.where(
+				and(
+					eq(domains.name, name),
+					eq(domains.serverId, server.id),
+					isNull(services.purgeAt),
+				),
+			);
 		const added = existing.find((domain) => domain.serviceId === serviceId);
 		if (added !== undefined) return { domainId: added.id };
 		if (existing.length > 0) return yield* new DomainTaken({ domain: name });

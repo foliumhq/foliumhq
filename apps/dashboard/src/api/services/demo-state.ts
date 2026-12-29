@@ -327,6 +327,8 @@ export const demoState: DemoState = {
 			error: null,
 		},
 	],
+	deletedServices: [],
+	deletedServers: [],
 	variables: new Map([
 		[
 			"storefront-api",

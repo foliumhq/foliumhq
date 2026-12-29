@@ -71,3 +71,35 @@ test("saved variables redeploy the app and are there next time", async ({
 	await screen.getByRole("button", "STRIPE_KEY").tap();
 	await expect(screen.getByRole("textbox", "Value")).toHaveValue("sk_test_51N");
 });
+
+test("a deleted database and a deleted server come back", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^redis Live/).tap();
+	await screen.getByRole("button", "Delete redis").tap();
+	await screen
+		.getByRole("dialog", "Delete redis?")
+		.getByRole("button", "Delete")
+		.tap();
+	await expect(screen.getByRole("button", /^redis/)).toBeHidden();
+
+	await screen.getByRole("button", "Add").tap();
+	await screen.getByRole("button", "Restore redis").tap();
+	await expect(screen.getByRole("button", /^redis Live/)).toBeVisible({
+		timeout: 30_000,
+	});
+
+	await screen.getByRole("button", "3 servers").tap();
+	await screen.getByRole("button", "Delete app-1").tap();
+	await screen
+		.getByRole("dialog", "Delete app-1?")
+		.getByRole("button", "Delete")
+		.tap();
+	await screen.getByRole("button", "Restore app-1").tap();
+	await screen.getByRole("button", "Close").tap();
+	await expect(screen.getByRole("button", /^postgres Live/)).toBeVisible({
+		timeout: 30_000,
+	});
+});

@@ -14,6 +14,7 @@ export class CliFailure extends Schema.TaggedError<
 		"deploy_failed",
 		"no_server",
 		"file_exists",
+		"has_services",
 		"unexpected",
 	]),
 	message: Schema.String,

@@ -68,7 +68,7 @@ const signIn = Effect.fn(function* (id: string) {
 		SessionRpc.merge(ProjectsRpc, DeploymentsRpc),
 	).pipe(
 		Effect.provideService(Auth, (effect) =>
-			Effect.provideService(effect, CurrentUser, { id }),
+			Effect.provideService(effect, CurrentUser, { id, isAgent: false }),
 		),
 	);
 	const [session] = yield* client
@@ -245,8 +245,8 @@ test(
 					});
 				}),
 			);
-			const { workloads } = yield* live.read(findDesired(id));
-			expect(workloads).toMatchObject([
+			const desired = yield* live.read(findDesired(id));
+			expect(desired?.workloads).toMatchObject([
 				{ port: 8080, environment: { PORT: "8080" } },
 			]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
@@ -278,11 +278,11 @@ test(
 			);
 			yield* client.AddDatabase({ projectId, engine: "postgres" });
 			const before = yield* live.read(findDesired(id));
-			expect(before.workloads).toHaveLength(1);
+			expect(before?.workloads).toHaveLength(1);
 
 			yield* client.DeleteProject({ projectId });
 			const after = yield* live.read(findDesired(id));
-			expect(after.workloads).toEqual([]);
+			expect(after?.workloads).toEqual([]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );
