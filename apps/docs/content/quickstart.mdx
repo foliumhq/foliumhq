@@ -1,0 +1,109 @@
+---
+title: Quickstart
+description: Sign in, connect your first Linux server, and deploy a public GitHub repo.
+---
+
+import { Step, Steps } from "fumadocs-ui/components/steps";
+
+<Callout type="warn" title="Early access on hosted Folium">
+	Connecting your own servers on hosted Folium is in early access, and deploying
+	a GitHub repo is limited to approved accounts. Write to
+	[hello@foliumhq.com](mailto:hello@foliumhq.com) to request access, or
+	[self-host Folium](/self-hosting).
+</Callout>
+
+## Prerequisites
+
+- A GitHub account.
+- An `x86_64` Linux server with `systemd`, `curl`, and root (`sudo`) access.
+- A public GitHub repository to deploy.
+
+## Deploy your first repo
+
+<Steps>
+<Step>
+
+### Sign in
+
+Open [app.foliumhq.com](https://app.foliumhq.com) and click **Continue with GitHub**. On your first sign-in, Folium creates a workspace and a default project called **My project**.
+
+If you prefer the terminal, install the [CLI](/cli) and log in:
+
+```bash
+curl -fsSL https://foliumhq.com/cli.sh | sh
+folium login
+```
+
+`folium login` opens your browser so you can approve a one-time device code. If you host your own Folium, pass `--url https://folium.example.com`.
+
+</Step>
+<Step>
+
+### Connect a server
+
+On the canvas, click **Add a server** in the top bar and copy the install command. From the CLI, run:
+
+```bash
+folium servers add
+```
+
+Run the printed command as root on your Linux server. If you are logged in as a non-root user, put `sudo` before `sh`:
+
+```bash
+curl -fsSL https://app.foliumhq.com/install | sudo sh -s -- <token>
+```
+
+The token works once and expires after one day. The script installs Docker if it is missing, downloads `foliumd`, and starts the `foliumd` systemd service. Wait until the server shows **Online** in the dialog or in `folium servers list`.
+
+</Step>
+<Step>
+
+### Deploy a repo
+
+On the canvas, search in the **Deploy a repo** box and click a public repo, or paste its GitHub URL and press Enter.
+
+From the CLI, run `folium deploy` inside a cloned GitHub repo, or pass `owner/name`:
+
+```bash
+folium deploy owner/name
+```
+
+Folium reads the default branch on GitHub, builds the container image, sends it to your server, and waits until the service answers on its port. Follow progress in the **Deployments** drawer or in the terminal output.
+
+</Step>
+<Step>
+
+### Open your app
+
+Once the deployment finishes:
+
+- Sites detected as Next.js, Nuxt, Astro, or Vite automatically receive a free HTTPS address over a Cloudflare Tunnel. Click **Open site** on the service card, or run `folium list` to see the URL.
+- Services detected as APIs or built from a `Dockerfile` stay private until you attach a domain.
+
+</Step>
+</Steps>
+
+## Next steps
+
+<Cards>
+	<Card
+		title="Domains and certificates"
+		href="/domains"
+		description="Point your own domain at a service with automatic HTTPS."
+	/>
+	<Card
+		title="Databases and Docker images"
+		href="/databases-and-images"
+		description="Add Postgres, Redis, or any container image."
+	/>
+	<Card
+		title="Variables"
+		href="/variables"
+		description="Set environment variables and connect an app to a database."
+	/>
+	<Card
+		title="Using Folium with coding agents"
+		href="/agents"
+		description="Install the agent skill and automate deploys in JSON."
+	/>
+</Cards>

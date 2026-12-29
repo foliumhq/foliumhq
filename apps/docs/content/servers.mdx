@@ -1,0 +1,99 @@
+---
+title: Servers
+description: Machine requirements, connecting a Linux server, what Folium installs, and moving services between servers.
+---
+
+## Requirements
+
+- **Architecture**: `x86_64` (`amd64`) Linux. The install script exits on other architectures.
+- **Init system**: `systemd` (used to run and restart `foliumd`).
+- **Privileges and tools**: `root` (or `sudo`) and `curl`.
+- **Outbound network**: HTTPS and WebSocket access to your Folium control plane, HTTPS to `https://get.docker.com` if Docker is not already installed, Docker registry access for images, and HTTPS to `https://1.1.1.1/cdn-cgi/trace` so `foliumd` can detect the server's public IPv4 address. Free Folium addresses also need outbound port `7844` (TCP and UDP) for the Cloudflare Tunnel.
+- **Inbound ports**: None required for connecting a server or serving free Folium addresses. If you attach [your own domain](/domains) to a service on that server, ports `80/tcp`, `443/tcp`, and `443/udp` must be open and unused by other software.
+
+## Connecting a server
+
+Creating a server through a cloud provider from Folium is not ready yet. Provision any Linux machine yourself, then connect it with the install command.
+
+On the canvas, click **Add a server** (or the server count button in the top bar) to open the **Servers** dialog and copy the install command. From the CLI:
+
+```bash
+folium servers add
+```
+
+Run the command as root on the machine. If you are not root, insert `sudo` before `sh`:
+
+```bash
+curl -fsSL https://app.foliumhq.com/install | sudo sh -s -- <token>
+```
+
+Each install token works once and expires after 24 hours. Check connection status in the dialog or with:
+
+```bash
+folium servers list
+```
+
+The server registers its hostname, CPU count, and total memory, then transitions from **Connecting** to **Online**.
+
+## What gets installed
+
+Running the install script changes the following on your machine:
+
+| Path or component                     | Purpose                                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Docker                                | Installed via `https://get.docker.com` only if `docker` is not already in `PATH`.                                    |
+| `/usr/local/bin/foliumd`              | The Rust daemon binary downloaded from your Folium server.                                                           |
+| `/etc/folium/env`                     | Created with `umask 077` (root-only). Stores `FOLIUM_URL` and the one-time `FOLIUM_TOKEN`.                           |
+| `/etc/systemd/system/foliumd.service` | Systemd unit started after `docker.service` and `network-online.target`, set to `Restart=always` (`RestartSec=5`).   |
+| `/var/lib/folium/credential`          | Mode `0600` file holding the server's permanent credential after registration (override folder with `FOLIUM_STATE`). |
+
+Once connected, `foliumd` manages these Docker resources on the machine:
+
+- Per-project bridge networks named `folium-<projectId>`.
+- Service containers named `folium-<service>-<short-deployment-id>`, restarted with `unless-stopped`.
+- Persistent Docker volumes named `folium-<serviceId>` for databases.
+- `folium-proxy` (Caddy) and `folium-tunnel` (`cloudflared`) when a free Folium address is active.
+- `folium-public` (Caddy) bound to host ports `80/tcp`, `443/tcp`, and `443/udp` when a custom domain is active.
+
+`foliumd` removes replaced service containers and unused `folium/*` built images automatically.
+
+## Health and offline detection
+
+`foliumd` sends the server's available memory percentage every 10 seconds over its WebSocket connection and checks its public IPv4 address every 10 minutes.
+
+If Folium receives no heartbeat from a server for 30 seconds, the server status changes to **Offline**. Losing the connection to Folium doesn't stop the services on that machine. Folium doesn't move them to another server by itself. Pending deployments wait until an eligible server is **Online**.
+
+## Placement and moving a service
+
+Each service runs as one container on one server at a time.
+
+By default, placement is **Automatic**:
+
+- A new service deploys to the online server with the highest percentage of free memory.
+- On redeploy, the service stays on its current server if that server is online. If it is offline and the service has no volume, Folium moves it to the online server with the most free memory.
+
+To pin a service to a specific server or return it to automatic placement:
+
+- **Canvas**: Click the server button at the bottom of the service card, then select **Automatic** or pick a server.
+- **CLI**: Run `folium move`:
+
+```bash
+folium move api tokyo-1
+```
+
+Leave out the server name to switch back to automatic placement:
+
+```bash
+folium move api
+```
+
+Moving a service starts a new deployment on the target server. A repo service is built again from the latest commit on its default branch. If the service has a domain, the old server keeps serving traffic until the domain switches over:
+
+- Free Folium addresses retire the old deployment 6 minutes after the address is live on the new server.
+- Custom domains reset to **Waiting for DNS** with the new server's IP, and retire the old deployment 1 hour after the domain is live on the new server.
+
+<Callout type="warn" title="Databases cannot be moved yet">
+	A database stores its data in a local Docker volume on the server where it
+	first deployed. Pinning a database to another server is rejected because its
+	data would stay behind on the original machine.
+</Callout>
