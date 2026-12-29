@@ -28,6 +28,10 @@ export function SiteHeader<M>(
 				Brand(h),
 				h.a.class("max-sm:hidden").attr("href", "/#how").children("Product"),
 				h.a.class("max-sm:hidden").attr("href", "/pricing").children("Pricing"),
+				h.a
+					.class("max-sm:hidden")
+					.attr("href", "https://docs.foliumhq.com")
+					.children("Docs"),
 				h.a.class("max-sm:hidden").attr("href", "/#questions").children("FAQ"),
 				h.a.attr("href", "https://app.foliumhq.com").children("Sign in"),
 				onLaunch === undefined
