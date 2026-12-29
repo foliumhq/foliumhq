@@ -46,7 +46,7 @@ export const editVariables = Effect.fnUntraced(function* (
 	);
 	if (bad !== undefined) {
 		return yield* new Unavailable({
-			message: `Couldn’t save ${bad} safely. Edit it on the canvas`,
+			message: `Couldn’t save ${bad} safely. Edit it in the raw editor on the canvas`,
 		});
 	}
 	return edited;

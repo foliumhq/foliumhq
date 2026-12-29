@@ -22,7 +22,10 @@ const VariablesMessage = UiSchema.TaggedEnum({
 		replaces: Schema.NullOr(Schema.String),
 	},
 	ClickedRemove: { name: Schema.String },
-	SucceededEditVariables: { selected: Schema.NullOr(Schema.String) },
+	SucceededEditVariables: {
+		from: Schema.NullOr(Schema.String),
+		selected: Schema.NullOr(Schema.String),
+	},
 	FailedEditVariables: { reason: Schema.String },
 	ClickedCopy: { value: Schema.String },
 	CompletedCopy: { isCopied: Schema.Boolean },
@@ -56,8 +59,9 @@ const VariablesNoDeps = Html.component({
 			set: Record<string, string>,
 			remove: ReadonlyArray<string>,
 			selected: string | null,
-		) =>
-			$.evolve({ error: null }).run(
+		) => {
+			const { selected: from } = $.model;
+			return $.evolve({ error: null }).run(
 				EditVariables.make({
 					serviceId: $.props.serviceId,
 					set,
@@ -65,7 +69,7 @@ const VariablesNoDeps = Html.component({
 				}).pipe(
 					Command.match({
 						onSuccess: () =>
-							VariablesMessage.SucceededEditVariables({ selected }),
+							VariablesMessage.SucceededEditVariables({ from, selected }),
 						onFailure: (error) =>
 							VariablesMessage.FailedEditVariables({
 								reason:
@@ -74,6 +78,7 @@ const VariablesNoDeps = Html.component({
 					}),
 				),
 			);
+		};
 
 		const select = (selected: string | null) => ({
 			selected,
@@ -93,8 +98,10 @@ const VariablesNoDeps = Html.component({
 					replaces === null || replaces === name ? [] : [replaces],
 					name,
 				),
-			ClickedRemove: ({ name }) => edit({}, [name], null),
-			SucceededEditVariables: ({ selected }) => select(selected),
+			ClickedRemove: ({ name }) =>
+				edit({}, [name], null).evolve({ draft: null }),
+			SucceededEditVariables: ({ from, selected }) =>
+				$.model.selected === from ? $.evolve({ selected }) : $.model,
 			FailedEditVariables: ({ reason }) => $.evolve({ error: reason }),
 			ClickedCopy: ({ value }) =>
 				$.run(
@@ -124,6 +131,9 @@ const VariablesNoDeps = Html.component({
 			draft !== null &&
 			(saved === undefined || name !== saved.name || value !== saved.value);
 		const isSaving = h.isRunning(EditVariables);
+		const isTaken = variables.some(
+			(variable) => variable.name === name && variable !== saved,
+		);
 
 		return h.div.class("drawer-split").children(
 			h.div
@@ -152,7 +162,6 @@ const VariablesNoDeps = Html.component({
 						.children(Icon(h, { icon: Plus }), "New variable"),
 				),
 			h.form
-				.key(saved === undefined ? "new" : `saved-${saved.name}`)
 				.class("drawer-pane")
 				.on(
 					"submit",
@@ -168,7 +177,7 @@ const VariablesNoDeps = Html.component({
 						h.input
 							.attrs({
 								required: "",
-								pattern: "[A-Za-z_][A-Za-z0-9_]*",
+								pattern: "[^\\s=#]+",
 								placeholder: "NAME",
 								autocomplete: "off",
 								autocapitalize: "off",
@@ -196,7 +205,7 @@ const VariablesNoDeps = Html.component({
 						h.button
 							.class(buttonVariants({ size: "sm" }))
 							.attr("type", "submit")
-							.disabled(!hasChanges || isSaving)
+							.disabled(!hasChanges || isTaken || isSaving)
 							.children("Save and redeploy"),
 						saved !== undefined &&
 							Button(h, {
@@ -211,8 +220,11 @@ const VariablesNoDeps = Html.component({
 								disabled: isSaving,
 								onPress: VariablesMessage.ClickedRemove({ name: saved.name }),
 							}).children("Remove"),
-						error !== null &&
-							h.p.class("form-error").attr("role", "alert").children(error),
+						(isTaken || error !== null) &&
+							h.p
+								.class("form-error")
+								.attr("role", "alert")
+								.children(isTaken ? `${name} already exists` : error),
 					),
 				),
 		);

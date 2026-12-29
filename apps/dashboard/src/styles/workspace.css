@@ -905,6 +905,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 }
 .drawer.folded .drawer-body {
 	height: 0;
+	padding-block: 0;
 	overflow: hidden;
 	border-top-color: transparent;
 }

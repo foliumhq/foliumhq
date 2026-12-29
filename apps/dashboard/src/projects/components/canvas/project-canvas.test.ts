@@ -68,3 +68,25 @@ test("a database opens in the drawer with only its deployments", () =>
 			.expect(HtmlLocator.role("tab", { name: "Variables" }))
 			.toBeAbsent();
 	}).pipe(Effect.scoped, Effect.provide(TestLayer), Effect.runPromise));
+
+test("a variable can't be saved under a name another one has", () =>
+	Effect.gen(function* () {
+		const play = yield* HtmlPlay.make(ProjectCanvas, {
+			projectId: "storefront",
+			stage: "open",
+			deployRequests: 0,
+			canCollapse: true,
+		});
+
+		yield* TestClock.adjust("1 second");
+		yield* play.click(button(/api.*Live/));
+		yield* play.click(HtmlLocator.role("tab", { name: "Variables" }));
+		yield* TestClock.adjust("1 second");
+		yield* play.type(
+			HtmlLocator.role("textbox", { name: "Name" }),
+			"LOG_LEVEL",
+		);
+		yield* play
+			.expect(HtmlLocator.role("alert"))
+			.toHaveText("LOG_LEVEL already exists");
+	}).pipe(Effect.scoped, Effect.provide(TestLayer), Effect.runPromise));

@@ -11,7 +11,6 @@ const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 const RawVariablesMessage = UiSchema.TaggedEnum({
 	UpdatedVariables: { variables: Schema.String },
 	SubmittedVariables: { variables: Schema.String },
-	SucceededSetVariables: {},
 	FailedSetVariables: { reason: Schema.String },
 });
 
@@ -41,7 +40,7 @@ const RawVariablesNoDeps = Html.component({
 					variables,
 				}).pipe(
 					Command.match({
-						onSuccess: () => RawVariablesMessage.SucceededSetVariables(),
+						onSuccess: () => Component.noop,
 						onFailure: (error) =>
 							RawVariablesMessage.FailedSetVariables({
 								reason:
@@ -50,7 +49,6 @@ const RawVariablesNoDeps = Html.component({
 					}),
 				),
 			),
-		SucceededSetVariables: ($) => $.evolve({ edited: null }),
 		FailedSetVariables: ($, { reason }) => $.evolve({ error: reason }),
 	},
 	view: (h, { edited, error }) => {

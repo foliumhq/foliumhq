@@ -39,7 +39,7 @@ const tabLabels: Record<DrawerTab, string> = {
 const ServiceDrawerMessage = UiSchema.TaggedEnum({
 	ClickedFold: {},
 	ClickedService: { serviceId: Schema.String },
-	SelectedTab: { tab: DrawerTab },
+	SelectedTab: { tab: DrawerTab, serviceId: Schema.String },
 	ClickedRedeploy: { serviceId: Schema.String },
 	ClickedCancel: { deploymentId: Schema.String },
 	ClickedRawEditor: {},
@@ -104,7 +104,10 @@ const ServiceDrawerNoDeps = Html.component({
 		ClickedFold: ($) => $.evolve({ isFolded: (isFolded) => !isFolded }),
 		ClickedService: ($, { serviceId }) =>
 			$.emit(ServiceDrawerEvents.Selected({ serviceId })),
-		SelectedTab: ($, { tab }) => $.evolve({ tab, isFolded: false }),
+		SelectedTab: ($, { tab, serviceId }) =>
+			$.evolve({ tab, isFolded: false }).emit(
+				ServiceDrawerEvents.Selected({ serviceId }),
+			),
 		ClickedRedeploy: ($, { serviceId }) =>
 			$.evolve({ tab: "deployments" as const }).emit(
 				ServiceDrawerEvents.RequestedRedeploy({ serviceId }),
@@ -187,7 +190,10 @@ const ServiceDrawerNoDeps = Html.component({
 
 		const deployment = shown.deployment;
 		const tabs = getTabs(shown);
-		const tab = tabs.includes(model.tab) ? model.tab : "deployments";
+		const tab =
+			shown.id === selectedServiceId && tabs.includes(model.tab)
+				? model.tab
+				: "deployments";
 		const domain = shown.domains.find(({ status }) => status === "live");
 
 		return DrawerTabs(h, {
@@ -197,7 +203,10 @@ const ServiceDrawerNoDeps = Html.component({
 			},
 			onEmit: {
 				Selected: ({ value }) =>
-					ServiceDrawerMessage.SelectedTab({ tab: value }),
+					ServiceDrawerMessage.SelectedTab({
+						tab: value,
+						serviceId: shown.id,
+					}),
 			},
 			view: (parts) =>
 				parts

@@ -66,7 +66,12 @@ const SettingsFormNoDeps = Html.component({
 					}),
 				),
 			),
-		SucceededSetSettings: ($) => $.model,
+		SucceededSetSettings: ($) =>
+			$.evolve({
+				branch: (branch) => branch.trim(),
+				startCommand: (startCommand) => startCommand.trim(),
+				healthPath: (healthPath) => healthPath.trim(),
+			}),
 		FailedSetSettings: ($, { reason }) => $.evolve({ error: reason }),
 	},
 	view: (h, { branch, startCommand, healthPath, error }) => {
