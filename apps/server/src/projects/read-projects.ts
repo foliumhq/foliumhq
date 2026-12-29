@@ -10,7 +10,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import { Effect } from "effect";
-import { imports, servers } from "../db/deploy-tables";
+import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { previews } from "../db/preview-tables";
 import { connections, type projects, services } from "../db/project-tables";
@@ -51,6 +51,11 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.innerJoin(services, eq(services.id, previews.serviceId))
 		.where(and(isWanted, isNotNull(previews.image)));
 	const latest = yield* findLatestDeployments(projectIds);
+	const serving = yield* db
+		.select({ serviceId: deployments.serviceId })
+		.from(deployments)
+		.innerJoin(services, eq(services.id, deployments.serviceId))
+		.where(and(isWanted, eq(deployments.status, "live")));
 	const reading = yield* db
 		.select()
 		.from(imports)
@@ -61,26 +66,38 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		...project,
 		services: rows
 			.filter(({ projectId }) => projectId === project.id)
-			.map(({ column, row, isPlacementAutomatic, serverIds, ...service }) => ({
-				...service,
-				position: { column, row },
-				placement: { isAutomatic: isPlacementAutomatic, serverIds },
-				domains: addresses
-					.filter(({ serviceId }) => serviceId === service.id)
-					.map(({ address, ...domain }) => ({
-						...domain,
-						dnsHost: null,
-						records:
-							domain.isFolium || address === null
-								? []
-								: [{ type: "A" as const, name: domain.name, value: address }],
-					})),
-				deployment:
-					latest.find(({ serviceId }) => serviceId === service.id) ?? null,
-				previewUrl:
-					pictures.find(({ serviceId }) => serviceId === service.id)?.url ??
-					null,
-			})),
+			.map(
+				({
+					column,
+					row,
+					isPlacementAutomatic,
+					serverIds,
+					startCommand,
+					healthPath,
+					...service
+				}) => ({
+					...service,
+					settings: { startCommand, healthPath },
+					position: { column, row },
+					placement: { isAutomatic: isPlacementAutomatic, serverIds },
+					domains: addresses
+						.filter(({ serviceId }) => serviceId === service.id)
+						.map(({ address, ...domain }) => ({
+							...domain,
+							dnsHost: null,
+							records:
+								domain.isFolium || address === null
+									? []
+									: [{ type: "A" as const, name: domain.name, value: address }],
+						})),
+					deployment:
+						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
+					isServing: serving.some(({ serviceId }) => serviceId === service.id),
+					previewUrl:
+						pictures.find(({ serviceId }) => serviceId === service.id)?.url ??
+						null,
+				}),
+			),
 		connections: links.filter(({ projectId }) => projectId === project.id),
 		imports: reading.filter(({ projectId }) => projectId === project.id),
 	}));

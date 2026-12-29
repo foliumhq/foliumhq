@@ -21,6 +21,7 @@ import {
 } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { demoRepos, demoState } from "./demo-state";
+import { editDemoVariables, parseDemoVariables } from "./demo-variables";
 
 export type DemoState = {
 	projects: ReadonlyArray<Project>;
@@ -320,6 +321,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						live.deployment === null
 							? null
 							: { ...live.deployment, status: "live" },
+					isServing: true,
 				})),
 			);
 		});
@@ -340,6 +342,25 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			);
 		});
 
+		const saveVariables = Effect.fnUntraced(function* (
+			serviceId: string,
+			change: (saved: string) => string,
+		) {
+			const { service } = yield* findService(serviceId);
+			yield* SubscriptionRef.update(state, (current) => ({
+				...current,
+				variables: new Map(current.variables).set(
+					serviceId,
+					change(current.variables.get(serviceId) ?? ""),
+				),
+			}));
+			yield* startDeployment(
+				serviceId,
+				service.deployment === null ? null : service.deployment.commit,
+			);
+			return { hasChanged: true };
+		});
+
 		const addServices = Effect.fnUntraced(function* (
 			projectId: string,
 			services: ReadonlyArray<NewService>,
@@ -358,8 +379,11 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								importId: null,
 								position: { column: slot % 3, row: Math.floor(slot / 3) },
 								placement: { isAutomatic: true, serverIds: [] },
+								settings: { startCommand: null, healthPath: null },
+								deploysOnPush: true,
 								domains: [],
 								deployment: null,
+								isServing: false,
 								previewUrl: null,
 							};
 						}),
@@ -580,9 +604,10 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					),
 				),
 			Repos: ({ search }) =>
-				Effect.succeed(
-					demoRepos.filter(({ fullName }) => fullName.includes(search)),
-				),
+				Effect.succeed({
+					repos: demoRepos.filter(({ fullName }) => fullName.includes(search)),
+					connectUrl: null,
+				}),
 			ServerOffers: () =>
 				Effect.succeed([
 					{
@@ -624,22 +649,40 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				);
 				return { hasChanged: true };
 			}),
-			Variables: ({ serviceId }) =>
-				watch(({ variables }) => variables.get(serviceId) ?? ""),
-			SetVariables: Effect.fnUntraced(function* ({ serviceId, variables }) {
+			SetSettings: Effect.fnUntraced(function* ({
+				serviceId,
+				settings,
+				branch = "main",
+			}) {
 				const { service } = yield* findService(serviceId);
-				yield* SubscriptionRef.update(state, (current) => ({
-					...current,
-					variables: new Map(current.variables).set(serviceId, variables),
-				}));
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (found) => ({
+						...found,
+						settings,
+						source:
+							found.source._tag === "Repo"
+								? { ...found.source, branch }
+								: found.source,
+					})),
+				);
 				yield* startDeployment(
 					serviceId,
 					service.deployment === null ? null : service.deployment.commit,
 				);
 				return { hasChanged: true };
 			}),
-			EditVariables: () =>
-				new Unavailable({ message: "The demo edits variables as one text" }),
+			Variables: ({ serviceId }) =>
+				watch(({ variables }) => variables.get(serviceId) ?? ""),
+			VariableList: ({ serviceId }) =>
+				watch(({ variables }) => variables.get(serviceId) ?? "").pipe(
+					Stream.map(parseDemoVariables),
+				),
+			SetVariables: ({ serviceId, variables }) =>
+				saveVariables(serviceId, () => variables),
+			EditVariables: ({ serviceId, set, remove }) =>
+				saveVariables(serviceId, (saved) =>
+					editDemoVariables(saved, set, remove),
+				),
 			MoveService: Effect.fnUntraced(function* ({ serviceId, position }) {
 				yield* findService(serviceId);
 				yield* SubscriptionRef.update(state, (current) =>

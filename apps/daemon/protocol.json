@@ -66,6 +66,25 @@
 									{ "type": "null" }
 								]
 							},
+							"startCommand": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"healthCheck": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"path": { "type": "string" },
+											"host": { "type": "string" },
+											"mustSucceed": { "type": "boolean" },
+											"mustAnswer": { "type": "boolean" }
+										},
+										"required": ["path", "host", "mustSucceed", "mustAnswer"],
+										"additionalProperties": true
+									},
+									{ "type": "null" }
+								]
+							},
 							"environment": {
 								"type": "object",
 								"additionalProperties": { "type": "string" }

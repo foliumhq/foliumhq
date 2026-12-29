@@ -1,5 +1,5 @@
 import * as LiveRpc from "@foliumhq/live/live-rpc";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
 import { Deployment } from "./deployment";
@@ -46,6 +46,18 @@ export const Placement = Schema.Struct({
 });
 export type Placement = typeof Placement.Type;
 
+export const ServiceSettings = Schema.Struct({
+	startCommand: Schema.NullOr(Schema.String),
+	healthPath: Schema.NullOr(Schema.String),
+});
+export type ServiceSettings = typeof ServiceSettings.Type;
+
+export const Variable = Schema.Struct({
+	name: Schema.String,
+	value: Schema.String,
+});
+export type Variable = typeof Variable.Type;
+
 export const Service = Schema.Struct({
 	id: Schema.String,
 	importId: Schema.NullOr(Schema.String),
@@ -55,9 +67,22 @@ export const Service = Schema.Struct({
 	port: Schema.NullOr(Schema.Int),
 	position: CanvasPosition,
 	placement: Placement,
+	settings: ServiceSettings.pipe(
+		Schema.withDecodingDefaultKey(
+			Effect.succeed({ startCommand: null, healthPath: null }),
+		),
+	),
+	deploysOnPush: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 	domains: Schema.Array(Domain),
 	deployment: Schema.NullOr(Deployment),
-	previewUrl: Schema.NullOr(Schema.String),
+	isServing: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
+	previewUrl: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 });
 export type Service = typeof Service.Type;
 
@@ -168,9 +193,23 @@ export class ProjectsRpc extends RpcGroup.make(
 		success: Changed,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
+	Rpc.make("SetSettings", {
+		payload: {
+			serviceId: Schema.String,
+			settings: ServiceSettings,
+			branch: Schema.optional(Schema.String),
+		},
+		success: Changed,
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
 	LiveRpc.query("Variables", {
 		payload: { serviceId: Schema.String },
 		success: Schema.String,
+		error: NotFound,
+	}),
+	LiveRpc.query("VariableList", {
+		payload: { serviceId: Schema.String },
+		success: Schema.Array(Variable),
 		error: NotFound,
 	}),
 	Rpc.make("SetVariables", {

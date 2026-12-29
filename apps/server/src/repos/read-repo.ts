@@ -16,10 +16,12 @@ export const readRepo = Action.make("ReadRepo", {
 		importId: Schema.String,
 		projectId: Schema.String,
 		repo: Schema.String,
-		directory: Schema.optional(Schema.NullOr(Schema.String)),
+		tree: Schema.optional(Schema.NullOr(Schema.String)),
+		userId: Schema.optional(Schema.NullOr(Schema.String)),
 	},
 	success: Schema.Struct({
 		repo: Schema.String,
+		repoId: Schema.Int,
 		branch: Schema.String,
 		commit: Schema.Struct({
 			sha: Schema.String,
@@ -31,9 +33,9 @@ export const readRepo = Action.make("ReadRepo", {
 });
 
 export const ReadRepoLive = readRepo.toLayer({
-	run: Effect.fn("ReadRepo")(function* ({ repo, directory = null }) {
+	run: Effect.fn("ReadRepo")(function* ({ repo, tree = null, userId = null }) {
 		const gitHub = yield* GitHub;
-		const found = yield* gitHub.readRepo(repo, directory).pipe(
+		const found = yield* gitHub.readRepo(userId, repo, tree).pipe(
 			Effect.timeoutOrElse({
 				duration: "2 minutes",
 				orElse: () =>
@@ -42,14 +44,14 @@ export const ReadRepoLive = readRepo.toLayer({
 		);
 		if (found.apps.length === 0) {
 			return yield* new RepoUnreadable({
-				message: `Couldn’t find an app to run in ${directory ?? found.repo}`,
+				message: `Couldn’t find an app to run in ${tree ?? found.repo}`,
 			});
 		}
 		return found;
 	}),
 	onSuccess: Effect.fn("ReadRepo.onSuccess")(function* (
-		{ importId, projectId, repo: askedRepo },
-		{ repo, branch, commit, apps },
+		{ importId, projectId, repo: askedRepo, userId },
+		{ repo, repoId, branch, commit, apps },
 	) {
 		const db = yield* Writer;
 		const existing = yield* db
@@ -91,6 +93,8 @@ export const ReadRepoLive = readRepo.toLayer({
 					name: yield* getFreeName(projectId, name),
 					kind,
 					source: { _tag: "Repo", repo, branch, directory, summary },
+					repoId,
+					userId,
 					plan,
 					port: PORT,
 					environment: { PORT: `${PORT}` },

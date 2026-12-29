@@ -1,8 +1,8 @@
-import { Commit } from "@foliumhq/api/deployment";
+import { CurrentUser } from "@foliumhq/api/auth";
 import * as Action from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { and, eq, inArray } from "drizzle-orm";
-import { Effect, FileSystem } from "effect";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { Effect, FileSystem, Scope } from "effect";
 import { Activity } from "effect/workflow";
 import { ServerConfig } from "../config";
 import { deploymentLogs, deployments, buildOffsets } from "../db/deploy-tables";
@@ -10,6 +10,7 @@ import { projects, services } from "../db/project-tables";
 import { endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
 import { repeatEvery } from "../repeat-every";
+import { checkCanBuild } from "../repos/check-can-build";
 import { GitHub } from "../repos/github";
 import { buildImage } from "./build-image";
 import {
@@ -78,43 +79,72 @@ const saveOutput = Effect.fn("saveOutput")(function* (
 export const BuildImageLive = buildImage.toLayer({
 	run: Effect.fn("BuildImage")(function* ({
 		deploymentId,
-		repo,
+		repo: savedRepo,
 		branch,
 		commit: known,
 		plan,
+		repoId: savedRepoId = null,
+		userId = null,
+		startCommand = null,
 	}) {
 		const live = yield* Live;
 		const gitHub = yield* GitHub;
 		const builder = yield* Builder;
 		const fs = yield* FileSystem.FileSystem;
 		const { imagesPath } = yield* ServerConfig;
+		const scope = yield* Effect.scope;
 
-		const commit = yield* Action.step("ReadCommit", {
-			success: Commit,
-			run:
-				known === null ? gitHub.readHead(repo, branch) : Effect.succeed(known),
-		});
-		yield* live.mutation(
-			Effect.gen(function* () {
-				const db = yield* Writer;
-				yield* db
-					.update(deployments)
-					.set({ commit })
-					.where(eq(deployments.id, deploymentId));
-			}),
-		);
+		const start = Effect.gen(function* () {
+			if (userId !== null) {
+				yield* live
+					.read(checkCanBuild())
+					.pipe(Effect.provideService(CurrentUser, { id: userId }));
+			}
+			const { repo, repoId, deploysOnPush, cloneToken, ...head } =
+				yield* gitHub.readHead({
+					repo: savedRepo,
+					repoId: savedRepoId,
+					userId,
+					branch,
+				});
+			const commit = known ?? head.commit;
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					const updated = yield* db
+						.update(deployments)
+						.set({ commit })
+						.where(eq(deployments.id, deploymentId))
+						.returning({ serviceId: deployments.serviceId });
+					for (const { serviceId } of updated) {
+						yield* db
+							.update(services)
+							.set({
+								repoId,
+								deploysOnPush,
+								userId,
+								source: sql`jsonb_set(${services.source}, '{repo}', to_jsonb(${repo}::text))`,
+							})
+							.where(eq(services.id, serviceId));
+					}
+				}),
+			);
+			return yield* builder.start({
+				deploymentId,
+				repo,
+				sha: commit.sha,
+				cloneToken,
+				plan,
+				startCommand,
+				tag: getImageTag(deploymentId),
+			});
+		}).pipe(Effect.provideService(Scope.Scope, scope));
+
 		yield* fs.makeDirectory(imagesPath, { recursive: true });
-
 		const port = yield* Effect.gen(function* () {
 			const build = yield* Action.step("StartBuild", {
 				success: RunningBuild,
-				run: builder.start({
-					deploymentId,
-					repo,
-					sha: commit.sha,
-					plan,
-					tag: getImageTag(deploymentId),
-				}),
+				run: start,
 			});
 			const { sandboxId } = build;
 			return yield* builder.finish({
@@ -126,7 +156,7 @@ export const BuildImageLive = buildImage.toLayer({
 			});
 		}).pipe(Activity.retry({ times: 1, while: isMachineLost }));
 		return { port };
-	}),
+	}, Effect.scoped),
 	onSuccess: Effect.fn("BuildImage.onSuccess")(function* (
 		{ deploymentId },
 		{ port },

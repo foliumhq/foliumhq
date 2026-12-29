@@ -52,8 +52,10 @@ type Build = {
 	readonly deploymentId: string;
 	readonly repo: string;
 	readonly sha: string;
+	readonly cloneToken: Option.Option<Redacted.Redacted>;
 	readonly tag: string;
 	readonly plan: BuildPlan;
+	readonly startCommand: string | null;
 };
 
 type Finish<E, R> = RunningBuild & {
@@ -109,7 +111,7 @@ const make = Effect.gen(function* () {
 
 	const startScript = Effect.fnUntraced(function* (
 		sandboxId: string,
-		{ repo, sha, tag, plan }: Build,
+		{ repo, sha, cloneToken, tag, plan, startCommand }: Build,
 	) {
 		yield* boat.getSandbox({ sandboxId }).pipe(
 			Effect.repeat({
@@ -125,10 +127,15 @@ const make = Effect.gen(function* () {
 			env: {
 				REPO: repo,
 				SHA: sha,
+				CLONE_TOKEN: Option.match(cloneToken, {
+					onNone: () => "",
+					onSome: Redacted.value,
+				}),
 				TAG: tag,
 				BUILD_COMMAND: plan.buildCommand ?? "",
 				START_COMMAND: plan.startCommand ?? "",
 				OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
+				CUSTOM_START_COMMAND: startCommand ?? "",
 			},
 		});
 		if (!("processId" in started)) {

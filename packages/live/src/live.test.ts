@@ -322,7 +322,7 @@ test(
 	() =>
 		run(
 			Effect.gen(function* () {
-				const port = yield* Random.nextIntBetween(41_000, 50_000);
+				const port = yield* Random.nextIntBetween(20_000, 32_000);
 				const Http = HttpRouter.serve(
 					RpcServer.layerHttp({
 						group: ServicesRpc,

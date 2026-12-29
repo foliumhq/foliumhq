@@ -5,9 +5,9 @@ description: Manage runtime environment variables and connect services to databa
 
 ## Editing variables on the canvas
 
-Click a service card and click **Variables**. Paste or edit standard `.env` lines (`NAME=value`), then click **Save and redeploy**.
+Click a service card and open the **Variables** tab. Pick a variable to change its name or value, or click **New variable**, then click **Save and redeploy**. To paste or edit standard `.env` lines (`NAME=value`) all at once, click **Raw editor**.
 
-The **Variables** button is shown for app and image services, not databases.
+The **Variables** tab is shown for app and image services, not databases.
 
 ## Managing variables from the CLI
 
@@ -49,7 +49,7 @@ folium env push api .env.production
 
 <Callout type="warn" title="A change also deploys your latest commit">
 	Changing a variable on a repo service builds it again from the latest commit
-	on its default branch, not from the commit that is live.
+	on its branch, not from the commit that is live.
 </Callout>
 
 ## Format and behavior

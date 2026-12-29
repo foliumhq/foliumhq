@@ -1,7 +1,13 @@
-import type { Project, ProjectStatus, ProjectSummary } from "./project";
+import type {
+	Project,
+	ProjectStatus,
+	ProjectSummary,
+	Service,
+} from "./project";
 import {
 	getServiceDomain,
 	getServiceStatus,
+	getShownStatus,
 	type ServiceStatus,
 } from "./service-status";
 
@@ -14,13 +20,18 @@ const statuses: Record<ServiceStatus, ProjectStatus> = {
 	failed: "failed",
 };
 
+function getStatus(service: Service) {
+	const status = getServiceStatus(service);
+	return statuses[status === "failed" ? status : getShownStatus(service)];
+}
+
 export function summarizeProject(project: Project): ProjectSummary {
 	const services = project.services.map((service) => ({
 		id: service.id,
 		name: service.name,
 		kind: service.kind,
 		position: service.position,
-		status: statuses[getServiceStatus(service)],
+		status: getStatus(service),
 	}));
 	const summary = {
 		id: project.id,

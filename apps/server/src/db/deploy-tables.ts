@@ -72,6 +72,7 @@ export const deployments = snakeCase.table(
 		serverId: text().references(() => servers.id, { onDelete: "set null" }),
 		image: text(),
 		port: integer(),
+		startCommand: text(),
 		commit: jsonb().$type<Deployment["commit"]>(),
 		status: text()
 			.$type<Deployment["status"] | "replaced">()

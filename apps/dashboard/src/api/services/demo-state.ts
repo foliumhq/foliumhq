@@ -57,6 +57,8 @@ function liveService(
 		port: service.port,
 		position: service.position,
 		placement: { isAutomatic: true, serverIds: service.serverIds },
+		settings: { startCommand: null, healthPath: null },
+		deploysOnPush: true,
 		domains: service.domains.map(liveDomain),
 		deployment: {
 			id: `${id}-live`,
@@ -69,6 +71,7 @@ function liveService(
 			error: null,
 			createdAt: deployedAt,
 		},
+		isServing: true,
 		previewUrl: null,
 	};
 }
@@ -77,6 +80,7 @@ function withFailedStart(service: Service): Service {
 	if (service.deployment === null) return service;
 	return {
 		...service,
+		isServing: false,
 		deployment: {
 			...service.deployment,
 			status: "failed",
@@ -323,7 +327,17 @@ export const demoState: DemoState = {
 			error: null,
 		},
 	],
-	variables: new Map(),
+	variables: new Map([
+		[
+			"storefront-api",
+			[
+				"DATABASE_URL=postgres://store@postgres:5432/store",
+				"REDIS_URL=redis://redis:6379",
+				"SESSION_SECRET=9f2c1e7a4b60d3",
+				"LOG_LEVEL=info",
+			].join("\n"),
+		],
+	]),
 	logs: new Map(),
 	deploymentCount: 0,
 };
