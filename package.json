@@ -8,6 +8,7 @@
 		],
 		"catalog": {
 			"@effect/platform-bun": "^4.2.2",
+			"@effect/platform-node": "^4.2.2",
 			"@effect/sql-pg": "^4.2.2",
 			"effect": "^4.2.2"
 		}

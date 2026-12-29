@@ -3,6 +3,7 @@
 	"ignoreDependencies": ["@effect/language-service"],
 	"workspaces": {
 		"apps/dashboard": { "entry": ["src/entry.server.ts"] },
+		"apps/infra": { "entry": ["alchemy.run.ts"] },
 		"apps/web": {
 			"entry": ["e2e.config.ts", "tests/**/*.e2e.ts"],
 			"ignoreDependencies": ["dashboard"]
