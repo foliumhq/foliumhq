@@ -11,13 +11,15 @@ When you deploy a GitHub repo, the control plane builds a container image in an 
 
 For databases and Docker images, `foliumd` pulls the image straight from the registry on your server and starts it locally.
 
-Every project gets its own Docker bridge network on the server (`folium-<projectId>`). Services in the same project on the same server reach each other by service name, while staying private from the internet unless you give them a domain.
+Every project gets its own Docker bridge network on the server (`folium-<projectId>`). Services in the same project reach each other by service name, also [between servers](/servers#private-network-between-servers), while staying private from the internet unless you give them a domain.
 
 ## What keeps running if Folium is down
 
 Your apps and databases run in Docker on your own machines with the `unless-stopped` restart policy, so they keep running and serving traffic if the Folium control plane is unreachable or down.
 
 Caddy runs on your server with its last saved configuration (`--resume`). Custom domains keep serving HTTPS directly from ports 80 and 443, and sites with a free Folium address keep serving through the local `cloudflared` tunnel container.
+
+Services on different servers keep reaching each other, also after a server restarts, because each server remembers the others.
 
 While Folium is unreachable, you cannot trigger new deploys, change variables, or see updated status in the dashboard. Once Folium comes back, `foliumd` reconnects automatically every two seconds.
 
@@ -31,7 +33,7 @@ These don't work yet:
 
 - Deploying on `git push`, and private repos or registries
 - Running a service on more than one server, or moving it by itself when its server goes offline
-- Private traffic between servers
+- Private traffic between two servers that are both behind strict routers
 - Moving or backing up a database
 - Deleting a service, a server or a project
 

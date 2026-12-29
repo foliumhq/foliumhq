@@ -76,6 +76,14 @@ const saveAddress = Effect.fn("saveAddress")(function* (
 		);
 });
 
+const saveMesh = Effect.fn("saveMesh")(function* (
+	serverId: string,
+	mesh: { readonly meshKey: string; readonly localAddress: string },
+) {
+	const db = yield* Writer;
+	yield* db.update(servers).set(mesh).where(eq(servers.id, serverId));
+});
+
 export const handleReport = Effect.fn("handleReport")(function* (
 	serverId: string,
 	report: Report,
@@ -87,6 +95,10 @@ export const handleReport = Effect.fn("handleReport")(function* (
 
 	if (report._tag === "Address") {
 		return yield* saveAddress(serverId, report.address);
+	}
+	if (report._tag === "Mesh") {
+		const { publicKey: meshKey, localAddress } = report;
+		return yield* saveMesh(serverId, { meshKey, localAddress });
 	}
 	if (report._tag === "PortsTaken") return yield* failDomains(serverId);
 

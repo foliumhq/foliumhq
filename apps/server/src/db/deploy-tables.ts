@@ -41,6 +41,9 @@ export const servers = snakeCase.table(
 		freePercent: integer().notNull().default(100),
 		error: text(),
 		address: text(),
+		localAddress: text(),
+		meshKey: text(),
+		meshNumber: integer().notNull().generatedAlwaysAsIdentity(),
 		credentialHash: text().notNull().unique(),
 		createdAt,
 	},
@@ -72,6 +75,7 @@ export const deployments = snakeCase.table(
 		serverId: text().references(() => servers.id, { onDelete: "set null" }),
 		image: text(),
 		port: integer(),
+		privateHost: integer(),
 		commit: jsonb().$type<Deployment["commit"]>(),
 		status: text()
 			.$type<Deployment["status"] | "replaced">()

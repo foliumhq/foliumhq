@@ -3,8 +3,9 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
-import { services } from "../db/project-tables";
+import { projects, services } from "../db/project-tables";
 import { parseVariables } from "../projects/parse-variables";
+import { findMesh, toPrivateAddress } from "./find-mesh";
 import type { Workload } from "./protocol";
 
 const getCommand = ({ source, environment }: typeof services.$inferSelect) => {
@@ -27,6 +28,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.select()
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
+		.innerJoin(projects, eq(projects.id, services.projectId))
 		.where(
 			and(
 				eq(deployments.serverId, serverId),
@@ -43,7 +45,11 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.orderBy(asc(domains.name));
 
 	const workloads = rows.flatMap(
-		({ deployments: { id, image, status, ...built }, services: service }) => {
+		({
+			deployments: { id, image, status, privateHost, ...built },
+			services: service,
+			projects: { privateNetwork },
+		}) => {
 			if (image === null) return [];
 			const { name, projectId, volumePath } = service;
 			const port = built.port ?? service.port;
@@ -78,9 +84,18 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				publicDomains: served
 					.filter(({ isFolium }) => !isFolium)
 					.map((domain) => domain.name),
+				privateAddress:
+					privateNetwork === null || privateHost === null
+						? null
+						: toPrivateAddress(privateNetwork, privateHost),
 			};
 			return [workload];
 		},
 	);
-	return { serverId, workloads, tunnelToken: tunnel?.token ?? null };
+	return {
+		serverId,
+		workloads,
+		tunnelToken: tunnel?.token ?? null,
+		mesh: yield* findMesh(serverId),
+	};
 });

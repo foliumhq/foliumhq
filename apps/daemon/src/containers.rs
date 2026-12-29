@@ -22,13 +22,15 @@ use tokio::{
 use crate::{
     Result,
     folium::Folium,
+    mesh,
     protocol::{
-        ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step, Report, Workload,
+        PrivateNetwork, ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step,
+        Report, Workload,
     },
     proxy::{Proxy, ensure_network},
 };
 
-const DEPLOYMENT_LABEL: &str = "folium.deployment";
+pub const DEPLOYMENT_LABEL: &str = "folium.deployment";
 const SERVICE_LABEL: &str = "folium.service";
 const START_ATTEMPTS: u32 = 60;
 
@@ -48,7 +50,7 @@ pub async fn remove_container(docker: &Docker, id: &str) -> Result<()> {
     Ok(())
 }
 
-async fn list_labels(docker: &Docker) -> Result<Vec<(String, HashMap<String, String>)>> {
+pub async fn list_labels(docker: &Docker) -> Result<Vec<(String, HashMap<String, String>)>> {
     let filters = HashMap::from([("label", vec![DEPLOYMENT_LABEL])]);
     let options = ListContainersOptionsBuilder::new()
         .all(true)
@@ -127,9 +129,16 @@ pub async fn keep_applied(
     }
 }
 
-pub async fn deploy(docker: Docker, folium: Folium, workload: Workload, reports: Reports) {
+pub async fn deploy(
+    docker: Docker,
+    folium: Folium,
+    workload: Workload,
+    network: Option<PrivateNetwork>,
+    reports: Reports,
+) {
     let name = get_name(&workload);
-    if let Err(error) = start(&docker, &folium, &workload, &name, &reports).await {
+    let network = network.as_ref();
+    if let Err(error) = start(&docker, &folium, &workload, network, &name, &reports).await {
         if workload.is_live {
             eprintln!("Couldn’t bring {name} back: {error}");
             return;
@@ -146,6 +155,7 @@ async fn start(
     docker: &Docker,
     folium: &Folium,
     workload: &Workload,
+    network: Option<&PrivateNetwork>,
     name: &str,
     reports: &Reports,
 ) -> Result<()> {
@@ -184,7 +194,13 @@ async fn start(
         if workload.volume_path.is_some() {
             remove_previous(docker, workload).await?;
         }
-        create(docker, workload, name).await?;
+        create(docker, workload, network, name).await?;
+        if let (Some(network), Some(address)) = (network, &workload.private_address)
+            && let Err(error) = mesh::join(docker, network, name, address).await
+        {
+            let reason = format!("It can’t reach apps on other servers yet: {error}");
+            log(Phase::Deploy, reason)?;
+        }
     }
     progress(Step::Starting)?;
     let created = docker.inspect_container(name, None).await?;
@@ -244,7 +260,12 @@ async fn remove_previous(docker: &Docker, workload: &Workload) -> Result<()> {
     Ok(())
 }
 
-async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> {
+async fn create(
+    docker: &Docker,
+    workload: &Workload,
+    private: Option<&PrivateNetwork>,
+    name: &str,
+) -> Result<()> {
     let network = get_network(workload);
     ensure_network(docker, &network).await?;
 
@@ -267,6 +288,7 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
             (SERVICE_LABEL.into(), workload.service_id.clone()),
         ])),
         host_config: Some(HostConfig {
+            extra_hosts: private.map(mesh::get_extra_hosts),
             binds: volume.map(|path| vec![format!("folium-{}:{path}", workload.service_id)]),
             restart_policy: Some(RestartPolicy {
                 name: Some(RestartPolicyNameEnum::UNLESS_STOPPED),
@@ -294,7 +316,7 @@ fn get_address(workload: &Workload, container: &ContainerInspectResponse) -> Opt
     });
     let port = workload.port.or(first_exposed)?;
     let networks = container.network_settings.as_ref()?.networks.as_ref()?;
-    let ip = networks.values().next()?.ip_address.as_ref()?;
+    let ip = networks.get(&get_network(workload))?.ip_address.as_ref()?;
     format!("{ip}:{port}").parse().ok()
 }
 

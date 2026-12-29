@@ -3,6 +3,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
+import { assignPrivateAddresses } from "./assign-private-addresses";
 import { beginPhase } from "./phase";
 
 export const placeDeployments = Effect.fn("placeDeployments")(function* (
@@ -24,6 +25,7 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 			id: deployments.id,
 			image: deployments.image,
 			serviceId: services.id,
+			projectId: services.projectId,
 			isAutomatic: services.isPlacementAutomatic,
 			serverIds: services.serverIds,
 			volumePath: services.volumePath,
@@ -39,7 +41,7 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 			),
 		);
 
-	for (const { id, image, serviceId, ...placement } of unplaced) {
+	for (const { id, image, serviceId, projectId, ...placement } of unplaced) {
 		const { isAutomatic, serverIds, volumePath } = placement;
 		const current = online.find((server) => serverIds.includes(server.id));
 		const hasDataElsewhere = volumePath !== null && serverIds.length > 0;
@@ -55,5 +57,6 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 			.update(deployments)
 			.set({ serverId: server.id, deploy: yield* beginPhase(server.name) })
 			.where(eq(deployments.id, id));
+		yield* assignPrivateAddresses(projectId);
 	}
 });

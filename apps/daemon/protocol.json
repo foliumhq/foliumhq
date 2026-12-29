@@ -79,6 +79,9 @@
 							"publicDomains": {
 								"type": "array",
 								"items": { "type": "string" }
+							},
+							"privateAddress": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
 							}
 						},
 						"required": [
@@ -93,14 +96,59 @@
 							"environment",
 							"volumePath",
 							"tunnelDomains",
-							"publicDomains"
+							"publicDomains",
+							"privateAddress"
 						],
 						"additionalProperties": true
 					}
 				},
-				"tunnelToken": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+				"tunnelToken": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"mesh": {
+					"type": "object",
+					"properties": {
+						"address": { "type": "string" },
+						"peers": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"publicKey": { "type": "string" },
+									"address": { "type": "string" },
+									"endpoint": {
+										"anyOf": [{ "type": "string" }, { "type": "null" }]
+									}
+								},
+								"required": ["publicKey", "address", "endpoint"],
+								"additionalProperties": true
+							}
+						},
+						"networks": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"projectId": { "type": "string" },
+									"number": {
+										"type": "integer",
+										"minimum": -9007199254740991,
+										"maximum": 9007199254740991
+									},
+									"subnet": { "type": "string" },
+									"hosts": {
+										"type": "object",
+										"additionalProperties": { "type": "string" }
+									}
+								},
+								"required": ["projectId", "number", "subnet", "hosts"],
+								"additionalProperties": true
+							}
+						}
+					},
+					"required": ["address", "peers", "networks"],
+					"additionalProperties": true
+				}
 			},
-			"required": ["serverId", "workloads", "tunnelToken"],
+			"required": ["serverId", "workloads", "tunnelToken", "mesh"],
 			"additionalProperties": true
 		},
 		"report": {
@@ -126,6 +174,16 @@
 						"address": { "type": "string" }
 					},
 					"required": ["_tag", "address"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Mesh"] },
+						"publicKey": { "type": "string" },
+						"localAddress": { "type": "string" }
+					},
+					"required": ["_tag", "publicKey", "localAddress"],
 					"additionalProperties": false
 				},
 				{

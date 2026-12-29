@@ -1,0 +1,122 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { Live, Writer } from "@foliumhq/live/live";
+import { makeTestPostgres } from "@foliumhq/live/test-postgres";
+import { sql } from "drizzle-orm";
+import { ConfigProvider, Effect, Layer } from "effect";
+import { organizations } from "../db/auth-tables";
+import { Database } from "../db/database";
+import { deployments, servers } from "../db/deploy-tables";
+import { projects, services } from "../db/project-tables";
+import { assignPrivateAddresses } from "../deployments/assign-private-addresses";
+import { pending } from "../deployments/phase";
+import { findDesired } from "./find-desired";
+
+const postgres = makeTestPostgres();
+
+beforeAll(() => Effect.runPromise(postgres.start), 120_000);
+
+afterAll(() => Effect.runPromise(postgres.stop));
+
+const Config = Layer.unwrap(
+	Effect.sync(() =>
+		ConfigProvider.layer(
+			ConfigProvider.fromUnknown({
+				DATABASE_URL: postgres.getUrl(),
+				PUBLIC_URL: "http://localhost:3002",
+				AUTH_SECRET: "test",
+			}),
+		),
+	),
+);
+
+const organizationId = "ana";
+
+const saveServers = Effect.gen(function* () {
+	const db = yield* Writer;
+	yield* db.insert(organizations).values({
+		id: organizationId,
+		name: organizationId,
+		slug: organizationId,
+		createdAt: sql`now()`,
+	});
+	yield* db.insert(servers).values(
+		["home", "cloud", "idle"].map((id) => ({
+			id,
+			organizationId,
+			name: id,
+			status: "online" as const,
+			credentialHash: id,
+			address: `${id}-address`,
+			meshKey: `${id}-key`,
+		})),
+	);
+});
+
+const saveProject = Effect.fn(function* (
+	projectId: string,
+	apps: Readonly<Record<string, string>>,
+) {
+	const db = yield* Writer;
+	yield* db
+		.insert(projects)
+		.values({ id: projectId, organizationId, name: projectId });
+	for (const [name, serverId] of Object.entries(apps)) {
+		const id = `${projectId}-${name}`;
+		yield* db.insert(services).values({
+			id,
+			projectId,
+			name,
+			kind: "api",
+			source: { _tag: "Image", image: "nginx" },
+			column: 0,
+			row: 0,
+		});
+		yield* db.insert(deployments).values({
+			serviceId: id,
+			serverId,
+			image: "nginx",
+			status: "live",
+			build: pending,
+			deploy: pending,
+			start: pending,
+		});
+	}
+	yield* assignPrivateAddresses(projectId);
+});
+
+test(
+	"a server only learns about apps that share a project with its own",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			yield* live.mutation(saveServers);
+			yield* live.mutation(saveProject("shop", { web: "home", api: "cloud" }));
+			yield* live.mutation(
+				saveProject("secret", { vault: "cloud", admin: "idle" }),
+			);
+			const home = yield* live.read(findDesired("home"));
+			const cloud = yield* live.read(findDesired("cloud"));
+			const getAddress = (name: string) =>
+				[...home.workloads, ...cloud.workloads].find(
+					(workload) => workload.name === name,
+				)?.privateAddress ?? "";
+
+			expect(home.mesh.peers.map(({ publicKey }) => publicKey)).toEqual([
+				"cloud-key",
+			]);
+			expect(home.mesh.networks.map(({ hosts }) => hosts)).toEqual([
+				{ api: getAddress("api") },
+			]);
+			expect(cloud.mesh.networks.map(({ projectId }) => projectId)).toEqual([
+				"shop",
+				"secret",
+			]);
+			expect(cloud.mesh.networks[0]?.hosts).toEqual({ web: getAddress("web") });
+			expect(getAddress("api")).toStartWith("10.");
+			expect(getAddress("api")).not.toBe(getAddress("web"));
+		}).pipe(
+			Effect.provide(Database.pipe(Layer.provide(Config))),
+			Effect.runPromise,
+		),
+	20_000,
+);

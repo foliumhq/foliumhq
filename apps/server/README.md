@@ -13,6 +13,8 @@
 
 Sites are served through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) opened by each server, so servers need no public IP and no open ports. A free Cloudflare plan fits 200 sites. A person's own domain points straight at their server instead, which gets the certificate itself and needs ports 80 and 443 open.
 
+When a project has apps on more than one server, their daemons connect over WireGuard and each app finds the others by name. Folium only tells servers about each other (`src/daemon/find-mesh.ts`). The network has its own Linux network namespace, so it never touches the server's firewall, and each project is a separate network inside it.
+
 Servers download the daemon from here, so build it first: `cargo build --release` in `apps/daemon`.
 
 ## Run Folium on Folium

@@ -62,15 +62,9 @@ folium env push api .env.production
 
 ## Reaching a database or another service
 
-Every service in a project running on the **same server** joins the Docker bridge network `folium-<projectId>` with a DNS alias equal to its service name (for example `postgres`, `redis`, or `api`).
+Services in the same project reach each other by service name (for example `postgres`, `redis`, or `api`), on the same server or on different ones. Services in other projects can't.
 
-Private networking currently works within a single server; Folium does not route private traffic between different servers yet. If you have multiple servers, keep an app and its database on the same machine:
-
-```bash
-folium servers list
-folium list
-folium move api <server-name>
-```
+Between servers, the traffic goes through an encrypted [private network](/servers#private-network-between-servers) with no ports to open.
 
 Folium does not inject `DATABASE_URL` or `REDIS_URL` automatically. Read the generated password on the database's server (see [Databases and Docker images](/databases-and-images#database-passwords)), then set the connection string on your app using the database service's name as the host:
 
@@ -82,4 +76,4 @@ folium env set api DATABASE_URL=postgres://postgres:<password>@postgres:5432/pos
 folium env set api REDIS_URL=redis://:<password>@redis:6379
 ```
 
-For service-to-service HTTP calls on the same server, use the target service's name and port (for example `http://api:3000`).
+For service-to-service HTTP calls, use the target service's name and port (for example `http://api:3000`).
