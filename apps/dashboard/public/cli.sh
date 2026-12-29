@@ -17,7 +17,7 @@ main() {
 	arm64 | aarch64) cpu=arm64 ;;
 	*) fail "There is no folium for $(uname -m) yet" ;;
 	esac
-	if ls /lib/ld-musl-* >/dev/null 2>&1; then
+	if [ -e /etc/alpine-release ]; then
 		fail "On Alpine, run: npm install -g @foliumhq/cli"
 	fi
 	file="folium-$os-$cpu"
@@ -40,7 +40,13 @@ main() {
 	echo "Installed $version in $folder"
 
 	case ":$PATH:" in
-	*":$folder:"*) echo "Start with: folium login" ;;
+	*":$folder:"*)
+		found=$(command -v folium)
+		if [ "$found" != "$folder/folium" ]; then
+			echo "Your terminal runs another copy first, in $found. Remove that one"
+		fi
+		echo "Start with: folium login"
+		;;
 	*) add_to_path "$folder" ;;
 	esac
 }
@@ -63,18 +69,28 @@ check() {
 	fi
 }
 
+find_login_profile() {
+	for name in .bash_profile .bash_login .profile; do
+		if [ -e "$HOME/$name" ]; then
+			echo "$HOME/$name"
+			return
+		fi
+	done
+	echo "$HOME/.bash_profile"
+}
+
 add_to_path() {
 	line="export PATH=\"$1:\$PATH\""
 	case "${SHELL:-}" in
 	*/zsh) profile="${ZDOTDIR:-$HOME}/.zshrc" ;;
 	*/bash)
 		profile="$HOME/.bashrc"
-		if [ "$(uname -s)" = Darwin ]; then profile="$HOME/.bash_profile"; fi
+		if [ "$(uname -s)" = Darwin ]; then profile=$(find_login_profile); fi
 		;;
 	*/fish)
-		profile="$HOME/.config/fish/conf.d/folium.fish"
+		profile="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/folium.fish"
 		line="fish_add_path \"$1\""
-		mkdir -p "$HOME/.config/fish/conf.d"
+		mkdir -p "$(dirname "$profile")"
 		;;
 	*) profile="$HOME/.profile" ;;
 	esac

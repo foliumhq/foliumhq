@@ -35,3 +35,5 @@ Each command is one file next to the feature it belongs to, listed in `src/main.
 ## Releasing
 
 Change `version` in `package.json`, merge it, and push a tag with that version, like `cli-v0.2.0`. The [workflow](https://github.com/foliumhq/foliumhq/blob/main/.github/workflows/release-cli.yml) publishes on npm and GitHub, where [`cli.sh`](https://github.com/foliumhq/foliumhq/blob/main/apps/dashboard/public/cli.sh) downloads from.
+
+`cli.sh` takes the latest release of this repo. If something else here gets releases too, create them with `--latest=false`.
