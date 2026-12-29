@@ -93,7 +93,7 @@ Before a new version replaces the old one, `foliumd` requests `/` on its port. I
 
 Any answer below 500 is good, so an API with nothing on `/` passes with a 404. To check a page that has to work, set a health check path. Then only a 2xx or 3xx is good.
 
-- **Canvas**: Click the service card, then **Settings**.
+- **Canvas**: Click the service card, then open the **Settings** tab.
 - **CLI**: Run `folium settings`:
 
 ```bash
@@ -111,7 +111,7 @@ A push to a service's branch deploys it. This works for repos you added from Git
 
 In a repo with several apps, a push skips an app only when every changed file is inside another app's folder. A change to shared code, or to a file at the root, deploys them all. If one app imports from another app's folder, redeploy it yourself.
 
-To follow another branch, change it in **Settings** on the service card, or run:
+To follow another branch, change it in the service’s **Settings** tab, or run:
 
 ```bash
 folium settings api --branch next

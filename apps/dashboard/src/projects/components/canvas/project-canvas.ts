@@ -5,8 +5,6 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import { Redeploy } from "#deployments/commands/redeploy";
-import { DeploymentsDrawer } from "#deployments/components/deployments-drawer";
-import { AddDomainDialog } from "#domains/components/add-domain-dialog";
 import { getReposError } from "#repos/queries/get-repos-error";
 import { SearchRepos } from "#repos/queries/search-repos";
 import { RenameServer } from "#servers/commands/rename-server";
@@ -20,8 +18,7 @@ import { RemoveImport } from "../../commands/remove-import";
 import { SetPlacement } from "../../commands/set-placement";
 import { WatchProject } from "../../queries/watch-project";
 import { ProjectMenu } from "../project-menu";
-import { SettingsDialog } from "../settings-dialog";
-import { VariablesDialog } from "../variables-dialog";
+import { ServiceDrawer } from "../service-drawer";
 import { WorkspaceNotice } from "../workspace-notice";
 import { CanvasBar, ExpandRef } from "./canvas-bar";
 import {
@@ -52,14 +49,8 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	StartedRenameServer: {},
 	RequestedRenameServer: { serverId: Schema.String, name: Schema.String },
 	ChangedServers: {},
-	ClickedAddDomain: {},
-	RequestedCloseDomainDialog: {},
+	ClickedRedeploy: { serviceId: Schema.String },
 	ChangedProjectMenu: { isActive: Schema.Boolean },
-	ClickedVariables: {},
-	RequestedCloseVariables: {},
-	ClickedSettings: {},
-	RequestedCloseSettings: {},
-	ClickedRedeploy: {},
 	RequestedDeploy: {},
 	SelectedDeployment: { serviceId: Schema.String },
 	ClickedBackground: {},
@@ -126,9 +117,6 @@ const ProjectCanvasNoDeps = Html.component({
 		menuServiceId: Schema.NullOr(Schema.String),
 		serverDialog: Schema.Literals(["closed", "first", "another"]),
 		hasOfferedServer: Schema.Boolean,
-		domainServiceId: Schema.NullOr(Schema.String),
-		variablesServiceId: Schema.NullOr(Schema.String),
-		settingsServiceId: Schema.NullOr(Schema.String),
 		isProjectMenuActive: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 		isPointerCoarse: Schema.Boolean,
@@ -171,9 +159,6 @@ const ProjectCanvasNoDeps = Html.component({
 		menuServiceId: null,
 		serverDialog: "closed" as const,
 		hasOfferedServer: false,
-		domainServiceId: null,
-		variablesServiceId: null,
-		settingsServiceId: null,
 		isProjectMenuActive: false,
 		error: null,
 		isPointerCoarse: false,
@@ -296,21 +281,9 @@ const ProjectCanvasNoDeps = Html.component({
 					? $.evolve({ serverDialog: "closed" as const })
 					: model;
 			},
-			ClickedAddDomain: () =>
-				$.evolve({ domainServiceId: model.selectedServiceId }),
-			RequestedCloseDomainDialog: () => $.evolve({ domainServiceId: null }),
+			ClickedRedeploy: ({ serviceId }) => redeploy(serviceId),
 			ChangedProjectMenu: ({ isActive }) =>
 				$.evolve({ isProjectMenuActive: isActive }),
-			ClickedVariables: () =>
-				$.evolve({ variablesServiceId: model.selectedServiceId }),
-			RequestedCloseVariables: () => $.evolve({ variablesServiceId: null }),
-			ClickedSettings: () =>
-				$.evolve({ settingsServiceId: model.selectedServiceId }),
-			RequestedCloseSettings: () => $.evolve({ settingsServiceId: null }),
-			ClickedRedeploy: () =>
-				model.selectedServiceId === null
-					? model
-					: redeploy(model.selectedServiceId),
 			RequestedDeploy: () => {
 				const service =
 					services.find(({ kind }) => kind === "api") ?? services[0];
@@ -383,9 +356,6 @@ const ProjectCanvasNoDeps = Html.component({
 			model.menuServiceId !== null ||
 			props.stage !== "preview") &&
 			model.serverDialog === "closed" &&
-			model.domainServiceId === null &&
-			model.variablesServiceId === null &&
-			model.settingsServiceId === null &&
 			!model.isProjectMenuActive &&
 			HtmlSubscription.shortcuts([
 				{ key: "Escape", message: ProjectCanvasMessage.PressedEscape() },
@@ -422,12 +392,6 @@ const ProjectCanvasNoDeps = Html.component({
 				);
 				const isEmpty = project.services.length === 0;
 				const notice = model.error ?? failed?.error ?? null;
-				const domainService = project.services.find(
-					({ id }) => id === model.domainServiceId,
-				);
-				const settingsService = project.services.find(
-					({ id }) => id === model.settingsServiceId,
-				);
 
 				return canvas.children(
 					CanvasBar(h, {
@@ -510,10 +474,6 @@ const ProjectCanvasNoDeps = Html.component({
 										onPressServer: (serverId) =>
 											ProjectCanvasMessage.ClickedServer({ serverId }),
 										onPressAddServer: ProjectCanvasMessage.ClickedAddServer(),
-										onPressAddDomain: ProjectCanvasMessage.ClickedAddDomain(),
-										onPressVariables: ProjectCanvasMessage.ClickedVariables(),
-										onPressSettings: ProjectCanvasMessage.ClickedSettings(),
-										onPressRedeploy: ProjectCanvasMessage.ClickedRedeploy(),
 										onPressBackground: ProjectCanvasMessage.ClickedBackground(),
 										onZoomIn: ProjectCanvasMessage.ClickedZoomIn(),
 										onZoomOut: ProjectCanvasMessage.ClickedZoomOut(),
@@ -521,8 +481,8 @@ const ProjectCanvasNoDeps = Html.component({
 									}),
 						),
 					!isEmpty &&
-						DeploymentsDrawer(h, {
-							key: "deployments",
+						ServiceDrawer(h, {
+							key: "drawer",
 							props: {
 								services: project.services,
 								selectedServiceId: model.selectedServiceId,
@@ -531,6 +491,8 @@ const ProjectCanvasNoDeps = Html.component({
 							onEmit: {
 								Selected: ({ serviceId }) =>
 									ProjectCanvasMessage.SelectedDeployment({ serviceId }),
+								RequestedRedeploy: ({ serviceId }) =>
+									ProjectCanvasMessage.ClickedRedeploy({ serviceId }),
 							},
 						}),
 					model.serverDialog !== "closed" &&
@@ -549,33 +511,6 @@ const ProjectCanvasNoDeps = Html.component({
 									}),
 								RequestedClose: () =>
 									ProjectCanvasMessage.RequestedCloseServerDialog(),
-							},
-						}),
-					domainService !== undefined &&
-						AddDomainDialog(h, {
-							key: `add-domain-${domainService.id}`,
-							props: { service: domainService },
-							onEmit: {
-								RequestedClose: () =>
-									ProjectCanvasMessage.RequestedCloseDomainDialog(),
-							},
-						}),
-					settingsService !== undefined &&
-						SettingsDialog(h, {
-							key: `settings-${settingsService.id}`,
-							props: { service: settingsService },
-							onEmit: {
-								RequestedClose: () =>
-									ProjectCanvasMessage.RequestedCloseSettings(),
-							},
-						}),
-					model.variablesServiceId !== null &&
-						VariablesDialog(h, {
-							key: `variables-${model.variablesServiceId}`,
-							props: { serviceId: model.variablesServiceId },
-							onEmit: {
-								RequestedClose: () =>
-									ProjectCanvasMessage.RequestedCloseVariables(),
 							},
 						}),
 				);
