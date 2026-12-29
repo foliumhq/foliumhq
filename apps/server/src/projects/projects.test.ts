@@ -107,6 +107,32 @@ const signIn = Effect.fn(function* (id: string) {
 	return { client, projectId: session?.openProjectId ?? "" };
 });
 
+const saveServer = Effect.fn(function* (
+	userId: string,
+	id: string,
+	freePercent: number,
+) {
+	const live = yield* Live;
+	yield* live.mutation(
+		Effect.gen(function* () {
+			const db = yield* Writer;
+			const [member] = yield* db
+				.select()
+				.from(members)
+				.where(eq(members.userId, userId));
+			const { organizationId = "" } = member ?? {};
+			yield* db.insert(servers).values({
+				id,
+				organizationId,
+				name: id,
+				status: "online",
+				freePercent,
+				credentialHash: id,
+			});
+		}),
+	);
+});
+
 test(
 	"a user cannot read or change another organization's project",
 	() =>
@@ -120,6 +146,11 @@ test(
 				.pipe(Stream.take(1), Stream.runCollect);
 			const serviceId = project?.services[0]?.id ?? "";
 			expect(project?.services).toHaveLength(1);
+			yield* saveServer("ana", "anas", 50);
+			const bobsService = yield* bob.client.AddImage({
+				projectId: bob.projectId,
+				image: "nginx",
+			});
 
 			const errors = [
 				yield* Effect.flip(Stream.runHead(bob.client.Project({ projectId }))),
@@ -134,8 +165,15 @@ test(
 					bob.client.RenameProject({ projectId, name: "mine" }),
 				),
 				yield* Effect.flip(bob.client.DeleteProject({ projectId })),
+				yield* Effect.flip(
+					bob.client.SetPlacement({
+						serviceId: bobsService.serviceId,
+						placement: { isAutomatic: false, serverIds: ["anas"] },
+					}),
+				),
 			];
 			expect(errors.map(({ _tag }) => _tag)).toEqual([
+				"NotFound",
 				"NotFound",
 				"NotFound",
 				"NotFound",
@@ -151,26 +189,6 @@ test(
 	() =>
 		Effect.gen(function* () {
 			const { client, projectId } = yield* signIn("carol");
-			const live = yield* Live;
-			const saveServer = (id: string, freePercent: number) =>
-				live.mutation(
-					Effect.gen(function* () {
-						const db = yield* Writer;
-						const [member] = yield* db
-							.select()
-							.from(members)
-							.where(eq(members.userId, "carol"));
-						const { organizationId = "" } = member ?? {};
-						yield* db.insert(servers).values({
-							id,
-							organizationId,
-							name: id,
-							status: "online",
-							freePercent,
-							credentialHash: id,
-						});
-					}),
-				);
 			const getService = Effect.gen(function* () {
 				const [project] = yield* client
 					.Project({ projectId })
@@ -183,10 +201,10 @@ test(
 				};
 			});
 
-			yield* saveServer("first", 50);
+			yield* saveServer("carol", "first", 50);
 			yield* client.AddDatabase({ projectId, engine: "postgres" });
 			const { serviceId } = yield* getService;
-			yield* saveServer("emptier", 90);
+			yield* saveServer("carol", "emptier", 90);
 			yield* client.Redeploy({ serviceId });
 			const placed = { serviceId, serverIds: ["first"], where: "first" };
 			expect(yield* getService).toEqual(placed);

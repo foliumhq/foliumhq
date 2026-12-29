@@ -6,12 +6,14 @@ import {
 	eq,
 	getTableColumns,
 	gt,
+	inArray,
 	isNull,
 	type SQL,
 	sql,
 } from "drizzle-orm";
 import { Effect } from "effect";
 import { members } from "../db/auth-tables";
+import { servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 
 export const findProject = Effect.fn("findProject")(function* (id: string) {
@@ -62,4 +64,25 @@ export const checkMember = Effect.fn("checkMember")(function* (id: string) {
 	if (member === undefined) {
 		return yield* new NotFound({ entity: "organization", id });
 	}
+});
+
+export const findProjectServers = Effect.fn("findProjectServers")(function* (
+	projectId: string,
+	serverIds: ReadonlyArray<string>,
+) {
+	const db = yield* Reader;
+	return yield* db
+		.select(getTableColumns(servers))
+		.from(servers)
+		.innerJoin(projects, eq(projects.organizationId, servers.organizationId))
+		.where(and(eq(projects.id, projectId), inArray(servers.id, serverIds)));
+});
+
+export const checkServers = Effect.fn("checkServers")(function* (
+	projectId: string,
+	serverIds: ReadonlyArray<string>,
+) {
+	const owned = yield* findProjectServers(projectId, serverIds);
+	const id = serverIds.find((id) => !owned.some((server) => server.id === id));
+	if (id !== undefined) return yield* new NotFound({ entity: "server", id });
 });
