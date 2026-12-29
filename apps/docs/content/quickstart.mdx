@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Sign in, connect your first Linux server, and deploy a public GitHub repo.
+description: Sign in, connect your first Linux server, and deploy a GitHub repo.
 ---
 
 import { Step, Steps } from "fumadocs-ui/components/steps";
@@ -16,7 +16,7 @@ import { Step, Steps } from "fumadocs-ui/components/steps";
 
 - A GitHub account.
 - An `x86_64` Linux server with `systemd`, `curl`, and root (`sudo`) access.
-- A public GitHub repository to deploy.
+- A GitHub repository to deploy.
 
 ## Deploy your first repo
 
@@ -60,7 +60,7 @@ The token works once and expires after one day. The script installs Docker if it
 
 ### Deploy a repo
 
-On the canvas, search in the **Deploy a repo** box and click a public repo, or paste its GitHub URL and press Enter.
+On the canvas, search in the **Deploy a repo** box and click a repo, or paste its GitHub URL and press Enter. For a private one, click **Add repos from GitHub** first.
 
 From the CLI, run `folium deploy` inside a cloned GitHub repo, or pass `owner/name`:
 
@@ -68,7 +68,7 @@ From the CLI, run `folium deploy` inside a cloned GitHub repo, or pass `owner/na
 folium deploy owner/name
 ```
 
-Folium reads the default branch on GitHub, builds the container image, sends it to your server, and waits until the service answers on its port. Follow progress in the **Deployments** drawer or in the terminal output.
+Folium reads the repo on GitHub, builds the container image, sends it to your server, and waits until the service answers on its port. Follow progress in the **Deployments** drawer or in the terminal output.
 
 </Step>
 <Step>

@@ -37,10 +37,11 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 		.where(eq(services.id, serviceId));
 
 	for (const { services: service, projects: project } of found) {
-		const { source, plan } = service;
+		const { source, plan, startCommand } = service;
 		if (source._tag !== "Repo") {
 			yield* db.insert(deployments).values({
 				serviceId,
+				startCommand,
 				image: getImage(source),
 				build: { ...pending, status: "done" },
 				deploy: waiting,
@@ -55,6 +56,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 			.insert(deployments)
 			.values({
 				serviceId,
+				startCommand,
 				commit,
 				build: yield* beginPhase("Folium"),
 				deploy: waiting,
@@ -71,7 +73,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				plan,
 				repoId: service.repoId,
 				userId: Option.isSome(user) ? user.value.id : service.userId,
-				startCommand: service.startCommand,
+				startCommand,
 			});
 		}
 	}

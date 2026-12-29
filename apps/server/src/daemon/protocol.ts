@@ -12,7 +12,12 @@ export const Workload = Schema.Struct({
 	command: Schema.optional(Schema.Array(Schema.String)),
 	startCommand: Schema.optional(Schema.String),
 	healthCheck: Schema.optional(
-		Schema.Struct({ path: Schema.String, mustSucceed: Schema.Boolean }),
+		Schema.Struct({
+			path: Schema.String,
+			host: Schema.String,
+			mustSucceed: Schema.Boolean,
+			mustAnswer: Schema.Boolean,
+		}),
 	),
 	environment: Schema.Record(Schema.String, Schema.String),
 	volumePath: Schema.NullOr(Schema.String),

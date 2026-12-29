@@ -2,9 +2,19 @@
 	"type": "diff",
 	"version": "10",
 	"dialect": "postgres",
-	"id": "2be35526-2159-4f44-9466-4d266b3b20d4",
+	"id": "1c2b5968-4b97-46c9-8c66-3856ff0edc01",
 	"prevIds": ["0279e64b-e4bd-4dae-a6e0-60512e6305aa"],
 	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "deployments", "start_command"],
+			"writes": [
+				"s|col|public.deployments.start_command",
+				"n|col|public.deployments.start_command",
+				"e|col|public.deployments.start_command"
+			],
+			"reads": ["n|tbl|public.deployments", "n|sch|public"]
+		},
 		{
 			"statementType": "add_column",
 			"statementTarget": ["column", "public", "services", "start_command"],
@@ -27,6 +37,22 @@
 		}
 	],
 	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "start_command",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
 		{
 			"op": "create",
 			"row": {

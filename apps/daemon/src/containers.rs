@@ -17,7 +17,7 @@ use tokio::{
     net::TcpStream,
     sync::{mpsc::UnboundedSender, watch::Receiver},
     task::spawn_blocking,
-    time::{Instant, sleep, timeout},
+    time::{sleep, timeout},
 };
 
 use crate::{
@@ -33,6 +33,8 @@ const DEPLOYMENT_LABEL: &str = "folium.deployment";
 const SERVICE_LABEL: &str = "folium.service";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const HEALTHY_CHECKS: u32 = 3;
+const RUN_COMMAND: &str =
+    r#"if [ -x /bin/bash ]; then exec /bin/bash -c "$0"; else exec /bin/sh -c "$0"; fi"#;
 
 type Reports = UnboundedSender<Report>;
 
@@ -259,7 +261,8 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
     let start_command = workload.start_command.as_ref();
     let body = ContainerCreateBody {
         image: Some(workload.image.clone()),
-        entrypoint: start_command.map(|_| vec!["/bin/sh".into(), "-c".into()]),
+        entrypoint: start_command
+            .map(|_| ["/bin/sh", "-c", RUN_COMMAND].map(String::from).to_vec()),
         cmd: start_command
             .map(|command| vec![command.clone()])
             .or(workload.command.clone()),
@@ -310,33 +313,42 @@ async fn wait_until_healthy(
     name: &str,
     earlier_restarts: i64,
 ) -> Result<()> {
-    let deadline = Instant::now() + START_TIMEOUT;
     let mut healthy_checks = 0;
     let mut problem = String::from("It started, but never answered on its port.");
-    while Instant::now() < deadline {
-        sleep(Duration::from_secs(1)).await;
-        let container = docker.inspect_container(name, None).await?;
-        let restarts = container.restart_count.unwrap_or(0);
-        let state = container.state.clone().unwrap_or_default();
-        if restarts > earlier_restarts || state.running != Some(true) {
-            return Err("It stopped right after starting. The logs say why.".into());
-        }
-        let check = match get_address(workload, &container) {
-            Some(address) => check_address(workload, address).await,
-            None => Ok(()),
-        };
-        match check {
-            Ok(()) => healthy_checks += 1,
-            Err(error) => {
-                healthy_checks = 0;
-                problem = error.to_string();
+    let checks = async {
+        while healthy_checks < HEALTHY_CHECKS {
+            sleep(Duration::from_secs(1)).await;
+            let container = docker.inspect_container(name, None).await?;
+            let restarts = container.restart_count.unwrap_or(0);
+            let state = container.state.clone().unwrap_or_default();
+            if restarts > earlier_restarts || state.running != Some(true) {
+                return Err("It stopped right after starting. The logs say why.".into());
+            }
+            match check(workload, &container).await {
+                Ok(()) => healthy_checks += 1,
+                Err(error) => {
+                    healthy_checks = 0;
+                    problem = error.to_string();
+                }
             }
         }
-        if healthy_checks == HEALTHY_CHECKS {
-            return Ok(());
-        }
+        Ok(())
+    };
+    match timeout(START_TIMEOUT, checks).await {
+        Ok(result) => result,
+        Err(_) => Err(problem.into()),
     }
-    Err(problem.into())
+}
+
+async fn check(workload: &Workload, container: &ContainerInspectResponse) -> Result<()> {
+    let check = workload.health_check.as_ref();
+    match get_address(workload, container) {
+        Some(address) => check_address(workload, address).await,
+        None if check.is_some_and(|check| check.must_succeed) => {
+            Err("Its image doesn’t say which port it uses, so the health check can’t run. Add EXPOSE to it.".into())
+        }
+        None => Ok(()),
+    }
 }
 
 async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
@@ -346,7 +358,7 @@ async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
     let Some(check) = workload.health_check.clone() else {
         return Ok(());
     };
-    let path = check.path.clone();
+    let (path, host) = (check.path.clone(), check.host.clone());
     let answer = spawn_blocking(move || {
         ureq::get(format!("http://{address}{path}"))
             .config()
@@ -354,7 +366,7 @@ async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
             .max_redirects(0)
             .timeout_global(Some(Duration::from_secs(5)))
             .build()
-            .header("host", "localhost")
+            .header("host", host)
             .call()
             .map(|response| response.status().as_u16())
     })
@@ -362,6 +374,7 @@ async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
     let is_healthy = match answer {
         Ok(status) if check.must_succeed => status < 400,
         Ok(status) => status < 500,
+        Err(ureq::Error::Timeout(_)) => !check.must_answer,
         Err(_) => !check.must_succeed,
     };
     if is_healthy {
