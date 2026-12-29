@@ -52,6 +52,12 @@ export const ServiceSettings = Schema.Struct({
 });
 export type ServiceSettings = typeof ServiceSettings.Type;
 
+export const Variable = Schema.Struct({
+	name: Schema.String,
+	value: Schema.String,
+});
+export type Variable = typeof Variable.Type;
+
 export const Service = Schema.Struct({
 	id: Schema.String,
 	importId: Schema.NullOr(Schema.String),
@@ -65,6 +71,9 @@ export const Service = Schema.Struct({
 		Schema.withDecodingDefaultKey(
 			Effect.succeed({ startCommand: null, healthPath: null }),
 		),
+	),
+	deploysOnPush: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
 	),
 	domains: Schema.Array(Domain),
 	deployment: Schema.NullOr(Deployment),
@@ -185,13 +194,22 @@ export class ProjectsRpc extends RpcGroup.make(
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	Rpc.make("SetSettings", {
-		payload: { serviceId: Schema.String, settings: ServiceSettings },
+		payload: {
+			serviceId: Schema.String,
+			settings: ServiceSettings,
+			branch: Schema.optional(Schema.String),
+		},
 		success: Changed,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	LiveRpc.query("Variables", {
 		payload: { serviceId: Schema.String },
 		success: Schema.String,
+		error: NotFound,
+	}),
+	LiveRpc.query("VariableList", {
+		payload: { serviceId: Schema.String },
+		success: Schema.Array(Variable),
 		error: NotFound,
 	}),
 	Rpc.make("SetVariables", {

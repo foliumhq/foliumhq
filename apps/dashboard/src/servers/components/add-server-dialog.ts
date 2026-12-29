@@ -254,7 +254,7 @@ const AddServerDialogNoDeps = Html.component({
 											.join(" · "),
 									),
 									h.span
-										.class("dialog-row-end")
+										.class("row-end")
 										.children(
 											StatusDot(h, { status: serverDots[server.status] }),
 											server.error ?? serverStatuses[server.status],
@@ -278,7 +278,7 @@ const AddServerDialogNoDeps = Html.component({
 									providerNames[provider],
 									h.small(`${specs} · ${location}`),
 									h.span
-										.class("dialog-row-end")
+										.class("row-end")
 										.children(
 											`$${pricePerMonth}/mo`,
 											Icon(h, { icon: ChevronRight }),

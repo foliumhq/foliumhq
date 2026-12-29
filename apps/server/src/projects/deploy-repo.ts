@@ -1,3 +1,4 @@
+import { CurrentUser } from "@foliumhq/api/auth";
 import { parseRepo } from "@foliumhq/api/parse-repo";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Writer } from "@foliumhq/live/live";
@@ -19,7 +20,8 @@ export const deployRepo = Effect.fn("deployRepo")(function* (
 			message: "Type a repo as owner/name, or paste its GitHub address",
 		});
 	}
-	const { repo, directory } = parsed;
+	const { repo, tree } = parsed;
+	const { id: userId } = yield* CurrentUser;
 	yield* clearFailedImports(projectId);
 	const [started] = yield* db
 		.insert(imports)
@@ -27,6 +29,6 @@ export const deployRepo = Effect.fn("deployRepo")(function* (
 		.returning({ importId: imports.id });
 	if (started === undefined) return yield* Effect.die("No import was saved");
 	const { importId } = started;
-	yield* readRepo.schedule({ importId, projectId, repo, directory });
+	yield* readRepo.schedule({ importId, projectId, repo, tree, userId });
 	return { importId };
 });

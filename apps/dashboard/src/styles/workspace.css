@@ -410,7 +410,7 @@ a.organization:hover {
 	position: relative;
 	isolation: isolate;
 	height: 100%;
-	min-height: 356px;
+	min-height: 300px;
 }
 [data-stage="preview"] .canvas {
 	height: clamp(392px, 32vw, 428px);
@@ -635,12 +635,6 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 .card-menu.above {
 	transform: translate(var(--x), calc(var(--y) - 100%));
 }
-.card-menu.card-actions {
-	display: flex;
-	gap: 8px;
-	width: max-content;
-	padding: 8px;
-}
 .menu-row {
 	display: flex;
 	align-items: center;
@@ -750,6 +744,16 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	text-align: left;
 	cursor: pointer;
 }
+.palette-row.loading {
+	pointer-events: none;
+}
+.palette-row.loading::before {
+	width: var(--width);
+	height: 12px;
+	border-radius: 4px;
+	background: var(--accent);
+	content: "";
+}
 .palette-row:is(:hover, :focus-visible) {
 	background: var(--accent);
 }
@@ -814,8 +818,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 .canvas-notice button {
 	color: var(--muted-foreground);
 }
-.dialog-error {
-	margin-top: 12px;
+.form-error {
 	color: var(--destructive);
 	font-size: 13px;
 }
@@ -823,7 +826,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 .workspace code,
 .log,
 .dialog-command code,
-.dialog-records {
+.domain-records {
 	font: 12px var(--font-mono);
 	letter-spacing: 0;
 }
@@ -852,11 +855,37 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 }
 .drawer-bar h2 svg {
 	width: 15px;
+	color: var(--muted-foreground);
 }
-.workspace .drawer-bar h2 {
-	margin-right: auto;
+.drawer-tabs {
+	display: flex;
+	gap: 2px;
 }
-.drawer-status {
+.drawer-tabs button {
+	height: 30px;
+	padding: 0 10px;
+	border-radius: 7px;
+	color: var(--muted-foreground);
+	font-weight: 480;
+	cursor: pointer;
+	transition: color 0.2s;
+}
+.drawer-tabs button:is(:hover, [data-active]) {
+	color: var(--foreground);
+}
+.drawer-tabs [data-active] {
+	background: var(--accent);
+}
+.drawer-tabs button:focus-visible {
+	outline-offset: -2px;
+}
+.drawer-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+.drawer-actions a svg {
 	color: var(--muted-foreground);
 }
 .fold {
@@ -870,27 +899,36 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	transform: rotate(180deg);
 }
 .drawer-body {
-	display: grid;
-	grid-template-columns: 220px 1fr;
 	height: clamp(150px, 30dvh, 252px);
 	border-top: 1px solid var(--rule);
 	transition: height 0.4s var(--ease-spring);
 }
 .drawer.folded .drawer-body {
 	height: 0;
+	padding-block: 0;
 	overflow: hidden;
 	border-top-color: transparent;
 }
+.drawer[data-tab]:not([data-tab="deployments"], .folded) .drawer-body {
+	height: clamp(240px, 42dvh, 372px);
+}
+.drawer-body [role="tabpanel"] {
+	height: 100%;
+}
 .drawer-list {
+	display: grid;
+	grid-template-columns: repeat(3, auto) 1fr auto;
+	column-gap: 9px;
+	height: auto;
+	max-height: 132px;
 	padding: 8px;
 	overflow: auto;
-	border-right: 1px solid var(--rule);
 }
 .drawer-row {
-	display: flex;
+	display: grid;
+	grid-template-columns: subgrid;
+	grid-column: 1 / -1;
 	align-items: center;
-	gap: 9px;
-	width: 100%;
 	height: 36px;
 	padding: 0 10px;
 	border-radius: 7px;
@@ -899,7 +937,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	text-align: left;
 	cursor: pointer;
 }
-.drawer-row:is(:hover, :focus-visible, [aria-pressed="true"]) {
+.drawer-row:is(:hover, :focus-visible) {
 	color: var(--foreground);
 	background: var(--accent);
 }
@@ -910,66 +948,64 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	width: 15px;
 	color: var(--muted-foreground);
 }
+.drawer-row code {
+	margin-inline: 12px;
+}
 .drawer-message {
-	display: none;
 	overflow: hidden;
 	color: var(--muted-foreground);
 	font-weight: 430;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.drawer-body.idle {
-	grid-template-columns: 1fr;
-	height: auto;
-	max-height: 132px;
-}
-.idle .drawer-list {
-	border-right: 0;
-}
-.idle .drawer-row code {
-	width: 76px;
-	margin-left: 12px;
-}
-.idle .drawer-message {
-	display: block;
-}
-.drawer-detail {
+.deployment {
 	display: grid;
-	grid-template:
-		"commit log" auto
-		"phases log" 1fr / 290px 1fr;
-	min-height: 0;
+	grid-template-rows: auto minmax(0, 1fr);
+	height: 100%;
 	animation: reveal 0.35s var(--ease-spring);
 }
-.drawer-commit {
-	grid-area: commit;
-	padding: 14px 20px 6px;
+.deployment-summary {
+	display: flex;
+	align-items: center;
+	gap: 24px;
+	height: 42px;
+	padding: 4px 22px 0;
+}
+.deployment-commit {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	min-width: 0;
+	margin-left: auto;
 	overflow: hidden;
-	color: var(--foreground);
-	font-weight: 500;
+	color: var(--muted-foreground);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.deployment-commit code {
+	color: #7b7b78;
+}
 .phases {
-	grid-area: phases;
-	padding: 0 10px;
+	display: flex;
+	align-items: center;
+	gap: 12px;
 }
 .phases li {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	height: 36px;
-	padding: 0 10px;
-	border-radius: 7px;
+	gap: 9px;
 	color: #7b7b78;
-	font-size: 14px;
 	font-weight: 500;
+	white-space: nowrap;
 }
-.phases li:is([data-status="running"], [data-status="waiting"]) {
-	color: var(--foreground);
-	background: var(--accent);
+.phases li + li::before {
+	content: "";
+	width: 32px;
+	height: 1px;
+	margin-right: 3px;
+	background: var(--input);
 }
-.phases li:is([data-status="done"], [data-status="failed"]) {
+.phases li:not([data-status="pending"]) {
 	color: var(--foreground);
 }
 .phases i {
@@ -1002,17 +1038,17 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	font-weight: 420;
 }
 .phases time {
-	margin-left: auto;
-	color: var(--muted-foreground);
+	color: #7b7b78;
 	font: 12px var(--font-mono);
 }
+.phases :is(small, time):empty {
+	display: none;
+}
 .log {
-	grid-area: log;
 	display: flex;
 	flex-direction: column-reverse;
-	padding: 14px 22px;
+	padding: 0 22px 14px;
 	overflow: auto;
-	border-left: 1px solid var(--rule);
 	color: var(--secondary-foreground);
 	line-height: 2;
 	white-space: nowrap;
@@ -1037,11 +1073,8 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 
 .dialog-list,
 .dialog-command,
-.dialog-host,
-.dialog-records,
-.dialog-form input,
-.dialog-settings input,
-.dialog-variables textarea {
+.domain-records,
+.drawer-pane :is(input, textarea) {
 	border: 1px solid var(--border);
 	border-radius: 10px;
 }
@@ -1099,7 +1132,7 @@ button.dialog-row:disabled {
 	font-size: 13px;
 	font-weight: 420;
 }
-.dialog-row-end {
+.row-end {
 	display: flex;
 	align-items: center;
 	gap: 9px;
@@ -1165,128 +1198,166 @@ button.dialog-row:disabled {
 	color: var(--secondary-foreground);
 	font-size: 13px;
 }
-.dialog-form {
+.drawer-split {
+	display: grid;
+	grid-template-columns: 360px minmax(0, 1fr);
+	height: 100%;
+}
+.drawer-items {
 	display: flex;
-	gap: 8px;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px;
+	overflow: auto;
+	border-right: 1px solid var(--rule);
 }
-.dialog-form input {
-	flex: 1;
-	min-width: 0;
-	height: 46px;
-	padding: 0 15px;
-	outline: 0;
-	background: var(--surface);
-	font-size: 15px;
+.drawer-items button {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 10px;
+	height: 38px;
+	padding: 0 12px;
+	border-radius: 7px;
+	color: var(--secondary-foreground);
 	font-weight: 480;
+	text-align: left;
+	white-space: nowrap;
+	cursor: pointer;
 }
-.dialog-form input:focus {
-	border-color: #ffffff66;
+.drawer-items button:is(:hover, [aria-current]) {
+	color: var(--foreground);
+	background: var(--accent);
 }
-.dialog-form input::placeholder {
-	color: #7b7b78;
+.drawer-items button:focus-visible {
+	outline-offset: -2px;
 }
-.dialog-form button {
-	height: 46px;
+.drawer-items svg {
+	width: 15px;
+	color: var(--muted-foreground);
 }
-.dialog-variables textarea {
-	display: block;
+.drawer-items code {
+	overflow: hidden;
+	color: inherit;
+	font-size: 13px;
+	text-overflow: ellipsis;
+}
+.drawer-pane {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 14px;
+	max-width: 816px;
+	height: 100%;
+	padding: 16px 22px;
+	overflow: auto;
+}
+.drawer-split .drawer-pane {
+	padding-inline: 28px;
+}
+.drawer-pane label {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 	width: 100%;
-	height: 240px;
-	padding: 12px 15px;
-	outline: 0;
-	resize: vertical;
-	background: var(--surface);
-	font: 13px / 1.8 var(--font-mono);
-	white-space: pre;
 }
-.dialog-variables textarea:focus {
-	border-color: #ffffff66;
-}
-.dialog-variables textarea::placeholder {
-	color: #7b7b78;
-}
-.dialog-variables button {
-	margin-top: 14px;
-}
-.dialog-variables button:disabled {
-	opacity: 0.5;
-}
-.dialog-settings label {
-	display: block;
+.drawer-pane label,
+.drawer-pane-label {
 	color: var(--muted-foreground);
 	font-size: 12px;
 	font-weight: 450;
 }
-.dialog-settings label + label {
-	margin-top: 16px;
+.drawer-pane label:has(textarea) {
+	flex: 1;
+	min-height: 96px;
 }
-.dialog-settings input {
-	display: block;
-	width: 100%;
-	height: 42px;
-	margin-top: 8px;
-	padding: 0 15px;
+.drawer-pane :is(input, textarea) {
+	padding: 0 14px;
 	outline: 0;
 	background: var(--surface);
 	color: var(--foreground);
 	font: 13px var(--font-mono);
 }
-.dialog-settings input:focus {
+.drawer-pane input {
+	flex-shrink: 0;
+	height: 40px;
+}
+.drawer-pane textarea {
+	flex: 1;
+	padding-block: 10px;
+	resize: none;
+	line-height: 1.7;
+	white-space: pre;
+}
+.drawer-pane :is(input, textarea):focus {
 	border-color: #ffffff66;
 }
-.dialog-settings input::placeholder {
+.drawer-pane :is(input, textarea)::placeholder {
 	color: #7b7b78;
 }
-.dialog-settings button {
-	margin-top: 18px;
+.drawer-pane-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 }
-.dialog-settings button:disabled {
+.drawer-pane-actions button[type="submit"] {
+	margin-right: 6px;
+}
+.drawer-pane button:disabled {
 	opacity: 0.5;
 }
-.dialog-domains {
-	margin-top: 14px;
+.drawer-pane-hint {
+	margin-top: -6px;
+	color: var(--secondary-foreground);
+	font-size: 13px;
+	text-decoration: underline;
+	text-underline-offset: 3px;
 }
-.dialog-domains li + li {
-	margin-top: 14px;
-	padding-top: 14px;
-	border-top: 1px solid var(--rule);
+.drawer-pane-label + * {
+	margin-top: -6px;
 }
-.dialog-domain {
+.raw-variables {
+	max-width: none;
+}
+.raw-variables textarea {
+	width: 100%;
+}
+.domain {
 	display: flex;
 	align-items: center;
 	gap: 14px;
-	min-height: 30px;
-	font-weight: 500;
+	width: 100%;
+	min-height: 34px;
+	font-size: 15px;
+	font-weight: 540;
 }
-.dialog-domains .dialog-error {
-	margin-top: 4px;
-}
-.workspace [role="dialog"] .dialog-domains h3 {
-	margin-top: 14px;
-}
-.dialog-host {
+.domain span {
 	display: flex;
 	align-items: center;
-	gap: 13px;
-	min-height: 64px;
-	margin-top: 12px;
-	padding: 0 14px 0 16px;
-	background: var(--panel);
-	font-weight: 500;
+	gap: 9px;
+	color: var(--secondary-foreground);
+	font-size: 13px;
+	font-weight: 450;
 }
-.dialog-records {
+.domain-records {
 	width: 100%;
 	border-collapse: separate;
 	background: var(--surface);
 }
-.dialog-records td {
-	height: 34px;
+.domain-records td {
+	height: 40px;
 	padding: 0 16px;
 	white-space: nowrap;
 }
-.dialog-records td:not(:last-child) {
+.domain-records td:not(:nth-child(3)) {
 	width: 1%;
 	color: var(--muted-foreground);
+}
+.domain-records td:last-child {
+	padding: 0 4px;
+}
+.domain-records svg {
+	width: 14px;
 }
 
 .workspace:is([data-stage="lifted"], [data-stage="closing"])
@@ -1324,57 +1395,22 @@ button.dialog-row:disabled {
 
 @media (max-width: 900px) {
 	.workspace-bar,
-	.drawer-bar {
+	.drawer-bar,
+	.deployment-summary,
+	.log,
+	.drawer-items {
 		padding-inline: 15px;
 	}
-	.environment {
-		display: none;
-	}
-	.drawer-body {
-		grid-template-columns: 1fr;
-	}
-	.drawer-list {
-		display: flex;
-		gap: 4px;
-		padding: 8px 10px 0;
-		overflow: auto;
-		border-right: 0;
-	}
-	.drawer-row {
-		width: auto;
-		height: 30px;
-	}
+	.environment,
+	.deployment-commit,
 	.drawer-row code {
 		display: none;
-	}
-	.drawer-detail {
-		grid-template:
-			"phases" auto
-			"log" 1fr / 1fr;
-	}
-	.drawer-commit {
-		display: none;
-	}
-	.phases {
-		display: flex;
-		padding: 6px 10px;
-	}
-	.phases li {
-		height: 30px;
-		font-size: 13px;
-	}
-	.phases :is(small, time) {
-		display: none;
-	}
-	.log {
-		padding: 8px 20px;
-		border-top: 1px solid var(--rule);
-		border-left: 0;
 	}
 }
 @media (max-width: 700px) {
 	.organization:not(:only-child) span,
-	.idle .drawer-message {
+	.drawer-message,
+	.phases :is(small, time) {
 		display: none;
 	}
 	.project-switch span {
@@ -1390,6 +1426,40 @@ button.dialog-row:disabled {
 	}
 	.projects-search {
 		width: 190px;
+	}
+	.drawer-bar {
+		flex-wrap: wrap;
+		row-gap: 4px;
+		padding-block: 7px;
+	}
+	.drawer-tabs {
+		order: 1;
+		width: 100%;
+		margin-left: -10px;
+	}
+	.phases li + li::before {
+		width: 14px;
+	}
+	.drawer-tabs button {
+		padding-inline: 8px;
+	}
+	.drawer-split {
+		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+	}
+	.drawer-items {
+		flex-direction: row;
+		border-right: 0;
+		border-bottom: 1px solid var(--rule);
+	}
+	.drawer-items button {
+		height: 32px;
+	}
+	.drawer-pane,
+	.drawer-split .drawer-pane {
+		padding: 12px 15px;
+	}
+	.drawer-actions a span {
+		display: none;
 	}
 	.bar-actions {
 		gap: 10px;
@@ -1412,16 +1482,11 @@ button.dialog-row:disabled {
 	.workspace .palette h1 {
 		font-size: 22px;
 	}
-	.palette-row time,
-	.drawer-status {
+	.palette-row time {
 		display: none;
 	}
 	.card-menu {
 		width: 264px;
-	}
-	.card-menu.card-actions {
-		flex-wrap: wrap;
-		width: 232px;
 	}
 	.menu-row small {
 		display: none;

@@ -72,7 +72,7 @@ const DeleteProjectDialogNoDeps = Html.component({
 					h.p.class("dialog-text").children(getConsequences(project)),
 				hasFailed &&
 					h.p
-						.class("dialog-error")
+						.class("form-error")
 						.attr("role", "alert")
 						.children("Couldn’t reach Folium. Try again."),
 				h.div.class("dialog-actions").children(

@@ -1,6 +1,5 @@
 import type { Project, Service } from "@foliumhq/api/project";
 import type { Server } from "@foliumhq/api/server";
-import { isDeploying } from "@foliumhq/api/service-status";
 import type { FlowArgs } from "@foliumhq/ui/flow/attach-flow";
 import { FlowPane, FlowViewport } from "@foliumhq/ui/flow/flow";
 import { FlowControls } from "@foliumhq/ui/flow/flow-controls";
@@ -9,7 +8,6 @@ import { Mount } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
 import type { CanvasCard, Screen } from "./canvas-layout";
 import { ServerMenu } from "./server-menu";
-import { ServiceActions } from "./service-actions";
 import { ServiceCard } from "./service-card";
 import { ServiceWires } from "./service-wires";
 
@@ -31,10 +29,6 @@ export type ServiceCanvasProps<M> = {
 	onPressAutomatic: M;
 	onPressServer: (serverId: string) => M;
 	onPressAddServer: M;
-	onPressAddDomain: M;
-	onPressVariables: M;
-	onPressSettings: M;
-	onPressRedeploy: M;
 	onPressBackground: M;
 	onZoomIn: M;
 	onZoomOut: M;
@@ -69,10 +63,6 @@ export function ServiceCanvas<M>(
 		onPressAutomatic,
 		onPressServer,
 		onPressAddServer,
-		onPressAddDomain,
-		onPressVariables,
-		onPressSettings,
-		onPressRedeploy,
 		onPressBackground,
 		onZoomIn,
 		onZoomOut,
@@ -92,8 +82,6 @@ export function ServiceCanvas<M>(
 	});
 	const menuService = project.services.find(({ id }) => id === menuServiceId);
 	const menuNode = cards.get(menuServiceId ?? "");
-	const selected = project.services.find(({ id }) => id === selectedServiceId);
-	const selectedNode = cards.get(selectedServiceId ?? "");
 	const rows = [...cards.values()].map(({ y }) => y);
 	const lastRow = Math.max(...rows);
 	const hasRoomAbove = lastRow > Math.min(...rows);
@@ -125,20 +113,6 @@ export function ServiceCanvas<M>(
 				onPressAutomatic,
 				onPressServer,
 				onPressAdd: onPressAddServer,
-			}),
-		menuService === undefined &&
-			selected !== undefined &&
-			selectedNode !== undefined &&
-			selected.deployment !== null &&
-			(selected.kind !== "database" || !isDeploying(selected)) &&
-			ServiceActions(h, {
-				service: selected,
-				node: selectedNode,
-				isAbove: hasRoomAbove && selectedNode.y === lastRow,
-				onAddDomain: onPressAddDomain,
-				onOpenVariables: onPressVariables,
-				onOpenSettings: onPressSettings,
-				onRedeploy: onPressRedeploy,
 			}),
 	);
 

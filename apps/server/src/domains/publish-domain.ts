@@ -3,7 +3,6 @@ import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { Effect, Schema } from "effect";
-import { SecureRandom } from "effect/crypto";
 import { domains, tunnels } from "../db/domain-tables";
 import { Cloudflare } from "./cloudflare";
 import { isServedBy } from "./is-served-by";
@@ -92,7 +91,7 @@ const claimAddress = Effect.fn("claimAddress")(function* (
 		Effect.catchTag(
 			"AddressTaken",
 			Effect.fnUntraced(function* () {
-				const suffix = SecureRandom.randomHexUnsafe(3);
+				const suffix = domain.domainId.slice(0, 6);
 				const name = domain.name.replace(".", `-${suffix}.`);
 				yield* point(name);
 				yield* live.mutation(settle(domain, { name }));

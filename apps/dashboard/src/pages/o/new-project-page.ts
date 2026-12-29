@@ -135,7 +135,10 @@ const NewProjectPageNoDeps = Html.component({
 								RepoPalette(h, {
 									search,
 									repos: AsyncResult.isSuccess(h.queries.repos)
-										? h.queries.repos.value
+										? h.queries.repos.value.repos
+										: null,
+									connectUrl: AsyncResult.isSuccess(h.queries.repos)
+										? h.queries.repos.value.connectUrl
 										: null,
 									reposError: getReposError(h.queries.repos),
 									reading: null,
