@@ -12,7 +12,7 @@ export const saveVariables = Effect.fn("saveVariables")(function* (
 	variables: string,
 ) {
 	const db = yield* Writer;
-	if (variables === saved) return;
+	if (variables === saved) return { hasChanged: false };
 	const badLine = findBadLine(variables);
 	if (badLine !== undefined) {
 		return yield* new Unavailable({
@@ -33,6 +33,6 @@ export const saveVariables = Effect.fn("saveVariables")(function* (
 				isNull(deployments.image),
 			),
 		);
-	if (building.length > 0) return;
-	yield* startDeployment(serviceId);
+	if (building.length === 0) yield* startDeployment(serviceId);
+	return { hasChanged: true };
 });

@@ -2,6 +2,7 @@ import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/cli";
 import { CliFailure } from "../cli-failure";
 import { finishDeploy, waitFlag } from "../deployments/wait-for-services";
+import { findOne } from "../find-one";
 import { Folium, readNow } from "../folium";
 import { findService, serviceArgument } from "../projects/find-service";
 import { openProject, projectFlag } from "../projects/open-project";
@@ -25,26 +26,27 @@ export const move = Command.make(
 		const { organizationId } = project;
 		const { id: serviceId, placement } = yield* findService(project, service);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
-		const target = Option.map(server, (name) =>
-			servers.find((item) => item.id === name || item.name === name),
-		);
-		if (Option.isSome(target) && target.value === undefined) {
-			return yield* new CliFailure({
-				code: "not_found",
-				message: `There is no server called ${Option.getOrThrow(server)}`,
-				next: ["folium servers list"],
-			});
-		}
-		const id = Option.getOrUndefined(target)?.id;
-		yield* folium.SetPlacement({
+		const target = Option.isNone(server)
+			? null
+			: yield* findOne(
+					servers,
+					server.value,
+					new CliFailure({
+						code: "not_found",
+						message: `There is no server called ${server.value}`,
+						next: ["folium servers list"],
+					}),
+				);
+		const { hasChanged } = yield* folium.SetPlacement({
 			serviceId,
 			placement: {
-				isAutomatic: id === undefined,
-				serverIds: id === undefined ? placement.serverIds : [id],
+				isAutomatic: target === null,
+				serverIds: target === null ? placement.serverIds : [target.id],
 			},
 		});
 		yield* finishDeploy(wait, {
 			projectId: project.id,
+			hasChanged,
 			isOurs: (item) => item.id === serviceId,
 		});
 	}),

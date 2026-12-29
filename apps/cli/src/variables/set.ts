@@ -34,7 +34,7 @@ export const set = Command.make(
 		}
 		const project = yield* openProject(wanted);
 		const { id: serviceId } = yield* findService(project, service);
-		yield* folium.EditVariables({
+		const { hasChanged } = yield* folium.EditVariables({
 			serviceId,
 			set: Object.fromEntries(
 				variables.map((text) => {
@@ -46,6 +46,7 @@ export const set = Command.make(
 		});
 		yield* finishDeploy(wait, {
 			projectId: project.id,
+			hasChanged,
 			isOurs: ({ id }) => id === serviceId,
 		});
 	}),

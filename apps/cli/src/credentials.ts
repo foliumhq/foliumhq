@@ -1,4 +1,5 @@
 import { Config, Effect, FileSystem, Path, Schema } from "effect";
+import { writePrivateFile } from "./write-private-file";
 
 const Credentials = Schema.Struct({ url: Schema.String, token: Schema.String });
 type Credentials = typeof Credentials.Type;
@@ -33,11 +34,9 @@ export const saveCredentials = Effect.fn("saveCredentials")(function* (
 	const path = yield* Path.Path;
 	const file = yield* findFile;
 	yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-	yield* fs.remove(file, { force: true });
-	yield* fs.writeFileString(
+	yield* writePrivateFile(
 		file,
 		yield* Schema.encodeEffect(CredentialsFile)(credentials),
-		{ mode: 0o600 },
 	);
 });
 

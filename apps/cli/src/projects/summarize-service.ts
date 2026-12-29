@@ -16,7 +16,7 @@ const labels: Record<ServiceStatus, string> = {
 	failed: "Failed",
 };
 
-export const getServiceError = ({ deployment, domains }: Service) =>
+const getServiceError = ({ deployment, domains }: Service) =>
 	deployment?.status === "failed"
 		? (deployment.error ?? "Failed")
 		: (domains.find(({ status }) => status === "failed")?.error ?? null);

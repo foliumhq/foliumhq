@@ -25,9 +25,14 @@ export const remove = Command.make(
 		const folium = yield* Folium;
 		const project = yield* openProject(wanted);
 		const { id: serviceId } = yield* findService(project, service);
-		yield* folium.EditVariables({ serviceId, set: {}, remove: names });
+		const { hasChanged } = yield* folium.EditVariables({
+			serviceId,
+			set: {},
+			remove: names,
+		});
 		yield* finishDeploy(wait, {
 			projectId: project.id,
+			hasChanged,
 			isOurs: ({ id }) => id === serviceId,
 		});
 	}),

@@ -20,7 +20,7 @@ export const deploy = Command.make(
 	Effect.fn("deploy")(function* ({ repo: input, project: wanted, wait }) {
 		const folium = yield* Folium;
 		const { repo, directory, address } = yield* findRepo(input);
-		const { id: projectId, services, imports } = yield* openProject(wanted);
+		const { id: projectId, services } = yield* openProject(wanted);
 		const deployed = services.filter(
 			({ source }) =>
 				source._tag === "Repo" &&
@@ -37,13 +37,11 @@ export const deploy = Command.make(
 			});
 		}
 
-		const existing = [...services, ...imports].map(({ id }) => id);
-		yield* folium.DeployRepo({ projectId, repo: address });
+		const { importId } = yield* folium.DeployRepo({ projectId, repo: address });
 		yield* finishDeploy(wait, {
 			projectId,
-			isOurs: ({ id, source }) =>
-				source._tag === "Repo" && !existing.includes(id),
-			isOurImport: (item) => item.repo === repo && !existing.includes(item.id),
+			importId,
+			isOurs: (service) => service.importId === importId,
 		});
 	}),
 ).pipe(

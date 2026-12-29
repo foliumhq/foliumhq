@@ -2,6 +2,7 @@ import type { Domain } from "@foliumhq/api/domain";
 import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { CliFailure } from "../cli-failure";
+import { findOne } from "../find-one";
 import { Folium, readNow } from "../folium";
 import { formatTable } from "../format-table";
 import { Output } from "../output";
@@ -88,16 +89,15 @@ const remove = Command.make(
 		const folium = yield* Folium;
 		const output = yield* Output;
 		const { services } = yield* openProject(wanted);
-		const found = services
-			.flatMap(({ domains }) => domains)
-			.find(({ id, name }) => id === domain || name === domain);
-		if (found === undefined) {
-			return yield* new CliFailure({
+		const found = yield* findOne(
+			services.flatMap(({ domains }) => domains),
+			domain,
+			new CliFailure({
 				code: "not_found",
 				message: `${domain} isn’t in this project`,
 				next: ["folium domains list"],
-			});
-		}
+			}),
+		);
 		yield* folium.RemoveDomain({ domainId: found.id });
 		yield* output.print(
 			{ status: "removed", name: found.name },

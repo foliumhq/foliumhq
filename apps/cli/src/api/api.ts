@@ -23,14 +23,22 @@ const readSchemas = (call: string) => {
 	const isStream = RpcSchema.isStreamSchema(successSchema);
 	return {
 		payload: payloadSchema as Schema.Codec<unknown>,
-		result: isStream ? successSchema.success : successSchema,
+		result: (isStream
+			? successSchema.success
+			: successSchema) as Schema.Codec<unknown>,
 	};
 };
 
-const runCall = Effect.fn("runCall")(function* (call: string, json: string) {
+const runCall = Effect.fn("runCall")(function* (
+	call: string,
+	sent: Option.Option<string>,
+) {
 	const folium = yield* Folium;
 	const output = yield* Output;
-	const { payload } = readSchemas(call);
+	const { payload, result: answer } = readSchemas(call);
+	const json = Option.getOrElse(sent, () =>
+		Schema.is(payload)(undefined) ? "null" : "{}",
+	);
 	const input = yield* Schema.decodeEffect(
 		Schema.fromJsonString(Schema.toCodecJson(payload)),
 	)(json).pipe(
@@ -51,8 +59,12 @@ const runCall = Effect.fn("runCall")(function* (call: string, json: string) {
 	>;
 	const result = client[call]?.(input);
 	if (result === undefined) return;
-	const print = (value: unknown) =>
-		output.print(value ?? null, JSON.stringify(value ?? null, null, 2));
+	const print = Effect.fnUntraced(function* (value: unknown) {
+		const encoded = yield* Schema.encodeEffect(Schema.toCodecJson(answer))(
+			value,
+		);
+		yield* output.print(encoded, JSON.stringify(encoded, null, 2));
+	});
 
 	if (!Stream.isStream(result)) return yield* print(yield* result);
 	if (call === "DeploymentLogs") return yield* Stream.runForEach(result, print);
@@ -69,7 +81,7 @@ export const api = Command.make(
 		),
 		payload: Argument.String("payload").pipe(
 			Argument.withDescription("What to send, as JSON"),
-			Argument.withDefault("{}"),
+			Argument.optional,
 		),
 		schema: Flag.Boolean("schema").pipe(
 			Flag.withDescription("Print the call’s JSON Schema instead of making it"),

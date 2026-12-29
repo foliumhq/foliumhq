@@ -5,14 +5,13 @@ import {
 	getServiceStatus,
 	isDeploying,
 } from "@foliumhq/api/service-status";
-import { Effect, Option, Stream } from "effect";
+import { Effect, Option, Schedule, Stream } from "effect";
 import { Flag } from "effect/cli";
 import { CliFailure } from "../cli-failure";
 import { Folium, readNow } from "../folium";
 import { Output } from "../output";
 import {
 	formatServices,
-	getServiceError,
 	summarizeService,
 } from "../projects/summarize-service";
 
@@ -33,8 +32,16 @@ const canRunOn = ({ placement, kind }: Service, { id, status }: Server) => {
 const isIssuingAddress = ({ domains }: Service) =>
 	domains.some(({ isFolium, status }) => isFolium && status === "issuing");
 
-const getProblem = (service: Service) =>
-	getServiceStatus(service) === "idle" ? "Cancelled" : getServiceError(service);
+const getProblem = (service: Service) => {
+	const { deployment, domains } = service;
+	const status = getServiceStatus(service);
+	if (status === "idle") return "Cancelled";
+	if (status === "failed") return deployment?.error ?? "Failed";
+	return (
+		domains.find(({ isFolium, status }) => isFolium && status === "failed")
+			?.error ?? null
+	);
+};
 
 const checkServers = Effect.fn("checkServers")(function* (
 	{ organizationId }: Project,
@@ -63,13 +70,32 @@ const checkServers = Effect.fn("checkServers")(function* (
 type Selection = {
 	readonly projectId: string;
 	readonly isOurs: (service: Service) => boolean;
-	readonly isOurImport?: (item: Project["imports"][number]) => boolean;
+	readonly importId?: string;
+	readonly hasChanged?: boolean;
 };
+
+const failWhenDisconnected = Effect.gen(function* () {
+	const folium = yield* Folium;
+	return yield* readNow(folium.Session({})).pipe(
+		Effect.retry({ times: 5 }),
+		Effect.repeat(Schedule.spaced("15 seconds")),
+		Effect.andThen(Effect.never),
+		Effect.mapError(
+			() =>
+				new CliFailure({
+					code: "unreachable",
+					message:
+						"Lost the connection to Folium. The deployment may still be running",
+					next: ["folium list"],
+				}),
+		),
+	);
+});
 
 const waitForServices = Effect.fn("waitForServices")(function* ({
 	projectId,
 	isOurs,
-	isOurImport = () => false,
+	importId,
 }: Selection) {
 	const folium = yield* Folium;
 	const output = yield* Output;
@@ -83,7 +109,7 @@ const waitForServices = Effect.fn("waitForServices")(function* ({
 	const settled = yield* folium.Project({ projectId }).pipe(
 		Stream.mapEffect(
 			Effect.fnUntraced(function* (project) {
-				const imports = project.imports.filter(isOurImport);
+				const imports = project.imports.filter(({ id }) => id === importId);
 				for (const { id, repo, error } of imports) {
 					if (error !== null) {
 						yield* folium.RemoveImport({ importId: id });
@@ -119,6 +145,7 @@ const waitForServices = Effect.fn("waitForServices")(function* ({
 		),
 		Stream.filter(Option.isSome),
 		Stream.runHead,
+		Effect.raceFirst(failWhenDisconnected),
 	);
 	const services = settled.pipe(
 		Option.flatten,
@@ -154,6 +181,9 @@ export const finishDeploy = Effect.fn("finishDeploy")(function* (
 	selection: Selection,
 ) {
 	const output = yield* Output;
+	if (selection.hasChanged === false) {
+		return yield* output.print({ status: "unchanged" }, "Nothing changed");
+	}
 	if (isWaiting) return yield* waitForServices(selection);
 	yield* output.print(
 		{ status: "started", next: ["folium list"] },

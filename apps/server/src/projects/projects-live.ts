@@ -98,13 +98,14 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			});
 		}
 		const { repo, directory } = parsed;
-		const started = yield* db
+		const [started] = yield* db
 			.insert(imports)
 			.values({ projectId, repo })
 			.returning({ importId: imports.id });
-		for (const { importId } of started) {
-			yield* readRepo.schedule({ importId, projectId, repo, directory });
-		}
+		if (started === undefined) return yield* Effect.die("No import was saved");
+		const { importId } = started;
+		yield* readRepo.schedule({ importId, projectId, repo, directory });
+		return { importId };
 	}),
 	RemoveImport: Effect.fn("RemoveImport")(function* ({ importId: id }) {
 		const db = yield* Writer;
@@ -120,7 +121,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	AddDatabase: Effect.fn("AddDatabase")(function* ({ projectId, engine }) {
 		const { version, port, volumePath, passwordVariable } = databases[engine];
 		const password = SecureRandom.randomHexUnsafe(24);
-		yield* addService({
+		return yield* addService({
 			projectId,
 			name: engine,
 			kind: "database",
@@ -132,7 +133,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	}),
 	AddImage: Effect.fn("AddImage")(function* ({ projectId, image }) {
 		const [name = image] = image.split("/").slice(-1).join().split(/[:@]/);
-		yield* addService({
+		return yield* addService({
 			projectId,
 			name,
 			kind: "api",
@@ -152,7 +153,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		const isUnchanged =
 			isAutomatic === service.isPlacementAutomatic &&
 			(isAutomatic || isSameServer);
-		if (isUnchanged) return;
+		if (isUnchanged) return { hasChanged: false };
 
 		const [current] = service.serverIds;
 		const isLeaving = current !== undefined && !serverIds.includes(current);
@@ -171,13 +172,14 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			})
 			.where(eq(services.id, serviceId));
 		yield* startDeployment(serviceId);
+		return { hasChanged: true };
 	}),
 	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
 		const { variables } = yield* findService(serviceId);
 		return variables;
 	}),
 	SetVariables: Effect.fn("SetVariables")(function* ({ serviceId, variables }) {
-		yield* saveVariables(yield* findService(serviceId), variables);
+		return yield* saveVariables(yield* findService(serviceId), variables);
 	}),
 	EditVariables: Effect.fn("EditVariables")(function* ({
 		serviceId,
@@ -186,7 +188,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	}) {
 		const service = yield* findService(serviceId);
 		const variables = yield* editVariables(service.variables, set, remove);
-		yield* saveVariables(service, variables);
+		return yield* saveVariables(service, variables);
 	}),
 	MoveService: Effect.fn("MoveService")(function* ({ serviceId, position }) {
 		const db = yield* Writer;

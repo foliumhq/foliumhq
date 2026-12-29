@@ -5,6 +5,7 @@ import { Folium, readNow } from "../folium";
 import { Output } from "../output";
 import { findService, serviceArgument } from "../projects/find-service";
 import { openProject, projectFlag } from "../projects/open-project";
+import { writePrivateFile } from "../write-private-file";
 
 export const pull = Command.make(
 	"pull",
@@ -33,7 +34,7 @@ export const pull = Command.make(
 		}
 		const { id } = yield* findService(yield* openProject(wanted), service);
 		const text = yield* readNow(folium.Variables({ serviceId: id }));
-		yield* fs.writeFileString(file, text, { mode: 0o600 });
+		yield* writePrivateFile(file, text);
 		yield* output.print({ file }, `Saved to ${file}`);
 	}),
 ).pipe(

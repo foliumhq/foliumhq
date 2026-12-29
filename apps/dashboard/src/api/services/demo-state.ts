@@ -49,6 +49,7 @@ function liveService(
 	const where = service.serverIds.join(" · ");
 	return {
 		id,
+		importId: null,
 		name: service.name,
 		kind: service.kind,
 		source: service.source,

@@ -20,7 +20,7 @@ type NewService = {
 export const addService = Effect.fn("addService")(function* ({
 	projectId,
 	name,
-	...service
+	...values
 }: NewService) {
 	const db = yield* Writer;
 	yield* findProject(projectId);
@@ -29,15 +29,17 @@ export const addService = Effect.fn("addService")(function* ({
 		.from(services)
 		.where(eq(services.projectId, projectId));
 
-	const added = yield* db
+	const [service] = yield* db
 		.insert(services)
 		.values({
-			...service,
+			...values,
 			projectId,
 			name: yield* getFreeName(projectId, name),
 			column: Math.max(-1, ...existing.map(({ column }) => column)) + 1,
 			row: 0,
 		})
 		.returning({ id: services.id });
-	for (const { id } of added) yield* startDeployment(id);
+	if (service === undefined) return yield* Effect.die("No service was saved");
+	yield* startDeployment(service.id);
+	return { serviceId: service.id };
 });

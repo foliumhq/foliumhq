@@ -17,6 +17,7 @@ const removeVariable = (text: string, name: string) =>
 	text.replace(ASSIGNMENT, (line, found) => (found === name ? "" : line));
 
 const setVariable = (text: string, name: string, value: string) => {
+	if (parseVariables(text)[name] === value) return text;
 	const rest = removeVariable(text, name);
 	const separator = rest === "" || rest.endsWith("\n") ? "" : "\n";
 	return `${rest}${separator}${toLine(name, value)}`;

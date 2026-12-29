@@ -298,6 +298,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							const slot = project.services.length + index;
 							return {
 								...service,
+								importId: null,
 								position: { column: slot % 3, row: Math.floor(slot / 3) },
 								placement: { isAutomatic: true, serverIds: [] },
 								domains: [],
@@ -464,6 +465,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					`${projectId}-${repo}`,
 					readRepo(projectId, repo).pipe(Effect.ignore),
 				);
+				return { importId: repo };
 			}),
 			AddDatabase: ({ projectId, engine }) =>
 				addServices(
@@ -482,7 +484,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						},
 					],
 					null,
-				),
+				).pipe(Effect.as({ serviceId: `${projectId}-${engine}` })),
 			AddImage: ({ projectId, image }) =>
 				addServices(
 					projectId,
@@ -496,7 +498,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						},
 					],
 					null,
-				),
+				).pipe(Effect.as({ serviceId: `${projectId}-${image}` })),
 			SetPlacement: Effect.fnUntraced(function* ({ serviceId, placement }) {
 				yield* findService(serviceId);
 				yield* SubscriptionRef.update(state, (current) =>
@@ -505,6 +507,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						placement,
 					})),
 				);
+				return { hasChanged: true };
 			}),
 			Variables: ({ serviceId }) =>
 				watch(({ variables }) => variables.get(serviceId) ?? ""),
@@ -518,6 +521,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					serviceId,
 					service.deployment === null ? null : service.deployment.commit,
 				);
+				return { hasChanged: true };
 			}),
 			EditVariables: () =>
 				new Unavailable({ message: "The demo edits variables as one text" }),

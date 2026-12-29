@@ -18,18 +18,14 @@ export const add = Command.make(
 	},
 	Effect.fn("add")(function* ({ what, project: wanted, wait }) {
 		const folium = yield* Folium;
-		const { id: projectId, services } = yield* openProject(wanted);
-		const existing = services.map(({ id }) => id);
+		const { id: projectId } = yield* openProject(wanted);
 		const isDatabase = Schema.is(DatabaseEngine)(what);
-		yield* isDatabase
+		const { serviceId } = yield* isDatabase
 			? folium.AddDatabase({ projectId, engine: what })
 			: folium.AddImage({ projectId, image: what });
 		yield* finishDeploy(wait, {
 			projectId,
-			isOurs: ({ id, source }) =>
-				!existing.includes(id) &&
-				((source._tag === "Database" && source.engine === what) ||
-					(source._tag === "Image" && source.image === what)),
+			isOurs: ({ id }) => id === serviceId,
 		});
 	}),
 ).pipe(
