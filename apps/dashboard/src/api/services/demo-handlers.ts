@@ -263,6 +263,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						live.deployment === null
 							? null
 							: { ...live.deployment, status: "live" },
+					isServing: true,
 				})),
 			);
 		});
@@ -301,8 +302,11 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								importId: null,
 								position: { column: slot % 3, row: Math.floor(slot / 3) },
 								placement: { isAutomatic: true, serverIds: [] },
+								settings: { startCommand: null, healthPath: null },
+								deploysOnPush: true,
 								domains: [],
 								deployment: null,
+								isServing: false,
 							};
 						}),
 					],
@@ -507,6 +511,28 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						...service,
 						placement,
 					})),
+				);
+				return { hasChanged: true };
+			}),
+			SetSettings: Effect.fnUntraced(function* ({
+				serviceId,
+				settings,
+				branch = "main",
+			}) {
+				const { service } = yield* findService(serviceId);
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (found) => ({
+						...found,
+						settings,
+						source:
+							found.source._tag === "Repo"
+								? { ...found.source, branch }
+								: found.source,
+					})),
+				);
+				yield* startDeployment(
+					serviceId,
+					service.deployment === null ? null : service.deployment.commit,
 				);
 				return { hasChanged: true };
 			}),

@@ -71,6 +71,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				plan,
 				repoId: service.repoId,
 				userId: Option.isSome(user) ? user.value.id : service.userId,
+				startCommand: service.startCommand,
 			});
 		}
 	}

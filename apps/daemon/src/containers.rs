@@ -16,7 +16,8 @@ use futures_util::{StreamExt, TryStreamExt};
 use tokio::{
     net::TcpStream,
     sync::{mpsc::UnboundedSender, watch::Receiver},
-    time::{sleep, timeout},
+    task::spawn_blocking,
+    time::{Instant, sleep, timeout},
 };
 
 use crate::{
@@ -30,7 +31,8 @@ use crate::{
 
 const DEPLOYMENT_LABEL: &str = "folium.deployment";
 const SERVICE_LABEL: &str = "folium.service";
-const START_ATTEMPTS: u32 = 60;
+const START_TIMEOUT: Duration = Duration::from_secs(60);
+const HEALTHY_CHECKS: u32 = 3;
 
 type Reports = UnboundedSender<Report>;
 
@@ -254,9 +256,13 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
     };
     let environment = workload.environment.iter();
     let volume = workload.volume_path.as_ref();
+    let start_command = workload.start_command.as_ref();
     let body = ContainerCreateBody {
         image: Some(workload.image.clone()),
-        cmd: workload.command.clone(),
+        entrypoint: start_command.map(|_| vec!["/bin/sh".into(), "-c".into()]),
+        cmd: start_command
+            .map(|command| vec![command.clone()])
+            .or(workload.command.clone()),
         env: Some(
             environment
                 .map(|(key, value)| format!("{key}={value}"))
@@ -304,7 +310,10 @@ async fn wait_until_healthy(
     name: &str,
     earlier_restarts: i64,
 ) -> Result<()> {
-    for attempt in 0..START_ATTEMPTS {
+    let deadline = Instant::now() + START_TIMEOUT;
+    let mut healthy_checks = 0;
+    let mut problem = String::from("It started, but never answered on its port.");
+    while Instant::now() < deadline {
         sleep(Duration::from_secs(1)).await;
         let container = docker.inspect_container(name, None).await?;
         let restarts = container.restart_count.unwrap_or(0);
@@ -312,13 +321,57 @@ async fn wait_until_healthy(
         if restarts > earlier_restarts || state.running != Some(true) {
             return Err("It stopped right after starting. The logs say why.".into());
         }
-        match get_address(workload, &container) {
-            Some(address) if TcpStream::connect(address).await.is_ok() => return Ok(()),
-            None if attempt >= 3 => return Ok(()),
-            _ => {}
+        let check = match get_address(workload, &container) {
+            Some(address) => check_address(workload, address).await,
+            None => Ok(()),
+        };
+        match check {
+            Ok(()) => healthy_checks += 1,
+            Err(error) => {
+                healthy_checks = 0;
+                problem = error.to_string();
+            }
+        }
+        if healthy_checks == HEALTHY_CHECKS {
+            return Ok(());
         }
     }
-    Err("It started, but never answered on its port.".into())
+    Err(problem.into())
+}
+
+async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
+    if TcpStream::connect(address).await.is_err() {
+        return Err("It started, but never answered on its port.".into());
+    }
+    let Some(check) = workload.health_check.clone() else {
+        return Ok(());
+    };
+    let path = check.path.clone();
+    let answer = spawn_blocking(move || {
+        ureq::get(format!("http://{address}{path}"))
+            .config()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .timeout_global(Some(Duration::from_secs(5)))
+            .build()
+            .header("host", "localhost")
+            .call()
+            .map(|response| response.status().as_u16())
+    })
+    .await?;
+    let is_healthy = match answer {
+        Ok(status) if check.must_succeed => status < 400,
+        Ok(status) => status < 500,
+        Err(_) => !check.must_succeed,
+    };
+    if is_healthy {
+        return Ok(());
+    }
+    let path = check.path;
+    Err(match answer {
+        Ok(status) => format!("It started, but {path} answers with a {status}.").into(),
+        Err(_) => format!("It started, but {path} doesn’t answer.").into(),
+    })
 }
 
 async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {

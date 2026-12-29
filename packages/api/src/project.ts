@@ -1,5 +1,5 @@
 import * as LiveRpc from "@foliumhq/live/live-rpc";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
 import { Deployment } from "./deployment";
@@ -46,6 +46,12 @@ export const Placement = Schema.Struct({
 });
 export type Placement = typeof Placement.Type;
 
+export const ServiceSettings = Schema.Struct({
+	startCommand: Schema.NullOr(Schema.String),
+	healthPath: Schema.NullOr(Schema.String),
+});
+export type ServiceSettings = typeof ServiceSettings.Type;
+
 export const Service = Schema.Struct({
 	id: Schema.String,
 	importId: Schema.NullOr(Schema.String),
@@ -55,8 +61,19 @@ export const Service = Schema.Struct({
 	port: Schema.NullOr(Schema.Int),
 	position: CanvasPosition,
 	placement: Placement,
+	settings: ServiceSettings.pipe(
+		Schema.withDecodingDefaultKey(
+			Effect.succeed({ startCommand: null, healthPath: null }),
+		),
+	),
+	deploysOnPush: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 	domains: Schema.Array(Domain),
 	deployment: Schema.NullOr(Deployment),
+	isServing: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 });
 export type Service = typeof Service.Type;
 
@@ -108,6 +125,15 @@ export class ProjectsRpc extends RpcGroup.make(
 	}),
 	Rpc.make("SetPlacement", {
 		payload: { serviceId: Schema.String, placement: Placement },
+		success: Changed,
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	Rpc.make("SetSettings", {
+		payload: {
+			serviceId: Schema.String,
+			settings: ServiceSettings,
+			branch: Schema.optional(Schema.String),
+		},
 		success: Changed,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),

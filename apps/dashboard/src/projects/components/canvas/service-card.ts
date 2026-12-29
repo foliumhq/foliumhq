@@ -1,8 +1,8 @@
 import type { Service } from "@foliumhq/api/project";
 import {
+	getShownStatus,
 	getPhaseStatus,
 	getServiceDetail,
-	getServiceStatus,
 	phaseNames,
 	type ServiceStatus,
 } from "@foliumhq/api/service-status";
@@ -47,7 +47,7 @@ export function ServiceCard<M>(
 		onPressServers,
 	}: ServiceCardProps<M>,
 ) {
-	const status = getServiceStatus(service);
+	const status = getShownStatus(service);
 	const dot = statusDots[status];
 
 	return h.div

@@ -55,6 +55,8 @@ export const services = snakeCase.table(
 		serverIds: text().array().notNull().default([]),
 		environment: jsonb().$type<Record<string, string>>().notNull().default({}),
 		variables: text().notNull().default(""),
+		startCommand: text(),
+		healthPath: text(),
 		volumePath: text(),
 		plan: jsonb().$type<BuildPlan>(),
 		createdAt,

@@ -15,6 +15,11 @@ const getCommand = ({ source, environment }: typeof services.$inferSelect) => {
 		: undefined;
 };
 
+const getHealthCheck = ({ kind, healthPath }: typeof services.$inferSelect) =>
+	kind === "database"
+		? undefined
+		: { path: healthPath ?? "/", mustSucceed: healthPath !== null };
+
 export const findDesired = Effect.fn("findDesired")(function* (
 	serverId: string,
 ) {
@@ -70,6 +75,8 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				port,
 				isLive: status === "live",
 				command: getCommand(service),
+				startCommand: service.startCommand ?? undefined,
+				healthCheck: getHealthCheck(service),
 				environment,
 				volumePath,
 				tunnelDomains: served

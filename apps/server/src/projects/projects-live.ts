@@ -5,10 +5,10 @@ import { ProjectsRpc } from "@foliumhq/api/project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { asc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, eq, getTableColumns } from "drizzle-orm";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { imports, servers } from "../db/deploy-tables";
+import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
@@ -18,6 +18,7 @@ import { readRepo } from "../repos/read-repo";
 import { addService } from "./add-service";
 import { editVariables } from "./edit-variables";
 import { findProject, findService } from "./find-owned";
+import { saveSettings } from "./save-settings";
 import { saveVariables } from "./save-variables";
 
 const databases = {
@@ -57,6 +58,13 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.where(eq(services.projectId, projectId))
 			.orderBy(asc(domains.createdAt));
 		const latest = yield* findLatestDeployments(projectId);
+		const serving = yield* db
+			.select({ serviceId: deployments.serviceId })
+			.from(deployments)
+			.innerJoin(services, eq(services.id, deployments.serviceId))
+			.where(
+				and(eq(services.projectId, projectId), eq(deployments.status, "live")),
+			);
 		const reading = yield* db
 			.select()
 			.from(imports)
@@ -66,8 +74,17 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		return {
 			...project,
 			services: rows.map(
-				({ column, row, isPlacementAutomatic, serverIds, ...service }) => ({
+				({
+					column,
+					row,
+					isPlacementAutomatic,
+					serverIds,
+					startCommand,
+					healthPath,
+					...service
+				}) => ({
 					...service,
+					settings: { startCommand, healthPath },
 					position: { column, row },
 					placement: { isAutomatic: isPlacementAutomatic, serverIds },
 					domains: addresses
@@ -82,6 +99,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 						})),
 					deployment:
 						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
+					isServing: serving.some(({ serviceId }) => serviceId === service.id),
 				}),
 			),
 			connections: links,
@@ -175,6 +193,13 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.where(eq(services.id, serviceId));
 		yield* startDeployment(serviceId);
 		return { hasChanged: true };
+	}),
+	SetSettings: Effect.fn("SetSettings")(function* ({
+		serviceId,
+		settings,
+		branch,
+	}) {
+		return yield* saveSettings(yield* findService(serviceId), settings, branch);
 	}),
 	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
 		const { variables } = yield* findService(serviceId);

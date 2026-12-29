@@ -11,11 +11,18 @@ class CloudflareMissing extends Data.TaggedError("CloudflareMissing")<{
 	readonly message: string;
 }> {}
 
+class AddressTaken extends Data.TaggedError("AddressTaken")<{
+	readonly message: string;
+}> {}
+
 const Zone = Schema.Struct({
 	id: Schema.String,
 	account: Schema.Struct({ id: Schema.String }),
 });
 const Item = Schema.Struct({ id: Schema.String });
+const DnsRecord = Schema.Struct({ id: Schema.String, content: Schema.String });
+
+const getTunnelAddress = (tunnelId: string) => `${tunnelId}.cfargotunnel.com`;
 
 const make = Effect.gen(function* () {
 	const http = (yield* HttpClient.HttpClient).pipe(
@@ -99,22 +106,32 @@ const make = Effect.gen(function* () {
 		return { tunnelId, token };
 	});
 
-	const pointToTunnel = Effect.fn("Cloudflare.pointToTunnel")(function* (
-		name: string,
-		tunnelId: string,
-	) {
+	const pointToTunnel = Effect.fn("Cloudflare.pointToTunnel")(function* ({
+		name,
+		tunnelId,
+		ownTunnelIds,
+	}: {
+		readonly name: string;
+		readonly tunnelId: string;
+		readonly ownTunnelIds: ReadonlyArray<string>;
+	}) {
 		const zone = yield* findZone();
 		const path = `/zones/${zone.id}/dns_records`;
 		const query = new URLSearchParams({ name });
-		const [existing] = yield* call(
+		const records = yield* call(
 			"GET",
 			`${path}?${query.toString()}`,
-			Schema.Array(Item),
+			Schema.Array(DnsRecord),
 		);
+		const ownAddresses = ownTunnelIds.map(getTunnelAddress);
+		if (records.some(({ content }) => !ownAddresses.includes(content))) {
+			return yield* new AddressTaken({ message: `${name} is already in use` });
+		}
+		const [existing] = records;
 		const record = {
 			type: "CNAME",
 			name,
-			content: `${tunnelId}.cfargotunnel.com`,
+			content: getTunnelAddress(tunnelId),
 			proxied: true,
 			ttl: 1,
 		};

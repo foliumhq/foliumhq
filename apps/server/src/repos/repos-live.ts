@@ -17,7 +17,6 @@ export const ReposLive = ReposRpc.toLayer(
 				const repos = yield* gitHub.listRepos(userId, search);
 				const hasApp = Option.isSome(yield* gitHubApp.keys);
 				const canCreate = yield* gitHubApp.canCreate(userId);
-				const page = hasApp ? "connect" : "setup";
 				return {
 					repos: repos.map((repo) => ({
 						fullName: repo.full_name,
@@ -27,7 +26,7 @@ export const ReposLive = ReposRpc.toLayer(
 					})),
 					connectUrl:
 						hasApp || canCreate
-							? `${publicUrl.origin}/api/github/${page}`
+							? `${publicUrl.origin}/api/github/connect`
 							: null,
 				};
 			}),

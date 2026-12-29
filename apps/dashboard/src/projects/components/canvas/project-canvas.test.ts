@@ -36,6 +36,10 @@ test("a repo builds without a server, then deploys once one connects", () =>
 
 		yield* play.click(button(/site.*website\.folium\.run/));
 		yield* play.click(button(/^Redeploy$/));
+		yield* play.expect(button(/^site.*Building/)).toExist();
+		yield* play.click(button(/^Cancel$/));
+		yield* play.expect(button(/^site.*Live/)).toExist();
+		yield* play.click(button(/^Redeploy$/));
 		yield* play.click(button(/1 server/));
 		yield* TestClock.adjust("10 seconds");
 		yield* play

@@ -75,6 +75,9 @@ export const GitHubHttp = HttpRouter.use((router) =>
 				if (Option.isSome(count) && !(isBack && count.value > 0)) {
 					return HttpServerResponse.redirect(yield* client.getInstallPage);
 				}
+				if (yield* gitHubApp.canCreate(userId)) {
+					return HttpServerResponse.redirect("/api/github/setup");
+				}
 				const hasApp = Option.isSome(yield* gitHubApp.keys);
 				if (isBack || !hasApp) return HttpServerResponse.redirect("/app");
 
