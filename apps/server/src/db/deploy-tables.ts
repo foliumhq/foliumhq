@@ -89,6 +89,7 @@ export const deployments = snakeCase.table(
 		image: text(),
 		port: integer(),
 		privateHost: integer(),
+		internalPort: integer(),
 		startCommand: text(),
 		commit: jsonb().$type<Deployment["commit"]>(),
 		variables: jsonb().$type<Record<string, string>>(),

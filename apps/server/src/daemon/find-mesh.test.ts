@@ -115,7 +115,10 @@ test(
 				"cloud-key",
 			]);
 			expect(home.mesh.networks.map(({ hosts }) => hosts)).toEqual([
-				{ api: getAddress("api") },
+				{
+					api: getAddress("api"),
+					"api.folium.internal": getAddress("api"),
+				},
 			]);
 			const addresses = cloud.mesh.peers.map(({ address }) => address);
 			expect(
@@ -127,7 +130,10 @@ test(
 				["shop", ...addresses.slice(0, 1)],
 				["secret", ...addresses.slice(1)],
 			]);
-			expect(cloud.mesh.networks[0]?.hosts).toEqual({ web: getAddress("web") });
+			expect(cloud.mesh.networks[0]?.hosts).toEqual({
+				web: getAddress("web"),
+				"web.folium.internal": getAddress("web"),
+			});
 			expect(getAddress("api")).toStartWith("10.");
 			expect(getAddress("api")).not.toBe(getAddress("web"));
 		}).pipe(

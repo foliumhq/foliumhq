@@ -65,7 +65,9 @@ the project, like `API_URL=${{api.PRIVATE_URL}}`. `folium env references` lists
 them. Quote them with single quotes in a shell. `env pull` keeps references as
 written, so the file has no database password.
 
-Private addresses work between the project's services, but not during a build: run
+Services in a project reach each other at `<service>.folium.internal`, or just
+`<service>`. `internalAddress` in `folium list --json` has the port too. It's null
+until the service is live, or if it has no port. It doesn't work during a build: run
 migrations when the app starts.
 
 ## Delete and restore

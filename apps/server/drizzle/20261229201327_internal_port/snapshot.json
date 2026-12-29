@@ -1,0 +1,37 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "b5b36abb-5659-4e4a-9d40-7e6ffc0e88c1",
+	"prevIds": ["35b7f60f-a38e-437a-a671-d5e325160fe8"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "deployments", "internal_port"],
+			"writes": [
+				"s|col|public.deployments.internal_port",
+				"n|col|public.deployments.internal_port",
+				"e|col|public.deployments.internal_port"
+			],
+			"reads": ["n|tbl|public.deployments", "n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "internal_port",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		}
+	]
+}

@@ -9,7 +9,15 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { makeTabs } from "effect/ui/kit";
-import { ArrowUpRight, ChevronDown, GitCommitHorizontal, Trash2 } from "lucide";
+import {
+	ArrowUpRight,
+	Check,
+	ChevronDown,
+	Copy,
+	GitCommitHorizontal,
+	Trash2,
+} from "lucide";
+import { CopyText } from "#components/copy-text";
 import { CancelDeployment } from "#deployments/commands/cancel-deployment";
 import { DeploymentLog } from "#deployments/components/deployment-log";
 import { WatchDeploymentLogs } from "#deployments/queries/watch-deployment-logs";
@@ -45,6 +53,8 @@ const ServiceDrawerMessage = UiSchema.TaggedEnum({
 	ClickedDelete: { serviceId: Schema.String },
 	ClickedCancel: { deploymentId: Schema.String },
 	ClickedRawEditor: {},
+	ClickedCopy: { text: Schema.String },
+	CompletedCopy: { copied: Schema.NullOr(Schema.String) },
 });
 
 const ServiceDrawerEvents = UiSchema.TaggedEnum({
@@ -83,6 +93,7 @@ const ServiceDrawerNoDeps = Html.component({
 		isFolded: Schema.Boolean,
 		tab: DrawerTab,
 		isRawEditor: Schema.Boolean,
+		copied: Schema.NullOr(Schema.String),
 	}),
 	message: ServiceDrawerMessage,
 	events: ServiceDrawerEvents,
@@ -104,6 +115,7 @@ const ServiceDrawerNoDeps = Html.component({
 		isFolded: false,
 		tab: "deployments" as const,
 		isRawEditor: false,
+		copied: null,
 	}),
 	update: {
 		ClickedFold: ($) => $.evolve({ isFolded: (isFolded) => !isFolded }),
@@ -135,6 +147,17 @@ const ServiceDrawerNoDeps = Html.component({
 				isRawEditor: (isRawEditor) => !isRawEditor,
 				isFolded: false,
 			}),
+		ClickedCopy: ($, { text }) =>
+			$.run(
+				CopyText.make({ text }).pipe(
+					Command.map((isCopied) =>
+						ServiceDrawerMessage.CompletedCopy({
+							copied: isCopied ? text : null,
+						}),
+					),
+				),
+			),
+		CompletedCopy: ($, { copied }) => $.evolve({ copied }),
 	},
 	view: (h, model) => {
 		const { services, connections, selectedServiceId, isPreview } = h.props;
@@ -240,6 +263,23 @@ const ServiceDrawerNoDeps = Html.component({
 											.children(tabLabels[value]),
 									),
 								),
+							shown.internalAddress !== null &&
+								Button(h, {
+									variant: "ghost",
+									size: "sm",
+									class: "internal-address",
+									onPress: ServiceDrawerMessage.ClickedCopy({
+										text: shown.internalAddress,
+									}),
+								})
+									.attr("aria-label", `Copy ${shown.internalAddress}`)
+									.children(
+										h.span(shown.internalAddress),
+										Icon(h, {
+											icon:
+												model.copied === shown.internalAddress ? Check : Copy,
+										}),
+									),
 							h.div.class("drawer-actions").children(
 								tab === "variables" &&
 									Button(h, {

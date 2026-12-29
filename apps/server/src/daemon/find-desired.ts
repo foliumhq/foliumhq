@@ -7,6 +7,7 @@ import { projects, services } from "../db/project-tables";
 import { parseVariables } from "../projects/parse-variables";
 import { findMesh, toPrivateAddress } from "./find-mesh";
 import type { Workload } from "./protocol";
+import { toInternalName } from "./to-internal-name";
 
 const getCommand = ({ source, environment }: typeof services.$inferSelect) => {
 	const { REDIS_PASSWORD: password } = environment;
@@ -106,6 +107,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				serviceId: service.id,
 				projectId,
 				name,
+				internalName: toInternalName(name),
 				image,
 				downloadPath:
 					service.source._tag === "Repo" ? `/api/daemon/images/${id}` : null,

@@ -48,6 +48,9 @@
 							"serviceId": { "type": "string" },
 							"projectId": { "type": "string" },
 							"name": { "type": "string" },
+							"internalName": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
 							"image": { "type": "string" },
 							"downloadPath": {
 								"anyOf": [{ "type": "string" }, { "type": "null" }]
@@ -247,6 +250,16 @@
 						"step": {
 							"type": "string",
 							"enum": ["pulling", "starting", "live"]
+						},
+						"internalPort": {
+							"oneOf": [
+								{
+									"type": "integer",
+									"minimum": -9007199254740991,
+									"maximum": 9007199254740991
+								},
+								{ "type": "null" }
+							]
 						}
 					},
 					"required": ["_tag", "deploymentId", "step"],
