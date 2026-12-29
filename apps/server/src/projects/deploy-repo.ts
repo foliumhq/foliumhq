@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import { imports } from "../db/deploy-tables";
 import { checkCanBuild } from "../repos/check-can-build";
 import { readRepo } from "../repos/read-repo";
+import { clearFailedImports } from "./clear-failed-imports";
 
 export const deployRepo = Effect.fn("deployRepo")(function* (
 	projectId: string,
@@ -19,6 +20,7 @@ export const deployRepo = Effect.fn("deployRepo")(function* (
 		});
 	}
 	const { repo, directory } = parsed;
+	yield* clearFailedImports(projectId);
 	const [started] = yield* db
 		.insert(imports)
 		.values({ projectId, repo })
