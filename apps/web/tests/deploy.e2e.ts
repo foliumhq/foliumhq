@@ -41,6 +41,19 @@ test("a visitor opens the workspace, redeploys a service and goes back", async (
 	await expect(screen.getByRole("button", "Open workspace")).toBeVisible();
 });
 
+test("a renamed server keeps its new name everywhere", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", "3 servers").tap();
+	await screen.getByRole("textbox", "Rename app-1").fill("tokyo");
+	await screen.getByRole("button", "Close").tap();
+	await expect(screen.getByRole("button", "Servers for web")).toContainText(
+		"tokyo",
+	);
+});
+
 test("saved variables redeploy the app and are there next time", async ({
 	app,
 	screen,
