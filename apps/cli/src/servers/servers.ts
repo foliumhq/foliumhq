@@ -5,6 +5,8 @@ import { Folium, readNow } from "../folium";
 import { formatTable } from "../format-table";
 import { Output } from "../output";
 import { openProject, projectFlag } from "../projects/open-project";
+import { deleteServer } from "./delete";
+import { restoreServer } from "./restore";
 
 const labels: Record<Server["status"], string> = {
 	creating: "Creating",
@@ -66,6 +68,6 @@ const add = Command.make(
 );
 
 export const servers = Command.make("servers").pipe(
-	Command.withDescription("See and connect servers"),
-	Command.withSubcommands([list, add]),
+	Command.withDescription("See, connect and delete servers"),
+	Command.withSubcommands([list, add, deleteServer, restoreServer]),
 );

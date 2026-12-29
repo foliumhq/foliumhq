@@ -9,7 +9,7 @@ use bollard::{
     query_parameters::{
         CreateContainerOptionsBuilder, CreateImageOptionsBuilder, InspectImageOptions,
         ListContainersOptionsBuilder, ListImagesOptionsBuilder, LogsOptionsBuilder,
-        RemoveContainerOptionsBuilder, RemoveImageOptions,
+        RemoveContainerOptionsBuilder, RemoveImageOptions, RemoveVolumeOptionsBuilder,
     },
 };
 use futures_util::{StreamExt, TryStreamExt};
@@ -40,6 +40,10 @@ pub fn get_name(workload: &Workload) -> String {
 
 pub fn get_network(workload: &Workload) -> String {
     format!("folium-{}", workload.project_id)
+}
+
+fn get_volume(service_id: &str) -> String {
+    format!("folium-{service_id}")
 }
 
 pub async fn remove_container(docker: &Docker, id: &str) -> Result<()> {
@@ -101,6 +105,31 @@ async fn remove_unwanted(
     Ok(())
 }
 
+async fn remove_volumes(
+    docker: &Docker,
+    desired: &ProtocolDesired,
+    reports: &Reports,
+) -> Result<()> {
+    for service_id in desired.removed_volumes.iter().flatten() {
+        let is_running = desired
+            .workloads
+            .iter()
+            .any(|workload| workload.service_id == *service_id);
+        if is_running {
+            continue;
+        }
+        let volume = get_volume(service_id);
+        let options = RemoveVolumeOptionsBuilder::new().force(true).build();
+        match docker.remove_volume(&volume, Some(options)).await {
+            Ok(()) => reports.send(Report::VolumeRemoved {
+                service_id: service_id.clone(),
+            })?,
+            Err(error) => eprintln!("Couldn’t remove {volume}: {error}"),
+        }
+    }
+    Ok(())
+}
+
 pub async fn keep_applied(
     docker: Docker,
     mut desired: Receiver<ProtocolDesired>,
@@ -111,7 +140,8 @@ pub async fn keep_applied(
         let latest = desired.borrow_and_update().clone();
         let applied = async {
             proxy.apply(&docker, &latest, &reports).await?;
-            remove_unwanted(&docker, &latest, &desired).await
+            remove_unwanted(&docker, &latest, &desired).await?;
+            remove_volumes(&docker, &latest, &reports).await
         };
         let retry_seconds = match applied.await {
             Ok(()) => 60,
@@ -267,7 +297,7 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
             (SERVICE_LABEL.into(), workload.service_id.clone()),
         ])),
         host_config: Some(HostConfig {
-            binds: volume.map(|path| vec![format!("folium-{}:{path}", workload.service_id)]),
+            binds: volume.map(|path| vec![format!("{}:{path}", get_volume(&workload.service_id))]),
             restart_policy: Some(RestartPolicy {
                 name: Some(RestartPolicyNameEnum::UNLESS_STOPPED),
                 ..Default::default()

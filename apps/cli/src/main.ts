@@ -14,7 +14,9 @@ import { redeploy } from "./deployments/redeploy";
 import { domains } from "./domains/domains";
 import { Help } from "./help";
 import { Json, Output } from "./output";
+import { deleteCommand } from "./projects/delete";
 import { list } from "./projects/list";
+import { restore } from "./projects/restore";
 import { move } from "./servers/move";
 import { servers } from "./servers/servers";
 import { login } from "./session/login";
@@ -28,7 +30,16 @@ const folium = Command.make("folium").pipe(
 	Command.withSubcommands([
 		{
 			group: "Deploy",
-			commands: [deploy, add, list, logs, redeploy, cancel],
+			commands: [
+				deploy,
+				add,
+				list,
+				logs,
+				redeploy,
+				cancel,
+				deleteCommand,
+				restore,
+			],
 		},
 		{ group: "Configure", commands: [env, domains, servers, move] },
 		{ group: "Account", commands: [login, logout, whoami] },

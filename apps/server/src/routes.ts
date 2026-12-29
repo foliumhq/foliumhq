@@ -18,6 +18,7 @@ import {
 } from "./daemon/daemon-http";
 import { DashboardHttp } from "./dashboard-http";
 import { Database } from "./db/database";
+import { PurgeDeleted } from "./deletion/purge-deleted";
 import {
 	DeploymentLogsLive,
 	DeploymentsLive,
@@ -72,6 +73,7 @@ export const Routes = Layer.mergeAll(
 	OfflineServers,
 	MovedDeployments,
 	DomainChecks,
+	PurgeDeleted,
 	Rpc,
 ).pipe(
 	Layer.provide([

@@ -493,6 +493,15 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	width: 14px;
 	color: #7b7b78;
 }
+.palette-deleted {
+	cursor: default;
+}
+.palette-row.palette-deleted:hover {
+	background: none;
+}
+.palette-deleted button + button {
+	margin-inline: -6px;
+}
 .palette-empty,
 .palette-reading {
 	color: var(--muted-foreground);
@@ -793,6 +802,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	padding: 0 14px;
 	font-weight: 500;
 	text-align: left;
+	white-space: nowrap;
 }
 .dialog-row + .dialog-row {
 	border-top: 1px solid var(--rule);
@@ -811,6 +821,9 @@ button.dialog-row:disabled {
 	cursor: default;
 }
 .dialog-row small {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	color: var(--muted-foreground);
 	font-size: 13px;
 	font-weight: 420;
@@ -827,6 +840,18 @@ button.dialog-row:disabled {
 .dialog-row svg {
 	width: 15px;
 	color: var(--muted-foreground);
+}
+.dialog-row-end > [aria-label^="Delete"] {
+	margin-right: -8px;
+}
+[data-outcome="deleted"] {
+	color: var(--destructive);
+}
+.dialog-confirm .dialog-list {
+	margin-bottom: 14px;
+}
+.dialog-confirm > button {
+	margin-top: 18px;
 }
 .dialog-command {
 	display: flex;

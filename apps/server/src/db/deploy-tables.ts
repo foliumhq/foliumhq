@@ -7,6 +7,7 @@ import {
 	index,
 	integer,
 	jsonb,
+	primaryKey,
 	snakeCase,
 	text,
 	timestamp,
@@ -42,6 +43,7 @@ export const servers = snakeCase.table(
 		error: text(),
 		address: text(),
 		credentialHash: text().notNull().unique(),
+		purgeAt: timestamp({ withTimezone: true }),
 		createdAt,
 	},
 	(table) => [index().on(table.organizationId)],
@@ -53,6 +55,17 @@ export const serverHeartbeats = snakeCase.table("server_heartbeats", {
 		.references(() => servers.id, { onDelete: "cascade" }),
 	seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+export const volumeRemovals = snakeCase.table(
+	"volume_removals",
+	{
+		serviceId: text().notNull(),
+		serverId: text()
+			.notNull()
+			.references(() => servers.id, { onDelete: "cascade" }),
+	},
+	(table) => [primaryKey({ columns: [table.serverId, table.serviceId] })],
+);
 
 export const installTokens = snakeCase.table("install_tokens", {
 	tokenHash: text().primaryKey(),

@@ -1,0 +1,236 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "18e6cc5e-0444-4729-96d1-874b2a99fdba",
+	"prevIds": ["0279e64b-e4bd-4dae-a6e0-60512e6305aa"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "volume_removals"],
+			"writes": [
+				"s|tbl|public.volume_removals",
+				"n|tbl|public.volume_removals",
+				"e|tbl|public.volume_removals",
+				"n|rel|public.volume_removals",
+				"n|type|public.volume_removals",
+				"n|rel|public.volume_removals_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "drop_unique",
+			"statementTarget": ["table", "public", "services"],
+			"writes": [
+				"s|uq|public.services.services_project_id_name_unique",
+				"n|uq|public.services.services_project_id_name_unique",
+				"e|uq|public.services.services_project_id_name_unique",
+				"n|con|public.services.services_project_id_name_unique",
+				"n|rel|public.services_project_id_name_unique"
+			],
+			"reads": [
+				"n|tbl|public.services",
+				"n|sch|public",
+				"e|col|public.services.project_id",
+				"e|col|public.services.name"
+			],
+			"sharedWrites": ["e|uniqueness|public.services.name.project_id"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "servers", "purge_at"],
+			"writes": [
+				"s|col|public.servers.purge_at",
+				"n|col|public.servers.purge_at",
+				"e|col|public.servers.purge_at"
+			],
+			"reads": ["n|tbl|public.servers", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "services", "purge_at"],
+			"writes": [
+				"s|col|public.services.purge_at",
+				"n|col|public.services.purge_at",
+				"e|col|public.services.purge_at"
+			],
+			"reads": ["n|tbl|public.services", "n|sch|public"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"services",
+				"services_project_id_name_index"
+			],
+			"writes": [
+				"s|idx|public.services_project_id_name_index",
+				"n|idx|public.services_project_id_name_index",
+				"e|idx|public.services_project_id_name_index",
+				"n|rel|public.services_project_id_name_index"
+			],
+			"reads": [
+				"n|tbl|public.services",
+				"n|sch|public",
+				"n|col|public.services.project_id",
+				"n|col|public.services.name"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "volume_removals"],
+			"writes": [
+				"s|fk|public.volume_removals.volume_removals_server_id_servers_id_fkey",
+				"n|fk|public.volume_removals.volume_removals_server_id_servers_id_fkey",
+				"e|fk|public.volume_removals.volume_removals_server_id_servers_id_fkey",
+				"n|con|public.volume_removals.volume_removals_server_id_servers_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.volume_removals",
+				"n|sch|public",
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.volume_removals.server_id",
+				"n|col|public.servers.id",
+				"e|uniqueness|public.servers.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "volume_removals",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "purge_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "volume_removals",
+				"name": "service_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "volume_removals",
+				"name": "server_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "services",
+				"name": "purge_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "services",
+				"name": "services_project_id_name_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "project_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					},
+					{
+						"value": "name",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": true,
+				"where": "(\"purge_at\" is null)",
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "volume_removals",
+				"name": "volume_removals_server_id_servers_id_fkey",
+				"nameExplicit": false,
+				"columns": ["server_id"],
+				"schemaTo": "public",
+				"tableTo": "servers",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "volume_removals",
+				"name": "volume_removals_pkey",
+				"columns": ["server_id", "service_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "drop",
+			"key": "uniques\u0000[\"public\",\"services\",\"services_project_id_name_unique\"]"
+		}
+	]
+}

@@ -59,3 +59,34 @@ test("saved variables redeploy the app and are there next time", async ({
 		"DATABASE_URL=postgres://db/store\nLOG_LEVEL=info",
 	);
 });
+
+test("a deleted database and a deleted server come back", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^redis Live/).tap();
+	await screen.getByRole("button", "Delete").tap();
+	await screen
+		.getByRole("dialog", "Delete redis?")
+		.getByRole("button", "Delete")
+		.tap();
+	await expect(screen.getByRole("button", /^redis/)).toBeHidden();
+
+	await screen.getByRole("button", "Add").tap();
+	await screen.getByRole("button", "Restore redis").tap();
+	await expect(screen.getByRole("button", /^redis Live/)).toBeVisible({
+		timeout: 30_000,
+	});
+
+	await screen.getByRole("button", "3 servers").tap();
+	await screen.getByRole("button", "Delete app-1").tap();
+	const confirm = screen.getByRole("dialog", "Delete app-1?");
+	await expect(confirm.getByText("Deleted too, with its data")).toBeVisible();
+	await confirm.getByRole("button", "Delete").tap();
+	await screen.getByRole("button", "Restore app-1").tap();
+	await screen.getByRole("button", "Close").tap();
+	await expect(screen.getByRole("button", /^postgres Live/)).toBeVisible({
+		timeout: 30_000,
+	});
+});

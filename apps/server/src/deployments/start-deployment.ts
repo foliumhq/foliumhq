@@ -1,7 +1,7 @@
 import type { Deployment } from "@foliumhq/api/deployment";
 import type { ServiceSource } from "@foliumhq/api/project";
 import { Writer } from "@foliumhq/live/live";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { buildImage } from "../builds/build-image";
 import { deployments } from "../db/deploy-tables";
@@ -32,7 +32,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 		.select()
 		.from(services)
 		.innerJoin(projects, eq(projects.id, services.projectId))
-		.where(eq(services.id, serviceId));
+		.where(and(eq(services.id, serviceId), isNull(services.purgeAt)));
 
 	for (const { services: service, projects: project } of found) {
 		const { source, plan } = service;

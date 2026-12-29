@@ -1,5 +1,5 @@
 import type { ServiceKind, ServiceSource } from "@foliumhq/api/project";
-import { sql } from "drizzle-orm";
+import { isNull, sql } from "drizzle-orm";
 import {
 	boolean,
 	doublePrecision,
@@ -10,7 +10,7 @@ import {
 	primaryKey,
 	text,
 	timestamp,
-	unique,
+	uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { BuildPlan } from "../repos/app";
 import { organizations } from "./auth-tables";
@@ -53,9 +53,12 @@ export const services = snakeCase.table(
 		variables: text().notNull().default(""),
 		volumePath: text(),
 		plan: jsonb().$type<BuildPlan>(),
+		purgeAt: timestamp({ withTimezone: true }),
 		createdAt,
 	},
-	(table) => [unique().on(table.projectId, table.name)],
+	(table) => [
+		uniqueIndex().on(table.projectId, table.name).where(isNull(table.purgeAt)),
+	],
 );
 
 export const connections = snakeCase.table(

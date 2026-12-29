@@ -1,6 +1,6 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
-import { Effect, Schema, Stream } from "effect";
+import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { Effect, Predicate, Schema, Stream } from "effect";
 import {
 	HttpRouter,
 	type HttpServerRequest,
@@ -61,10 +61,10 @@ export const DaemonSocket = HttpRouter.use((router) =>
 				const socket = yield* request.upgrade;
 				const { write } = yield* socket.writer;
 				const pull = yield* Socket.readerString(socket);
-				yield* live.query(findDesired(server.id)).pipe(
+				const send = live.query(findDesired(server.id)).pipe(
+					Stream.takeWhile(Predicate.isNotNull),
 					Stream.mapEffect((desired) => encodeDesired(desired)),
 					Stream.runForEach(write),
-					Effect.forkScoped,
 				);
 
 				const receive = Effect.fnUntraced(function* (message: string) {
@@ -78,6 +78,7 @@ export const DaemonSocket = HttpRouter.use((router) =>
 					Effect.catchTag("SchemaError", (error) =>
 						Effect.logWarning("A daemon sent something unknown", error),
 					),
+					Effect.raceFirst(send),
 					Effect.ignore,
 				);
 				return HttpServerResponse.empty();
@@ -99,6 +100,7 @@ const findImage = Effect.fn("findImage")(function* (
 			and(
 				eq(deployments.id, deploymentId),
 				eq(servers.credentialHash, hashToken(credential)),
+				isNull(servers.purgeAt),
 			),
 		);
 	return image;

@@ -210,6 +210,8 @@ export const demoState: DemoState = {
 			error: null,
 		},
 	],
+	deletedServices: [],
+	deletedServers: [],
 	variables: new Map(),
 	logs: new Map(),
 	deploymentCount: 0,

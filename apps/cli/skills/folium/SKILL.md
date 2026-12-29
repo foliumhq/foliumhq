@@ -22,7 +22,8 @@ The CLI describes itself, so this file lists no flags. Run `folium --help`, and
 - A failure exits with 1 and prints `{"error":{"code","message","next"}}` to
   stderr. `next` has the commands that help. Run one only if it fits the task.
 - Nothing asks questions, and nothing asks for confirmation either. Check with
-  the user before `env push`, `env remove`, `domains remove` or `move`.
+  the user before `env push`, `env remove`, `domains remove`, `move`, `delete`
+  or `servers delete`.
 
 ## Log in
 
@@ -46,6 +47,14 @@ for them.
 
 `folium env list` shows names only. `folium env pull` writes the values to a
 file: don't print them. Changing a variable redeploys the service.
+
+## Delete and restore
+
+`folium delete` and `folium servers delete` can be undone for 7 days with
+`folium restore` and `folium servers restore`. Without a name, those list what
+can still be restored. A server with services on it answers `has_services` and
+says what happens to each: show the user before you add `--with-services`. Only
+a person can delete for good before the 7 days are up, on the canvas.
 
 ## Everything else
 

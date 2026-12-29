@@ -1,11 +1,21 @@
-import type { DatabaseEngine } from "@foliumhq/api/project";
+import type { DatabaseEngine, DeletedService } from "@foliumhq/api/project";
 import type { Repo } from "@foliumhq/api/repo";
+import { Button } from "@foliumhq/ui/components/button";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { StatusDot } from "@foliumhq/ui/components/status-dot";
 import { DateTime } from "effect";
 import type { Html } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
-import { ChevronRight, Database, FolderGit2, Layers, Search } from "lucide";
+import {
+	ChevronRight,
+	Database,
+	FolderGit2,
+	Layers,
+	Search,
+	Trash2,
+} from "lucide";
+import { formatDay } from "#components/format-day";
+import { serviceIcons } from "./service-icons";
 
 const databases = [
 	{ engine: "postgres", label: "Postgres", icon: Database },
@@ -17,10 +27,13 @@ export type RepoPaletteProps<M> = {
 	repos: ReadonlyArray<Repo> | null;
 	reposError: string | null;
 	reading: string | null;
+	deleted: ReadonlyArray<DeletedService>;
 	onUpdateSearch: (search: string) => M;
 	onSubmitSearch: M;
 	onPressRepo: (repo: string) => M;
 	onPressDatabase: (engine: DatabaseEngine) => M;
+	onPressRestore: (serviceId: string) => M;
+	onPressPurge: (service: DeletedService) => M;
 };
 
 export function RepoPalette<M>(
@@ -30,10 +43,13 @@ export function RepoPalette<M>(
 		repos,
 		reposError,
 		reading,
+		deleted,
 		onUpdateSearch,
 		onSubmitSearch,
 		onPressRepo,
 		onPressDatabase,
+		onPressRestore,
+		onPressPurge,
 	}: RepoPaletteProps<M>,
 ) {
 	if (reading !== null) {
@@ -73,6 +89,32 @@ export function RepoPalette<M>(
 							onUpdate: ({ value }) => onUpdateSearch(value),
 						}),
 					),
+				h.ul.class("palette-rows").children(
+					deleted.map((service) =>
+						h.li
+							.key(service.id)
+							.class("palette-row palette-deleted")
+							.children(
+								Icon(h, { icon: serviceIcons[service.kind] }),
+								service.name,
+								h.small(`Deleted, kept until ${formatDay(service.purgeAt)}`),
+								Button(h, {
+									variant: "outline",
+									size: "sm",
+									onPress: onPressRestore(service.id),
+								})
+									.attr("aria-label", `Restore ${service.name}`)
+									.children("Restore"),
+								Button(h, {
+									variant: "ghost",
+									size: "icon",
+									onPress: onPressPurge(service),
+								})
+									.attr("aria-label", `Delete ${service.name} for good`)
+									.children(Icon(h, { icon: Trash2 })),
+							),
+					),
+				),
 				h.div
 					.class("palette-rows")
 					.attr("aria-busy", `${repos === null && reposError === null}`)

@@ -15,6 +15,12 @@ Sites are served through a [Cloudflare Tunnel](https://developers.cloudflare.com
 
 Servers download the daemon from here, so build it first: `cargo build --release` in `apps/daemon`.
 
+## Deleting
+
+A deleted service or server can be restored for 7 days. `purge_at` says when it goes for good, and `src/deletion/purge-deleted.ts` checks every minute. It removes the DNS records and tunnels first, then the rows, so a failed purge starts over.
+
+A database's data is a Docker volume on its server. A daemon only removes a volume that Folium names in `removedVolumes`, and Folium keeps naming it until the daemon confirms. The volumes of a server that is gone for good stay on its disk, because Folium can't reach it anymore.
+
 ## Run Folium on Folium
 
 The `Dockerfile` at the root of the repo builds one image with the API, the dashboard and the daemon, on port 3000. It runs on any machine with Docker, and Folium can deploy it like any other repo:

@@ -1,5 +1,5 @@
 import { Writer } from "@foliumhq/live/live";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { installTokens, servers } from "../db/deploy-tables";
 import { TokenExpired } from "./daemon-api";
@@ -12,6 +12,7 @@ export const registerServer = Effect.fn("registerServer")(function* ({
 	hostname,
 	cpus,
 	memoryMegabytes,
+	previousCredentialHash = "",
 }: Registration) {
 	const db = yield* Writer;
 	const credentialHash = hashToken(credential);
@@ -32,11 +33,25 @@ export const registerServer = Effect.fn("registerServer")(function* ({
 		.returning();
 	if (used === undefined) return yield* new TokenExpired();
 
-	yield* db.insert(servers).values({
-		organizationId: used.organizationId,
-		name: hostname,
+	const { organizationId } = used;
+	const machine = {
 		specs: `${cpus} vCPU · ${Math.round(memoryMegabytes / 1024)} GB`,
-		status: "connecting",
+		status: "connecting" as const,
 		credentialHash,
-	});
+	};
+	const known = yield* db
+		.update(servers)
+		.set({ ...machine, purgeAt: null })
+		.where(
+			and(
+				eq(servers.organizationId, organizationId),
+				eq(servers.credentialHash, previousCredentialHash),
+				or(isNull(servers.purgeAt), gt(servers.purgeAt, sql`now()`)),
+			),
+		)
+		.returning();
+	if (known.length > 0) return;
+	yield* db
+		.insert(servers)
+		.values({ ...machine, organizationId, name: hostname });
 });

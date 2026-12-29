@@ -68,7 +68,7 @@ const signIn = Effect.fn(function* (id: string) {
 		SessionRpc.merge(ProjectsRpc, DeploymentsRpc),
 	).pipe(
 		Effect.provideService(Auth, (effect) =>
-			Effect.provideService(effect, CurrentUser, { id }),
+			Effect.provideService(effect, CurrentUser, { id, isAgent: false }),
 		),
 	);
 	const [session] = yield* client
@@ -239,8 +239,8 @@ test(
 					});
 				}),
 			);
-			const { workloads } = yield* live.read(findDesired(id));
-			expect(workloads).toMatchObject([
+			const desired = yield* live.read(findDesired(id));
+			expect(desired?.workloads).toMatchObject([
 				{ port: 8080, environment: { PORT: "8080" } },
 			]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),

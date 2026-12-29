@@ -52,6 +52,10 @@ impl Proxy {
             });
             self.serve(docker, desired, TUNNEL_PROXY, server).await?;
             ensure_container(docker, TUNNEL, tunnel_container(token)).await?;
+        } else {
+            self.applied.remove(TUNNEL_PROXY);
+            remove_existing(docker, TUNNEL).await?;
+            remove_existing(docker, TUNNEL_PROXY).await?;
         }
 
         let has_public = desired
@@ -60,9 +64,7 @@ impl Proxy {
             .any(|workload| !workload.public_domains.is_empty());
         if !has_public {
             self.applied.remove(PUBLIC_PROXY);
-            if docker.inspect_container(PUBLIC_PROXY, None).await.is_ok() {
-                remove_container(docker, PUBLIC_PROXY).await?;
-            }
+            remove_existing(docker, PUBLIC_PROXY).await?;
         } else {
             let routes = get_routes(desired, |workload| &workload.public_domains);
             let server = json!({ "listen": [":443"], "routes": routes });
@@ -111,6 +113,13 @@ pub async fn ensure_network(docker: &Docker, name: &str) -> Result<()> {
             let created_meanwhile = docker.inspect_network(name, None).await;
             created_meanwhile.map_err(|_| error)?;
         }
+    }
+    Ok(())
+}
+
+async fn remove_existing(docker: &Docker, name: &str) -> Result<()> {
+    if docker.inspect_container(name, None).await.is_ok() {
+        remove_container(docker, name).await?;
     }
     Ok(())
 }

@@ -4,13 +4,29 @@ import { ServerOffersRpc, ServersRpc } from "@foliumhq/api/server";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, asc, eq, sql } from "drizzle-orm";
-import { Effect } from "effect";
+import {
+	and,
+	arrayContains,
+	asc,
+	eq,
+	getTableColumns,
+	gt,
+	isNotNull,
+	isNull,
+	ne,
+	type SQL,
+	sql,
+} from "drizzle-orm";
+import { DateTime, Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { ServerConfig } from "../config";
 import { hashToken } from "../daemon/hash-token";
 import { members } from "../db/auth-tables";
 import { installTokens, servers } from "../db/deploy-tables";
+import { projects, services } from "../db/project-tables";
+import { checkPerson } from "../deletion/check-person";
+import { deleteServer } from "../deletion/delete-server";
+import { restoreServer } from "../deletion/restore-server";
 
 const checkMember = Effect.fn("checkMember")(function* (id: string) {
 	const db = yield* Reader;
@@ -24,6 +40,26 @@ const checkMember = Effect.fn("checkMember")(function* (id: string) {
 	}
 });
 
+const findServer = Effect.fn("findServer")(function* (
+	id: string,
+	condition: SQL,
+) {
+	const db = yield* Reader;
+	const user = yield* CurrentUser;
+	const [server] = yield* db
+		.select(getTableColumns(servers))
+		.from(servers)
+		.innerJoin(members, eq(members.organizationId, servers.organizationId))
+		.where(and(eq(servers.id, id), eq(members.userId, user.id), condition));
+	if (server === undefined) {
+		return yield* new NotFound({ entity: "server", id });
+	}
+	return server;
+});
+
+const isActive = isNull(servers.purgeAt);
+const isRestorable = gt(servers.purgeAt, sql`now()`);
+
 export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 	Servers: Effect.fn("Servers")(function* ({ organizationId }) {
 		const db = yield* Reader;
@@ -31,7 +67,7 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 		return yield* db
 			.select()
 			.from(servers)
-			.where(eq(servers.organizationId, organizationId))
+			.where(and(eq(servers.organizationId, organizationId), isActive))
 			.orderBy(asc(servers.createdAt));
 	}),
 	CreateServer: () =>
@@ -51,6 +87,81 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 		return {
 			command: `curl -fsSL ${apiUrl.origin}/install | sh -s -- ${token}`,
 		};
+	}),
+	ServerServices: Effect.fn("ServerServices")(function* ({ serverId }) {
+		const db = yield* Reader;
+		const { organizationId } = yield* findServer(serverId, isActive);
+		const others = yield* db
+			.select()
+			.from(servers)
+			.where(
+				and(
+					eq(servers.organizationId, organizationId),
+					ne(servers.id, serverId),
+					eq(servers.status, "online"),
+				),
+			);
+		const appOutcome = others.length > 0 ? "moves" : "waits";
+		const rows = yield* db
+			.select({
+				id: services.id,
+				name: services.name,
+				kind: services.kind,
+				project: projects.name,
+				volumePath: services.volumePath,
+			})
+			.from(services)
+			.innerJoin(projects, eq(projects.id, services.projectId))
+			.where(
+				and(
+					arrayContains(services.serverIds, [serverId]),
+					isNull(services.purgeAt),
+				),
+			)
+			.orderBy(asc(services.createdAt));
+		return rows.map(({ volumePath, ...service }) => ({
+			...service,
+			outcome: volumePath === null ? appOutcome : "deleted",
+		}));
+	}),
+	DeletedServers: Effect.fn("DeletedServers")(function* ({ organizationId }) {
+		const db = yield* Reader;
+		yield* checkMember(organizationId);
+		const rows = yield* db
+			.select()
+			.from(servers)
+			.where(and(eq(servers.organizationId, organizationId), isRestorable))
+			.orderBy(asc(servers.purgeAt));
+		return rows.flatMap(({ purgeAt, ...server }) =>
+			purgeAt === null
+				? []
+				: [{ ...server, purgeAt: DateTime.fromDateUnsafe(purgeAt) }],
+		);
+	}),
+	DeleteServer: Effect.fn("DeleteServer")(function* ({ serverId }) {
+		yield* deleteServer(yield* findServer(serverId, isActive));
+	}),
+	RestoreServer: Effect.fn("RestoreServer")(function* ({ serverId }) {
+		yield* findServer(serverId, isRestorable);
+		yield* restoreServer(serverId);
+	}),
+	PurgeServer: Effect.fn("PurgeServer")(function* ({ serverId }) {
+		const db = yield* Writer;
+		yield* checkPerson();
+		yield* findServer(serverId, isRestorable);
+		yield* db
+			.update(services)
+			.set({ purgeAt: sql`now()` })
+			.where(
+				and(
+					arrayContains(services.serverIds, [serverId]),
+					isNotNull(services.purgeAt),
+				),
+			);
+		yield* db
+			.update(servers)
+			.set({ purgeAt: sql`now()` })
+			.where(eq(servers.id, serverId));
 	}),
 });
 

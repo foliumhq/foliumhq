@@ -12,6 +12,7 @@ export type ServiceActionsProps<M> = {
 	onAddDomain: M;
 	onOpenVariables: M;
 	onRedeploy: M;
+	onDelete: M;
 };
 
 export function ServiceActions<M>(
@@ -23,6 +24,7 @@ export function ServiceActions<M>(
 		onAddDomain,
 		onOpenVariables,
 		onRedeploy,
+		onDelete,
 	}: ServiceActionsProps<M>,
 ) {
 	const domain = service.domains.find(({ status }) => status === "live");
@@ -64,5 +66,10 @@ export function ServiceActions<M>(
 					size: "sm",
 					onPress: onAddDomain,
 				}).children(hasOwnDomain ? "Domains" : "Add your domain"),
+			Button(h, {
+				variant: "outline",
+				size: "sm",
+				onPress: onDelete,
+			}).children("Delete"),
 		);
 }

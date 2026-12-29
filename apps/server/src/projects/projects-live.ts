@@ -4,19 +4,22 @@ import { ProjectsRpc } from "@foliumhq/api/project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { asc, eq, getTableColumns } from "drizzle-orm";
-import { Effect } from "effect";
+import { and, asc, eq, getTableColumns, gt, isNull, sql } from "drizzle-orm";
+import { DateTime, Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
+import { checkPerson } from "../deletion/check-person";
+import { deleteServices } from "../deletion/delete-services";
+import { restoreService } from "../deletion/restore-service";
 import { findLatestDeployments } from "../deployments/find-latest";
 import { startDeployment } from "../deployments/start-deployment";
 import { checkCanBuild } from "../repos/check-can-build";
 import { readRepo } from "../repos/read-repo";
 import { addService } from "./add-service";
 import { editVariables } from "./edit-variables";
-import { findProject, findService } from "./find-owned";
+import { findDeletedService, findProject, findService } from "./find-owned";
 import { saveVariables } from "./save-variables";
 
 const databases = {
@@ -41,7 +44,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		const rows = yield* db
 			.select()
 			.from(services)
-			.where(eq(services.projectId, projectId))
+			.where(and(eq(services.projectId, projectId), isNull(services.purgeAt)))
 			.orderBy(asc(services.createdAt));
 		const links = yield* db
 			.select(getTableColumns(connections))
@@ -83,7 +86,9 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
 				}),
 			),
-			connections: links,
+			connections: links.filter((link) =>
+				[link.from, link.to].every((end) => rows.some(({ id }) => id === end)),
+			),
 			imports: reading,
 		};
 	}),
@@ -194,5 +199,40 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		const db = yield* Writer;
 		yield* findService(serviceId);
 		yield* db.update(services).set(position).where(eq(services.id, serviceId));
+	}),
+	DeletedServices: Effect.fn("DeletedServices")(function* ({ projectId }) {
+		const db = yield* Reader;
+		yield* findProject(projectId);
+		const rows = yield* db
+			.select()
+			.from(services)
+			.where(
+				and(
+					eq(services.projectId, projectId),
+					gt(services.purgeAt, sql`now()`),
+				),
+			)
+			.orderBy(asc(services.purgeAt));
+		return rows.flatMap(({ purgeAt, ...service }) =>
+			purgeAt === null
+				? []
+				: [{ ...service, purgeAt: DateTime.fromDateUnsafe(purgeAt) }],
+		);
+	}),
+	DeleteService: Effect.fn("DeleteService")(function* ({ serviceId }) {
+		yield* findService(serviceId);
+		yield* deleteServices([serviceId]);
+	}),
+	RestoreService: Effect.fn("RestoreService")(function* ({ serviceId }) {
+		return yield* restoreService(yield* findDeletedService(serviceId));
+	}),
+	PurgeService: Effect.fn("PurgeService")(function* ({ serviceId }) {
+		const db = yield* Writer;
+		yield* checkPerson();
+		yield* findDeletedService(serviceId);
+		yield* db
+			.update(services)
+			.set({ purgeAt: sql`now()` })
+			.where(eq(services.id, serviceId));
 	}),
 });

@@ -8,6 +8,7 @@ export class NotFound extends Schema.TaggedError<
 		"organization",
 		"project",
 		"service",
+		"server",
 		"deployment",
 		"domain",
 		"import",

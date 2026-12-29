@@ -6,6 +6,7 @@ import {
 	deployments,
 	serverHeartbeats,
 	servers,
+	volumeRemovals,
 } from "../db/deploy-tables";
 import { services } from "../db/project-tables";
 import { beginPhase, endPhase } from "../deployments/phase";
@@ -81,6 +82,12 @@ export const handleReport = Effect.fn("handleReport")(function* (
 	report: Report,
 ) {
 	const db = yield* Writer;
+	const [active] = yield* db
+		.select({ id: servers.id })
+		.from(servers)
+		.where(and(eq(servers.id, serverId), isNull(servers.purgeAt)));
+	if (active === undefined) return;
+
 	if (report._tag === "Load") {
 		return yield* saveLoad(serverId, report.freePercent);
 	}
@@ -89,6 +96,17 @@ export const handleReport = Effect.fn("handleReport")(function* (
 		return yield* saveAddress(serverId, report.address);
 	}
 	if (report._tag === "PortsTaken") return yield* failDomains(serverId);
+	if (report._tag === "VolumeRemoved") {
+		yield* db
+			.delete(volumeRemovals)
+			.where(
+				and(
+					eq(volumeRemovals.serviceId, report.serviceId),
+					eq(volumeRemovals.serverId, serverId),
+				),
+			);
+		return;
+	}
 
 	const { deploymentId } = report;
 	for (const running of yield* findRunning(serverId, deploymentId)) {

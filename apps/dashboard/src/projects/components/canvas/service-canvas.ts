@@ -1,6 +1,5 @@
 import type { Project, Service } from "@foliumhq/api/project";
 import type { Server } from "@foliumhq/api/server";
-import { isDeploying } from "@foliumhq/api/service-status";
 import type { FlowArgs } from "@foliumhq/ui/flow/attach-flow";
 import { FlowPane, FlowViewport } from "@foliumhq/ui/flow/flow";
 import { FlowControls } from "@foliumhq/ui/flow/flow-controls";
@@ -34,6 +33,7 @@ export type ServiceCanvasProps<M> = {
 	onPressAddDomain: M;
 	onPressVariables: M;
 	onPressRedeploy: M;
+	onPressDelete: M;
 	onPressBackground: M;
 	onZoomIn: M;
 	onZoomOut: M;
@@ -71,6 +71,7 @@ export function ServiceCanvas<M>(
 		onPressAddDomain,
 		onPressVariables,
 		onPressRedeploy,
+		onPressDelete,
 		onPressBackground,
 		onZoomIn,
 		onZoomOut,
@@ -127,8 +128,6 @@ export function ServiceCanvas<M>(
 		menuService === undefined &&
 			selected !== undefined &&
 			selectedNode !== undefined &&
-			selected.deployment !== null &&
-			(selected.kind !== "database" || !isDeploying(selected)) &&
 			ServiceActions(h, {
 				service: selected,
 				node: selectedNode,
@@ -136,6 +135,7 @@ export function ServiceCanvas<M>(
 				onAddDomain: onPressAddDomain,
 				onOpenVariables: onPressVariables,
 				onRedeploy: onPressRedeploy,
+				onDelete: onPressDelete,
 			}),
 	);
 

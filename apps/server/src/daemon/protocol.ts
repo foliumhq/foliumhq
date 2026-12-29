@@ -23,6 +23,7 @@ export const Registration = Schema.Struct({
 	hostname: Schema.String,
 	cpus: Schema.Int,
 	memoryMegabytes: Schema.Int,
+	previousCredentialHash: Schema.optional(Schema.String),
 });
 export type Registration = typeof Registration.Type;
 
@@ -30,12 +31,14 @@ export const Desired = Schema.Struct({
 	serverId: Schema.String,
 	workloads: Schema.Array(Workload),
 	tunnelToken: Schema.NullOr(Schema.String),
+	removedVolumes: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const Report = Schema.Union([
 	Schema.TaggedStruct("Load", { freePercent: Schema.Int }),
 	Schema.TaggedStruct("Address", { address: Schema.String }),
 	Schema.TaggedStruct("PortsTaken", {}),
+	Schema.TaggedStruct("VolumeRemoved", { serviceId: Schema.String }),
 	Schema.TaggedStruct("Progress", {
 		deploymentId: Schema.String,
 		step: Schema.Literals(["pulling", "starting", "live"]),
