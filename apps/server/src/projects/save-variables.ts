@@ -25,7 +25,7 @@ export const saveVariables = Effect.fn("saveVariables")(function* (
 		});
 	}
 	const before = yield* findProjectServices(service.projectId);
-	const after = yield* checkChange(before, { ...service, variables });
+	const after = yield* checkChange(before, [{ ...service, variables }]);
 	yield* db
 		.update(services)
 		.set({ variables })

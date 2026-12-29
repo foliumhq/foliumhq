@@ -5,16 +5,16 @@ import type { StoredService } from "./resolve-variables";
 
 export const checkChange = Effect.fn("checkChange")(function* (
 	before: ReadonlyArray<StoredService>,
-	changed: StoredService,
+	changed: ReadonlyArray<StoredService>,
 ) {
-	const after = before.map((service) =>
-		service.id === changed.id ? changed : service,
-	);
+	const findChanged = (id: string) =>
+		changed.find((service) => service.id === id);
+	const after = before.map((service) => findChanged(service.id) ?? service);
 	for (const service of after) {
 		const { error } = yield* tryPrepareService(service, after);
 		if (error === null) continue;
 		const earlier = yield* tryPrepareService(service, before);
-		if (service.id === changed.id || earlier.error === null) {
+		if (findChanged(service.id) !== undefined || earlier.error === null) {
 			return yield* new Unavailable({ message: error });
 		}
 	}

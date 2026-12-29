@@ -23,6 +23,13 @@ export const findProjectServices = Effect.fn("findProjectServices")(function* (
 		.orderBy(asc(services.createdAt));
 });
 
+export const canMove = ({
+	isPlacementAutomatic,
+	serverIds,
+	volumePath,
+}: StoredService) =>
+	isPlacementAutomatic && (volumePath === null || serverIds.length === 0);
+
 const prepareService = Effect.fn("prepareService")(function* (
 	service: StoredService,
 	project: ReadonlyArray<StoredService>,
@@ -34,16 +41,14 @@ const prepareService = Effect.fn("prepareService")(function* (
 	const [first] = placed;
 	if (first === undefined) return { variables, used, homeId: null };
 
-	const { name, isPlacementAutomatic, serverIds, volumePath } = service;
+	const { name, serverIds } = service;
 	const apart = placed.find(({ serverId }) => serverId !== first.serverId);
 	if (apart !== undefined) {
 		return yield* new Unavailable({
 			message: `${name} uses ${first.name} on ${yield* findServerName(first.serverId)} and ${apart.name} on ${yield* findServerName(apart.serverId)}. Services on different servers can’t reach each other yet`,
 		});
 	}
-	const hasData = volumePath !== null && serverIds.length > 0;
-	const canMove = isPlacementAutomatic && !hasData;
-	if (!canMove && !serverIds.includes(first.serverId)) {
+	if (!canMove(service) && !serverIds.includes(first.serverId)) {
 		const home = yield* findServerName(first.serverId);
 		return yield* new Unavailable({
 			message: `${name} uses ${first.name}, which is on ${home}. Services on different servers can’t reach each other yet, so ${name} has to run on ${home} too`,

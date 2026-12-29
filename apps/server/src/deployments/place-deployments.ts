@@ -3,7 +3,9 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
+import { findCircle } from "../projects/find-circle";
 import {
+	canMove,
 	findProjectServices,
 	tryPrepareService,
 } from "../projects/prepare-service";
@@ -76,7 +78,6 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 
 	for (const { deployments: deployment, services: service } of unplaced) {
 		if (deployment.image === null) continue;
-		const { isPlacementAutomatic, serverIds, volumePath } = service;
 		const update = (values: Partial<typeof deployments.$inferInsert>) =>
 			db
 				.update(deployments)
@@ -99,14 +100,17 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 			continue;
 		}
 
-		const hasDataElsewhere = volumePath !== null && serverIds.length > 0;
-		const canMove = isPlacementAutomatic && !hasDataElsewhere;
-		const nearby = canMove ? yield* findNearby(service, project) : [];
-		const wanted = homeId === null ? [...serverIds, ...nearby] : [homeId];
+		const isHomeOnline = online.some(({ id }) => id === homeId);
+		const { circle, isClosed } = yield* findCircle(service, project);
+		const isFree =
+			homeId === null || (!isHomeOnline && isClosed && circle.every(canMove));
+		const isMovable = canMove(service);
+		const nearby = isMovable ? yield* findNearby(service, project) : [];
+		const wanted = isFree ? [...service.serverIds, ...nearby] : [homeId];
 		const [preferred] = wanted.flatMap((id) =>
 			online.filter((server) => server.id === id),
 		);
-		const emptiest = canMove && homeId === null ? online[0] : undefined;
+		const emptiest = isMovable && isFree ? online[0] : undefined;
 		const server = preferred ?? emptiest;
 		if (server === undefined) {
 			yield* update({ deploy: waiting });

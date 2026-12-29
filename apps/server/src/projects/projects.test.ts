@@ -398,3 +398,78 @@ test(
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );
+
+test(
+	"apps that use each other move together, and survive their server dying",
+	() =>
+		Effect.gen(function* () {
+			const { client, projectId } = yield* signIn("heidi");
+			const live = yield* Live;
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					const [member] = yield* db
+						.select()
+						.from(members)
+						.where(eq(members.userId, "heidi"));
+					yield* db.insert(servers).values(
+						["heidi-1", "heidi-2"].map((id) => ({
+							id,
+							organizationId: member?.organizationId ?? "",
+							name: id,
+							status: "online" as const,
+							credentialHash: id,
+						})),
+					);
+				}),
+			);
+			const add = (image: string) =>
+				Effect.map(
+					client.AddImage({ projectId, image }),
+					({ serviceId }) => serviceId,
+				);
+			const web = yield* add("web");
+			const api = yield* add("api");
+			const getServers = client.Project({ projectId }).pipe(
+				Stream.runHead,
+				Effect.flatMap(Effect.fromOption),
+				Effect.map((project) =>
+					project.services.map(({ placement }) => placement.serverIds),
+				),
+			);
+			yield* client.SetVariables({
+				serviceId: web,
+				variables: `API=\${{api.PRIVATE_HOST}}`,
+			});
+			yield* client.SetVariables({
+				serviceId: api,
+				variables: `WEB=\${{web.PRIVATE_HOST}}`,
+			});
+
+			for (const id of ["heidi-1", "heidi-2"]) {
+				yield* client.SetPlacement({
+					serviceId: web,
+					placement: { isAutomatic: false, serverIds: [id] },
+				});
+				expect(yield* getServers).toEqual([[id], [id]]);
+			}
+
+			yield* client.SetPlacement({
+				serviceId: web,
+				placement: { isAutomatic: true, serverIds: ["heidi-2"] },
+			});
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					yield* db
+						.update(servers)
+						.set({ status: "offline" })
+						.where(eq(servers.id, "heidi-2"));
+				}),
+			);
+			yield* client.Redeploy({ serviceId: web });
+			yield* client.Redeploy({ serviceId: api });
+			expect(yield* getServers).toEqual([["heidi-1"], ["heidi-1"]]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);

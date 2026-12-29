@@ -20,8 +20,9 @@ import { checkChange } from "./check-change";
 import { connectDatabase } from "./connect-database";
 import { databases } from "./databases";
 import { editVariables } from "./edit-variables";
+import { findCircle } from "./find-circle";
 import { findProject, findService } from "./find-owned";
-import { findProjectServices } from "./prepare-service";
+import { canMove, findProjectServices } from "./prepare-service";
 import {
 	findReferenced,
 	getOfferedNames,
@@ -171,9 +172,20 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			serverIds: hasData && isLeaving ? service.serverIds : [...serverIds],
 		};
 		const before = yield* findProjectServices(service.projectId);
-		const after = yield* checkChange(before, { ...service, ...placement });
-		yield* db.update(services).set(placement).where(eq(services.id, serviceId));
-		yield* redeployCurrent(serviceId);
+		const { circle } = yield* findCircle(service, before);
+		const together = isAutomatic ? [] : circle.filter(canMove);
+		const moved = [
+			{ ...service, ...placement },
+			...together.map((other) => ({ ...other, serverIds: [...serverIds] })),
+		];
+		const after = yield* checkChange(before, moved);
+		for (const { id, isPlacementAutomatic, serverIds } of moved) {
+			yield* db
+				.update(services)
+				.set({ isPlacementAutomatic, serverIds })
+				.where(eq(services.id, id));
+			yield* redeployCurrent(id);
+		}
 		yield* redeployAffected(before, after, serviceId);
 		return { hasChanged: true };
 	}),
