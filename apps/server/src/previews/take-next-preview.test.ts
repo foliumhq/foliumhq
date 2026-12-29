@@ -12,7 +12,7 @@ import { previews } from "../db/preview-tables";
 import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
 import { Cloudflare } from "../domains/cloudflare";
-import { takePreviews } from "./take-previews";
+import { takeNextPreview } from "./take-next-preview";
 
 const postgres = makeTestPostgres();
 
@@ -34,18 +34,6 @@ const Config = Layer.unwrap(
 	),
 );
 
-const Site = Layer.succeed(
-	HttpClient.HttpClient,
-	HttpClient.make((request) =>
-		Effect.succeed(
-			HttpClientResponse.fromWeb(
-				request,
-				new Response("", { headers: { "content-type": "text/html" } }),
-			),
-		),
-	),
-);
-
 const deploy = Effect.fn(function* (id: string, minute: number) {
 	const db = yield* Writer;
 	yield* db.insert(deployments).values({
@@ -54,7 +42,7 @@ const deploy = Effect.fn(function* (id: string, minute: number) {
 		status: "live",
 		build: pending,
 		deploy: pending,
-		start: pending,
+		start: { ...pending, finishedAt: 0 },
 		createdAt: sql`now() + ${minute} * interval '1 minute'`,
 	});
 });
@@ -88,36 +76,43 @@ const saveMovingSite = Effect.gen(function* () {
 	yield* deploy("new", 1);
 });
 
-test("each deployment is pictured once, and a failure keeps the last picture", () => {
-	let attempts = 0;
+test("each deployment is pictured once, and a broken site keeps its last picture", () => {
+	let visits = 0;
+	const Site = Layer.succeed(
+		HttpClient.HttpClient,
+		HttpClient.make((request) =>
+			Effect.sync(() => {
+				visits += 1;
+				return HttpClientResponse.fromWeb(
+					request,
+					new Response("", {
+						status: visits === 1 ? 200 : 502,
+						headers: { "content-type": "text/html" },
+					}),
+				);
+			}),
+		),
+	);
 	const Camera = Layer.effect(
 		Cloudflare,
-		Effect.gen(function* () {
-			return {
-				...(yield* Cloudflare),
-				takeScreenshot: () =>
-					Effect.suspend(() => {
-						attempts += 1;
-						return attempts === 1
-							? Effect.succeed(Buffer.from("picture"))
-							: Effect.timeout(Effect.never, 0);
-					}),
-			};
-		}),
+		Effect.map(Cloudflare, (cloudflare) => ({
+			...cloudflare,
+			takeScreenshot: () => Effect.succeed(Buffer.from("picture")),
+		})),
 	).pipe(Layer.provide(Cloudflare.layer));
 
 	return Effect.gen(function* () {
 		const live = yield* Live;
 		const sweepTwice = Effect.gen(function* () {
-			yield* takePreviews();
-			yield* takePreviews();
+			yield* takeNextPreview();
+			yield* takeNextPreview();
 			const [preview] = yield* live.read(
 				Effect.gen(function* () {
 					const db = yield* Reader;
 					return yield* db.select().from(previews);
 				}),
 			);
-			return [attempts, preview?.deploymentId, preview?.image?.toString()];
+			return [visits, preview?.deploymentId, preview?.image?.toString()];
 		});
 
 		yield* live.mutation(saveMovingSite);

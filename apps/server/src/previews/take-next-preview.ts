@@ -1,7 +1,7 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { Effect, Option } from "effect";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import { Clock, Effect, Option } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { ServerConfig } from "../config";
 import { deployments } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
@@ -11,10 +11,12 @@ import { repeatEvery } from "../repeat-every";
 
 const findOutdated = Effect.fn("findOutdated")(function* () {
 	const db = yield* Reader;
+	const tenSecondsAgo = (yield* Clock.currentTimeMillis) - 10_000;
 	const sites = yield* db
 		.selectDistinctOn([deployments.serviceId], {
 			serviceId: deployments.serviceId,
 			deploymentId: deployments.id,
+			start: deployments.start,
 			domain: domains.name,
 			previewedId: previews.deploymentId,
 		})
@@ -33,12 +35,14 @@ const findOutdated = Effect.fn("findOutdated")(function* () {
 			desc(deployments.createdAt),
 			asc(domains.isFolium),
 		);
-	return sites.filter(
-		({ deploymentId, previewedId }) => deploymentId !== previewedId,
-	);
+	return sites.find(({ deploymentId, previewedId, start }) => {
+		const hasReplacedOldVersion =
+			start.finishedAt !== null && start.finishedAt < tenSecondsAgo;
+		return hasReplacedOldVersion && deploymentId !== previewedId;
+	});
 });
 
-type Outdated = Effect.Success<ReturnType<typeof findOutdated>>[number];
+type Outdated = NonNullable<Effect.Success<ReturnType<typeof findOutdated>>>;
 
 const savePreview = Effect.fn("savePreview")(function* (
 	preview: typeof previews.$inferInsert,
@@ -53,9 +57,10 @@ const savePreview = Effect.fn("savePreview")(function* (
 const isPage = Effect.fn("isPage")(function* (url: string) {
 	const http = yield* HttpClient.HttpClient;
 	return yield* http.get(url).pipe(
+		Effect.flatMap(HttpClientResponse.filterStatus((status) => status < 400)),
 		Effect.map(({ status, headers: { "content-type": type = "" } }) => {
-			const isRedirect = status >= 300 && status < 400;
-			return isRedirect || (status < 300 && type.startsWith("text/html"));
+			const isRedirect = status >= 300;
+			return isRedirect || type.startsWith("text/html");
 		}),
 		Effect.scoped,
 		Effect.timeout("10 seconds"),
@@ -85,12 +90,16 @@ const takePreview = Effect.fn("takePreview")(function* ({
 	);
 });
 
-export const takePreviews = Effect.fn("takePreviews")(function* () {
+export const takeNextPreview = Effect.fn("takeNextPreview")(function* () {
 	const live = yield* Live;
 	const { apps } = yield* ServerConfig;
 	if (Option.isNone(apps)) return;
 	const outdated = yield* live.read(findOutdated());
-	yield* Effect.forEach(outdated, takePreview, { discard: true });
+	if (outdated !== undefined) yield* takePreview(outdated);
 });
 
-export const Previews = repeatEvery("5 seconds", "Previews", takePreviews());
+export const Previews = repeatEvery(
+	"10 seconds",
+	"Previews",
+	takeNextPreview(),
+);
