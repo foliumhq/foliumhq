@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { FoliumRpc } from "@foliumhq/api/folium-rpc";
-import { Layer } from "effect";
+import type { Handler } from "@foliumhq/live/action";
+import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { RpcSerialization, RpcServer } from "effect/rpc";
@@ -53,7 +54,6 @@ const Rpc = RpcServer.layerHttp({
 		AuthLive,
 	]),
 	Layer.provide(ReadRepoLive),
-	Layer.provide(BuildImageLive),
 	Layer.provide(RpcSerialization.layerNdjson),
 );
 
@@ -61,12 +61,16 @@ const Http = HttpApiBuilder.layer(Api).pipe(
 	Layer.provide([HealthHttp, RegisterHttp]),
 );
 
+const DaemonActions = Layer.effectContext(
+	Effect.context<Handler<"BuildImage"> | Handler<"PublishDomain">>(),
+);
+
 export const Routes = Layer.mergeAll(
 	Http,
 	AuthHttp,
 	InstallHttp,
 	DashboardHttp,
-	DaemonSocket.pipe(HttpRouter.provideRequest(PublishDomainLive)),
+	DaemonSocket.pipe(HttpRouter.provideRequest(DaemonActions)),
 	ImageHttp,
 	ImageCleanup,
 	OfflineServers,
@@ -74,6 +78,7 @@ export const Routes = Layer.mergeAll(
 	DomainChecks,
 	Rpc,
 ).pipe(
+	Layer.provide([BuildImageLive, PublishDomainLive]),
 	Layer.provide([
 		BetterAuth.layer,
 		GitHub.layer,

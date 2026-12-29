@@ -34,7 +34,7 @@ export const set = Command.make(
 		}
 		const project = yield* openProject(wanted);
 		const { id: serviceId } = yield* findService(project, service);
-		const { hasChanged } = yield* folium.EditVariables({
+		const { hasChanged, redeployedIds } = yield* folium.EditVariables({
 			serviceId,
 			set: Object.fromEntries(
 				variables.map((text) => {
@@ -47,13 +47,20 @@ export const set = Command.make(
 		yield* finishDeploy(wait, {
 			projectId: project.id,
 			hasChanged,
-			isOurs: ({ id }) => id === serviceId,
+			isOurs: ({ id }) => redeployedIds.includes(id),
 		});
 	}),
 ).pipe(
-	Command.withDescription("Set variables on a service, and redeploy it"),
+	Command.withDescription(
+		"Set variables on a service. It redeploys the commit that is live, and so does every service that uses a value you changed",
+	),
+	Command.withShortDescription("Set variables on a service, and redeploy it"),
 	Command.withExamples([
 		{ command: "folium env set api LOG_LEVEL=debug WORKERS=4" },
+		{
+			command: `folium env set web 'API_URL=\${{api.PRIVATE_URL}}'`,
+			description: "Use another service’s value",
+		},
 	]),
 	Command.provide(Folium.layer),
 );

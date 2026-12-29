@@ -35,9 +35,18 @@ export const pull = Command.make(
 		const { id } = yield* findService(yield* openProject(wanted), service);
 		const text = yield* readNow(folium.Variables({ serviceId: id }));
 		yield* writePrivateFile(file, text);
-		yield* output.print({ file }, `Saved to ${file}`);
+		const references = text.match(/\$\{\{[^{}]*\}\}/g) ?? [];
+		yield* output.print(
+			{ file, references },
+			references.length === 0
+				? `Saved to ${file}`
+				: `Saved to ${file}. References are kept as written, without their values: ${references.join(", ")}`,
+		);
 	}),
 ).pipe(
-	Command.withDescription("Save a service’s variables to a .env file"),
+	Command.withDescription(
+		"Save a service’s variables to a .env file. A reference to another service is kept as written, so env push puts back the same thing",
+	),
+	Command.withShortDescription("Save a service’s variables to a .env file"),
 	Command.provide(Folium.layer),
 );

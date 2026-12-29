@@ -57,13 +57,14 @@ export const BuildImageLive = buildImage.toLayer({
 		const { imagesPath } = yield* ServerConfig;
 
 		const commit = known ?? (yield* gitHub.readHead(repo, branch));
-		yield* live.mutation(
+		const [saved] = yield* live.mutation(
 			Effect.gen(function* () {
 				const db = yield* Writer;
-				yield* db
+				return yield* db
 					.update(deployments)
 					.set({ commit })
-					.where(eq(deployments.id, deploymentId));
+					.where(eq(deployments.id, deploymentId))
+					.returning({ variables: deployments.variables });
 			}),
 		);
 		yield* fs.makeDirectory(imagesPath, { recursive: true });
@@ -71,6 +72,7 @@ export const BuildImageLive = buildImage.toLayer({
 			repo,
 			sha: commit.sha,
 			plan,
+			variables: saved?.variables ?? {},
 			tag: getImageTag(deploymentId),
 			imagePath: getImagePath(imagesPath, deploymentId),
 			onOutput: (output) => live.mutation(saveOutput(deploymentId, output)),

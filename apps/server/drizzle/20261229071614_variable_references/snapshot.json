@@ -1,0 +1,37 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "06667eec-07e0-43c6-80c7-d253878fe2a5",
+	"prevIds": ["0279e64b-e4bd-4dae-a6e0-60512e6305aa"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "deployments", "variables"],
+			"writes": [
+				"s|col|public.deployments.variables",
+				"n|col|public.deployments.variables",
+				"e|col|public.deployments.variables"
+			],
+			"reads": ["n|tbl|public.deployments", "n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "variables",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		}
+	]
+}

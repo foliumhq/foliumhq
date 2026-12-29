@@ -186,7 +186,7 @@ const DeploymentsDrawerNoDeps = Html.component({
 													phaseLabels[name],
 													h.small(
 														status === "waiting"
-															? "Waiting for a server"
+															? `Waiting for ${phase.where ?? "a server"}`
 															: phase.where,
 													),
 													h.time(getPhaseDuration(phase)),

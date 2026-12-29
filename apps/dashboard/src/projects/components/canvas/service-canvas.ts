@@ -33,6 +33,7 @@ export type ServiceCanvasProps<M> = {
 	onPressAddServer: M;
 	onPressAddDomain: M;
 	onPressVariables: M;
+	onPressConnect: (databaseId: string) => M;
 	onPressRedeploy: M;
 	onPressBackground: M;
 	onZoomIn: M;
@@ -70,6 +71,7 @@ export function ServiceCanvas<M>(
 		onPressAddServer,
 		onPressAddDomain,
 		onPressVariables,
+		onPressConnect,
 		onPressRedeploy,
 		onPressBackground,
 		onZoomIn,
@@ -92,6 +94,14 @@ export function ServiceCanvas<M>(
 	const menuNode = cards.get(menuServiceId ?? "");
 	const selected = project.services.find(({ id }) => id === selectedServiceId);
 	const selectedNode = cards.get(selectedServiceId ?? "");
+	const connectable = project.services.filter(
+		({ id, kind }) =>
+			kind === "database" &&
+			selected?.kind !== "database" &&
+			!project.connections.some(
+				({ from, to }) => from === selectedServiceId && to === id,
+			),
+	);
 	const rows = [...cards.values()].map(({ y }) => y);
 	const lastRow = Math.max(...rows);
 	const hasRoomAbove = lastRow > Math.min(...rows);
@@ -134,7 +144,9 @@ export function ServiceCanvas<M>(
 				node: selectedNode,
 				isAbove: hasRoomAbove && selectedNode.y === lastRow,
 				onAddDomain: onPressAddDomain,
+				databases: connectable,
 				onOpenVariables: onPressVariables,
+				onConnect: onPressConnect,
 				onRedeploy: onPressRedeploy,
 			}),
 	);

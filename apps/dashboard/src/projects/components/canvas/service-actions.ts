@@ -9,8 +9,10 @@ export type ServiceActionsProps<M> = {
 	service: Service;
 	node: FlowNode;
 	isAbove: boolean;
+	databases: ReadonlyArray<Service>;
 	onAddDomain: M;
 	onOpenVariables: M;
+	onConnect: (databaseId: string) => M;
 	onRedeploy: M;
 };
 
@@ -20,8 +22,10 @@ export function ServiceActions<M>(
 		service,
 		node,
 		isAbove,
+		databases,
 		onAddDomain,
 		onOpenVariables,
+		onConnect,
 		onRedeploy,
 	}: ServiceActionsProps<M>,
 ) {
@@ -56,6 +60,11 @@ export function ServiceActions<M>(
 					size: "sm",
 					onPress: onOpenVariables,
 				}).children("Variables"),
+			databases.map(({ id, name }) =>
+				Button(h, { variant: "outline", size: "sm", onPress: onConnect(id) })
+					.key(`connect-${id}`)
+					.children(`Connect ${name}`),
+			),
 			!isDeploying(service) &&
 				service.port !== null &&
 				service.kind !== "database" &&

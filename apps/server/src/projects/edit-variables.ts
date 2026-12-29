@@ -8,7 +8,7 @@ const ASSIGNMENT =
 const quotes = ["'", "`", '"'];
 
 const toLine = (name: string, value: string) => {
-	if (/^[\w./:@%+,?&=~-]*$/.test(value)) return `${name}=${value}\n`;
+	if (/^[\w./:@%+,?&=~${}-]*$/.test(value)) return `${name}=${value}\n`;
 	const quote = quotes.find((mark) => !value.includes(mark)) ?? '"';
 	return `${name}=${quote}${value}${quote}\n`;
 };

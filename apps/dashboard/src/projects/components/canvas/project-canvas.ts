@@ -13,6 +13,7 @@ import { AddServerDialog } from "#servers/components/add-server-dialog";
 import { WatchServers } from "#servers/queries/watch-servers";
 import { WatchSession } from "#session/queries/watch-session";
 import { AddDatabase } from "../../commands/add-database";
+import { ConnectDatabase } from "../../commands/connect-database";
 import { DeployRepo } from "../../commands/deploy-repo";
 import { MoveService } from "../../commands/move-service";
 import { RemoveImport } from "../../commands/remove-import";
@@ -49,6 +50,7 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	ClickedAddDomain: {},
 	RequestedCloseDomainDialog: {},
 	ClickedVariables: {},
+	ClickedConnect: { databaseId: Schema.String },
 	RequestedCloseVariables: {},
 	ClickedRedeploy: {},
 	RequestedDeploy: {},
@@ -276,6 +278,15 @@ const ProjectCanvasNoDeps = Html.component({
 			RequestedCloseDomainDialog: () => $.evolve({ domainServiceId: null }),
 			ClickedVariables: () =>
 				$.evolve({ variablesServiceId: model.selectedServiceId }),
+			ClickedConnect: ({ databaseId }) =>
+				model.selectedServiceId === null
+					? model
+					: $.evolve({ error: null }).run(
+							ConnectDatabase.make({
+								serviceId: model.selectedServiceId,
+								databaseId,
+							}).pipe(reportUnavailable),
+						),
 			RequestedCloseVariables: () => $.evolve({ variablesServiceId: null }),
 			ClickedRedeploy: () =>
 				model.selectedServiceId === null
@@ -470,6 +481,8 @@ const ProjectCanvasNoDeps = Html.component({
 									onPressAddServer: ProjectCanvasMessage.ClickedAddServer(),
 									onPressAddDomain: ProjectCanvasMessage.ClickedAddDomain(),
 									onPressVariables: ProjectCanvasMessage.ClickedVariables(),
+									onPressConnect: (databaseId) =>
+										ProjectCanvasMessage.ClickedConnect({ databaseId }),
 									onPressRedeploy: ProjectCanvasMessage.ClickedRedeploy(),
 									onPressBackground: ProjectCanvasMessage.ClickedBackground(),
 									onZoomIn: ProjectCanvasMessage.ClickedZoomIn(),
@@ -532,6 +545,7 @@ export const ProjectCanvas = ProjectCanvasNoDeps.pipe(
 			SearchRepos.layer,
 			DeployRepo.layer,
 			AddDatabase.layer,
+			ConnectDatabase.layer,
 			SetPlacement.layer,
 			MoveService.layer,
 			RemoveImport.layer,

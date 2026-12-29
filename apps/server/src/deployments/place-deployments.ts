@@ -1,9 +1,51 @@
 import { Writer } from "@foliumhq/live/live";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
-import { beginPhase } from "./phase";
+import {
+	findProjectServices,
+	tryPrepareService,
+} from "../projects/prepare-service";
+import type { StoredService } from "../projects/resolve-variables";
+import { beginPhase, endPhase, waiting } from "./phase";
+
+const findDeploying = Effect.fn("findDeploying")(function* (
+	used: ReadonlyArray<StoredService>,
+) {
+	const db = yield* Writer;
+	const databaseIds = used
+		.filter(({ kind }) => kind === "database")
+		.map(({ id }) => id);
+	const [deploying] = yield* db
+		.select({ name: services.name })
+		.from(deployments)
+		.innerJoin(services, eq(services.id, deployments.serviceId))
+		.where(
+			and(
+				inArray(deployments.serviceId, databaseIds),
+				eq(deployments.status, "running"),
+			),
+		)
+		.limit(1);
+	return deploying;
+});
+
+const findNearby = Effect.fn("findNearby")(function* (
+	{ id, kind }: StoredService,
+	project: ReadonlyArray<StoredService>,
+) {
+	const others = project.filter((service) => service.id !== id);
+	const users = yield* Effect.filter(others, (other) =>
+		Effect.map(tryPrepareService(other, project), ({ used }) =>
+			used.some((service) => service.id === id),
+		),
+	);
+	const databases = others.filter((other) => other.kind === "database");
+	const nearby =
+		kind === "database" ? [...users, ...databases, ...others] : users;
+	return nearby.flatMap(({ serverIds }) => serverIds);
+});
 
 export const placeDeployments = Effect.fn("placeDeployments")(function* (
 	organizationId: string,
@@ -20,14 +62,7 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 		)
 		.orderBy(desc(servers.freePercent));
 	const unplaced = yield* db
-		.select({
-			id: deployments.id,
-			image: deployments.image,
-			serviceId: services.id,
-			isAutomatic: services.isPlacementAutomatic,
-			serverIds: services.serverIds,
-			volumePath: services.volumePath,
-		})
+		.select()
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
 		.innerJoin(projects, eq(projects.id, services.projectId))
@@ -39,21 +74,52 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 			),
 		);
 
-	for (const { id, image, serviceId, ...placement } of unplaced) {
-		const { isAutomatic, serverIds, volumePath } = placement;
-		const current = online.find((server) => serverIds.includes(server.id));
+	for (const { deployments: deployment, services: service } of unplaced) {
+		if (deployment.image === null) continue;
+		const { isPlacementAutomatic, serverIds, volumePath } = service;
+		const update = (values: Partial<typeof deployments.$inferInsert>) =>
+			db
+				.update(deployments)
+				.set(values)
+				.where(eq(deployments.id, deployment.id));
+
+		const project = yield* findProjectServices(service.projectId);
+		const { used, homeId, error } = yield* tryPrepareService(service, project);
+		if (error !== null) {
+			yield* update({
+				status: "failed",
+				error,
+				deploy: yield* endPhase(deployment.deploy, "failed"),
+			});
+			continue;
+		}
+		const deploying = yield* findDeploying(used);
+		if (deploying !== undefined) {
+			yield* update({ deploy: { ...waiting, where: deploying.name } });
+			continue;
+		}
+
 		const hasDataElsewhere = volumePath !== null && serverIds.length > 0;
-		const canMove = isAutomatic && !hasDataElsewhere;
-		const server = current ?? (canMove ? online[0] : undefined);
-		if (image === null || server === undefined) continue;
+		const canMove = isPlacementAutomatic && !hasDataElsewhere;
+		const nearby = canMove ? yield* findNearby(service, project) : [];
+		const wanted = homeId === null ? [...serverIds, ...nearby] : [homeId];
+		const [preferred] = wanted.flatMap((id) =>
+			online.filter((server) => server.id === id),
+		);
+		const emptiest = canMove && homeId === null ? online[0] : undefined;
+		const server = preferred ?? emptiest;
+		if (server === undefined) {
+			yield* update({ deploy: waiting });
+			continue;
+		}
 
 		yield* db
 			.update(services)
 			.set({ serverIds: [server.id] })
-			.where(eq(services.id, serviceId));
-		yield* db
-			.update(deployments)
-			.set({ serverId: server.id, deploy: yield* beginPhase(server.name) })
-			.where(eq(deployments.id, id));
+			.where(eq(services.id, service.id));
+		yield* update({
+			serverId: server.id,
+			deploy: yield* beginPhase(server.name),
+		});
 	}
 });

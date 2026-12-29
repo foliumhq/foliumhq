@@ -890,8 +890,32 @@ button.dialog-row:disabled {
 .dialog-variables textarea::placeholder {
 	color: #7b7b78;
 }
-.dialog-variables button {
+.dialog-variables [type="submit"] {
 	margin-top: 14px;
+}
+.dialog-references {
+	max-height: 164px;
+	margin-top: 8px;
+	padding-block: 4px;
+	overflow: auto;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--panel);
+}
+.dialog-references button {
+	display: flex;
+	gap: 10px;
+	width: 100%;
+	padding: 7px 15px;
+	font: 13px var(--font-mono);
+	cursor: pointer;
+}
+.dialog-references button:hover,
+.dialog-references button:focus-visible {
+	background: var(--surface);
+}
+.dialog-references span {
+	color: var(--muted-foreground);
 }
 .dialog-variables button:disabled {
 	opacity: 0.5;

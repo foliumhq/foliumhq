@@ -45,7 +45,18 @@ for them.
 ## Variables
 
 `folium env list` shows names only. `folium env pull` writes the values to a
-file: don't print them. Changing a variable redeploys the service.
+file: don't print them. Changing a variable redeploys the commit that is live,
+and every service that uses the value. Only `folium redeploy` and
+`folium deploy` take new code.
+
+To use a database, run `folium connect <service> <database>`: it sets
+`DATABASE_URL` or `REDIS_URL`. A variable can use any value of another service in
+the project, like `API_URL=${{api.PRIVATE_URL}}`. `folium env references` lists
+them. Quote them with single quotes in a shell. `env pull` keeps references as
+written, so the file has no database password.
+
+Private addresses work only between services on the same server, and not during
+a build: run migrations when the app starts.
 
 ## Everything else
 

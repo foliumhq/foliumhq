@@ -59,3 +59,28 @@ test("saved variables redeploy the app and are there next time", async ({
 		"DATABASE_URL=postgres://db/store\nLOG_LEVEL=info",
 	);
 });
+
+test("connecting a database writes a reference the person can see and change", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^web Live/).tap();
+	await screen.getByRole("button", "Connect postgres").tap();
+	await expect(screen.getByRole("button", /^web Building/)).toBeVisible();
+	await expect(
+		screen.getByRole("button", "Connect postgres"),
+	).not.toBeVisible();
+
+	await screen.getByRole("button", "Variables").tap();
+	const variables = screen.getByRole("textbox", "Variables");
+	const connected = `DATABASE_URL=\${{postgres.DATABASE_URL}}`;
+	await expect(variables).toHaveValue(connected);
+	await variables.fill(`${connected}\nCACHE=\${{red`);
+	await screen.getByRole("button", "redis REDIS_URL").tap();
+	await expect(variables).toHaveValue(
+		`${connected}\nCACHE=\${{redis.REDIS_URL}}`,
+	);
+	await screen.getByRole("button", "Save and redeploy").tap();
+	await expect(variables).not.toBeVisible();
+});

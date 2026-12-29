@@ -29,6 +29,7 @@ type Build<E, R> = {
 	readonly sha: string;
 	readonly tag: string;
 	readonly plan: BuildPlan;
+	readonly variables: Readonly<Record<string, string>>;
 	readonly imagePath: string;
 	readonly onOutput: (text: string) => Effect.Effect<void, E, R>;
 };
@@ -80,15 +81,22 @@ const make = Effect.gen(function* () {
 			sha,
 			tag,
 			plan,
+			variables,
 			imagePath,
 			onOutput,
 		}: Build<E, R>) {
 			const sandboxId = yield* startMachine;
+			const buildVariables: Record<string, string> = Object.fromEntries(
+				Object.entries(variables)
+					.filter(([name]) => /^[a-z_]\w*$/i.test(name))
+					.map(([name, value]) => [`VARIABLE_${name}`, value]),
+			);
 			const started = yield* boat.executeSandboxCommand({
 				sandboxId,
 				command: buildScript,
 				detached: true,
 				env: {
+					...buildVariables,
 					REPO: repo,
 					SHA: sha,
 					TAG: tag,

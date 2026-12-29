@@ -11,38 +11,29 @@ import { imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
-import { startDeployment } from "../deployments/start-deployment";
+import { redeployAffected } from "../deployments/redeploy-affected";
+import { redeployCurrent } from "../deployments/redeploy-current";
 import { checkCanBuild } from "../repos/check-can-build";
 import { readRepo } from "../repos/read-repo";
 import { addService } from "./add-service";
+import { checkChange } from "./check-change";
+import { connectDatabase } from "./connect-database";
+import { databases } from "./databases";
 import { editVariables } from "./edit-variables";
 import { findProject, findService } from "./find-owned";
+import { findProjectServices } from "./prepare-service";
+import {
+	findReferenced,
+	getOfferedNames,
+	toReference,
+} from "./resolve-variables";
 import { saveVariables } from "./save-variables";
-
-const databases = {
-	postgres: {
-		version: "18",
-		port: 5432,
-		volumePath: "/var/lib/postgresql",
-		passwordVariable: "POSTGRES_PASSWORD",
-	},
-	redis: {
-		version: "8",
-		port: 6379,
-		volumePath: "/data",
-		passwordVariable: "REDIS_PASSWORD",
-	},
-};
 
 export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	Project: Effect.fn("Project")(function* ({ projectId }) {
 		const db = yield* Reader;
 		const project = yield* findProject(projectId);
-		const rows = yield* db
-			.select()
-			.from(services)
-			.where(eq(services.projectId, projectId))
-			.orderBy(asc(services.createdAt));
+		const rows = yield* findProjectServices(projectId);
 		const links = yield* db
 			.select(getTableColumns(connections))
 			.from(connections)
@@ -83,7 +74,18 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
 				}),
 			),
-			connections: links,
+			connections: [
+				...links,
+				...rows.flatMap((service) =>
+					findReferenced(service, rows)
+						.map(({ id }) => ({ from: service.id, to: id }))
+						.filter(
+							({ from, to }) =>
+								from !== to &&
+								!links.some((link) => link.from === from && link.to === to),
+						),
+				),
+			],
 			imports: reading,
 		};
 	}),
@@ -164,14 +166,15 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 					"Moving a database isn’t ready yet. Its data would stay behind",
 			});
 		}
-		yield* db
-			.update(services)
-			.set({
-				isPlacementAutomatic: isAutomatic,
-				serverIds: hasData && isLeaving ? service.serverIds : [...serverIds],
-			})
-			.where(eq(services.id, serviceId));
-		yield* startDeployment(serviceId);
+		const placement = {
+			isPlacementAutomatic: isAutomatic,
+			serverIds: hasData && isLeaving ? service.serverIds : [...serverIds],
+		};
+		const before = yield* findProjectServices(service.projectId);
+		const after = yield* checkChange(before, { ...service, ...placement });
+		yield* db.update(services).set(placement).where(eq(services.id, serviceId));
+		yield* redeployCurrent(serviceId);
+		yield* redeployAffected(before, after, serviceId);
 		return { hasChanged: true };
 	}),
 	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
@@ -190,6 +193,21 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		const variables = yield* editVariables(service.variables, set, remove);
 		return yield* saveVariables(service, variables);
 	}),
+	References: Effect.fn("References")(function* ({ serviceId }) {
+		const { projectId } = yield* findService(serviceId);
+		const project = yield* findProjectServices(projectId);
+		return project
+			.filter(({ id }) => id !== serviceId)
+			.flatMap((service) =>
+				getOfferedNames(service).map((variable) => ({
+					service: service.name,
+					variable,
+					reference: toReference(service.name, variable),
+				})),
+			);
+	}),
+	ConnectDatabase: ({ serviceId, databaseId }) =>
+		connectDatabase(serviceId, databaseId),
 	MoveService: Effect.fn("MoveService")(function* ({ serviceId, position }) {
 		const db = yield* Writer;
 		yield* findService(serviceId);

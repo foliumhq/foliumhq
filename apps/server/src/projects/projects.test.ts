@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { BunServices } from "@effect/platform-bun";
 import { Auth, CurrentUser } from "@foliumhq/api/auth";
 import { DeploymentsRpc } from "@foliumhq/api/deployment";
 import { ProjectsRpc } from "@foliumhq/api/project";
@@ -7,9 +9,11 @@ import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { eq } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer, Stream } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
-import { buildImage } from "../builds/build-image";
+import { BuildImageLive } from "../builds/build-image-live";
+import { Builder } from "../builds/builder";
 import { findDesired } from "../daemon/find-desired";
 import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
@@ -17,6 +21,7 @@ import { deployments, servers } from "../db/deploy-tables";
 import { services } from "../db/project-tables";
 import { DeploymentsLive } from "../deployments/deployments-live";
 import { pending } from "../deployments/phase";
+import { GitHub } from "../repos/github";
 import { readRepo } from "../repos/read-repo";
 import { SessionLive } from "../session/session-live";
 import { ProjectsLive } from "./projects-live";
@@ -34,16 +39,28 @@ const Config = Layer.unwrap(
 				DATABASE_URL: postgres.getUrl(),
 				PUBLIC_URL: "http://localhost:3002",
 				AUTH_SECRET: "test",
+				IMAGES_PATH: tmpdir(),
 			}),
 		),
 	),
 );
 
+const built: Array<Readonly<Record<string, string>>> = [];
+
 const Workers = Layer.mergeAll(
-	buildImage.toLayer({
-		run: () => Effect.succeed({ port: null }),
-		onFailure: () => Effect.void,
-	}),
+	BuildImageLive.pipe(
+		Layer.provide([
+			Layer.succeed(Builder, {
+				build: ({ variables }) =>
+					Effect.sync(() => {
+						built.push(variables);
+						return null;
+					}),
+			}),
+			GitHub.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+			BunServices.layer,
+		]),
+	),
 	readRepo.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
@@ -243,6 +260,141 @@ test(
 			expect(workloads).toMatchObject([
 				{ port: 8080, environment: { PORT: "8080" } },
 			]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"an app connected to a database gets its address, on its server, without new code",
+	() =>
+		Effect.gen(function* () {
+			const { client, projectId } = yield* signIn("frank");
+			const other = yield* signIn("grace");
+			const live = yield* Live;
+			const released = { sha: "released", message: "", branch: "main" };
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					const [member] = yield* db
+						.select()
+						.from(members)
+						.where(eq(members.userId, "frank"));
+					const { organizationId = "" } = member ?? {};
+					yield* db.insert(servers).values(
+						[90, 10].map((freePercent) => ({
+							id: `frank-${freePercent}`,
+							organizationId,
+							name: `frank-${freePercent}`,
+							status: "online" as const,
+							freePercent,
+							credentialHash: `frank-${freePercent}`,
+						})),
+					);
+					yield* db.insert(services).values({
+						id: "frank-api",
+						projectId,
+						name: "api",
+						kind: "api",
+						source: {
+							_tag: "Repo",
+							repo: "frank/api",
+							branch: "main",
+							directory: "",
+							summary: "",
+						},
+						plan: {
+							buildCommand: null,
+							startCommand: null,
+							outputDirectory: null,
+						},
+						serverIds: ["frank-90"],
+						port: 3000,
+						column: 0,
+						row: 0,
+					});
+					yield* db.insert(deployments).values({
+						serviceId: "frank-api",
+						serverId: "frank-90",
+						image: "api",
+						status: "live",
+						commit: released,
+						build: pending,
+						deploy: pending,
+						start: pending,
+					});
+				}),
+			);
+			const { serviceId: databaseId } = yield* client.AddDatabase({
+				projectId,
+				engine: "postgres",
+			});
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					yield* db
+						.update(services)
+						.set({ serverIds: ["frank-10"] })
+						.where(eq(services.id, databaseId));
+					yield* db
+						.update(deployments)
+						.set({ status: "live", serverId: "frank-10" })
+						.where(eq(deployments.serviceId, databaseId));
+				}),
+			);
+
+			const serviceId = "frank-api";
+			yield* client.ConnectDatabase({ serviceId, databaseId });
+			const api = yield* client.Project({ projectId }).pipe(
+				Stream.map(({ services }) =>
+					services.find(({ id }) => id === serviceId),
+				),
+				Stream.filter(
+					(service) => service?.deployment?.build.status === "done",
+				),
+				Stream.runHead,
+				Effect.flatMap(Effect.fromOption),
+			);
+			expect(api?.deployment?.commit).toEqual(released);
+			expect(api?.placement.serverIds).toEqual(["frank-10"]);
+			const { workloads } = yield* live.read(findDesired("frank-10"));
+			const { environment } =
+				workloads.find((workload) => workload.serviceId === serviceId) ?? {};
+			expect(environment?.DATABASE_URL).toMatch(
+				/^postgresql:\/\/postgres:\w{48}@postgres:5432\/postgres\?sslmode=disable$/,
+			);
+
+			expect(built).toEqual([
+				{ DATABASE_URL: environment?.DATABASE_URL ?? "" },
+			]);
+
+			const moved = yield* Effect.flip(
+				client.SetPlacement({
+					serviceId,
+					placement: { isAutomatic: false, serverIds: ["frank-90"] },
+				}),
+			);
+			expect(moved).toMatchObject({
+				message:
+					"api uses postgres, which is on frank-10. Services on different servers can’t reach each other yet, so api has to run on frank-10 too",
+			});
+
+			const { serviceId: outsideId } = yield* other.client.AddImage({
+				projectId: other.projectId,
+				image: "nginx",
+			});
+			const stolen = yield* Effect.flip(
+				other.client.SetVariables({
+					serviceId: outsideId,
+					variables: `A=\${{postgres.DATABASE_URL}}`,
+				}),
+			);
+			expect(stolen).toMatchObject({
+				message: `nginx.A uses \${{postgres.DATABASE_URL}}, but this project has no service called postgres`,
+			});
+			const foreign = yield* Effect.flip(
+				other.client.ConnectDatabase({ serviceId: outsideId, databaseId }),
+			);
+			expect(foreign._tag).toBe("NotFound");
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

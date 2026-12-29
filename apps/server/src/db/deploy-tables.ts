@@ -73,6 +73,7 @@ export const deployments = snakeCase.table(
 		image: text(),
 		port: integer(),
 		commit: jsonb().$type<Deployment["commit"]>(),
+		variables: jsonb().$type<Record<string, string>>(),
 		status: text()
 			.$type<Deployment["status"] | "replaced">()
 			.notNull()

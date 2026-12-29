@@ -21,11 +21,22 @@ build() {
 	docker buildx build --progress plain --tag "$TAG" --load "$@" . 2>&1 |
 		sed -uE 's/^#[0-9]+ ([0-9.]+ )?//; /^$/d'
 }
+plan=()
+secrets=()
+public=()
+for variable in $(compgen -e VARIABLE_ || true); do
+	name=\${variable#VARIABLE_}
+	plan+=(--env "$name=\${!variable}")
+	secrets+=(--secret "id=$name,env=$variable")
+	case $name in
+	NEXT_PUBLIC_* | NUXT_PUBLIC_* | PUBLIC_* | REACT_APP_* | VITE_*)
+		public+=(--build-arg "$name=\${!variable}")
+		;;
+	esac
+done
 if [ -f Dockerfile ] && [ -z "$BUILD_COMMAND$START_COMMAND" ]; then
-	build
+	build "\${secrets[@]}" "\${public[@]}"
 else
-	plan=()
-	secrets=()
 	add() {
 		export "$1=$2"
 		plan+=(--env "$1=$2")

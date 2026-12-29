@@ -210,7 +210,12 @@ export const demoState: DemoState = {
 			error: null,
 		},
 	],
-	variables: new Map(),
+	variables: new Map([
+		[
+			"storefront-api",
+			`DATABASE_URL=\${{postgres.DATABASE_URL}}\nREDIS_URL=\${{redis.REDIS_URL}}`,
+		],
+	]),
 	logs: new Map(),
 	deploymentCount: 0,
 };
