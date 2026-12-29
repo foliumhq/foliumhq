@@ -78,8 +78,13 @@ export const GitHubHttp = HttpRouter.use((router) =>
 				if (yield* gitHubApp.canCreate(userId)) {
 					return HttpServerResponse.redirect("/api/github/setup");
 				}
-				const hasApp = Option.isSome(yield* gitHubApp.keys);
-				if (isBack || !hasApp) return HttpServerResponse.redirect("/app");
+				if (Option.isNone(yield* gitHubApp.keys)) {
+					return HttpServerResponse.text(
+						"This Folium has no GitHub App yet. The person who runs it can create one.",
+						{ status: 404 },
+					);
+				}
+				if (isBack) return HttpServerResponse.redirect("/app");
 
 				const auth = yield* betterAuth.current;
 				const { headers, response } = yield* Effect.tryPromise(() =>
