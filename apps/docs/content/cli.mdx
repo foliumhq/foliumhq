@@ -53,7 +53,7 @@ In JSON mode, `folium login` prints a link, a code for the person to type there,
 | ---------------------------- | --------------------------------------------------------------------------------- |
 | `folium deploy [<repo>]`     | Deploy a GitHub repo, or deploy it again if it's already in the project.          |
 | `folium add <what>`          | Add `postgres`, `redis` or a Docker image.                                        |
-| `folium list`                | List services with their status and address. Alias: `ls`.                         |
+| `folium list`                | List services with status, URL, and `internalAddress` in JSON. Alias: `ls`.       |
 | `folium logs <service>`      | Print the logs of the latest deployment and the live app. `--follow` keeps going. |
 | `folium redeploy <service>`  | Deploy one service again.                                                         |
 | `folium cancel <service>`    | Stop a deployment that is running.                                                |
