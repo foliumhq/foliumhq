@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { FoliumRpc } from "@foliumhq/api/folium-rpc";
-import { Layer } from "effect";
+import type { Handler } from "@foliumhq/live/action";
+import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { RpcSerialization, RpcServer } from "effect/rpc";
@@ -63,7 +64,6 @@ const Rpc = RpcServer.layerHttp({
 		AuthLive,
 	]),
 	Layer.provide(ReadRepoLive),
-	Layer.provide(BuildImageLive),
 	Layer.provide(RpcSerialization.layerNdjson),
 );
 
@@ -73,13 +73,18 @@ const Http = HttpApiBuilder.layer(Api).pipe(
 	HttpRouter.provideRequest(CheckHostnameLive),
 );
 
+const DaemonActions = Layer.effectContext(
+	Effect.context<Handler<"BuildImage"> | Handler<"PublishDomain">>(),
+);
+
 export const Routes = Layer.mergeAll(
 	Http,
 	AuthHttp,
 	InstallHttp,
 	DashboardHttp,
-	DaemonSocket.pipe(HttpRouter.provideRequest(PublishDomainLive)),
-	Layer.mergeAll(GitHubHttp, ImageHttp).pipe(Layer.provide(BuildImageLive)),
+	DaemonSocket.pipe(HttpRouter.provideRequest(DaemonActions)),
+	GitHubHttp,
+	ImageHttp,
 	ImageCleanup,
 	OfflineServers,
 	MovedDeployments,
@@ -91,6 +96,7 @@ export const Routes = Layer.mergeAll(
 	Previews,
 	Rpc,
 ).pipe(
+	Layer.provide([BuildImageLive, PublishDomainLive]),
 	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer, AppLogs.layer]),
 	Layer.provide(GitHubClient.layer),
 	Layer.provide(BetterAuth.layer),

@@ -41,6 +41,18 @@ export type DemoState = {
 
 type PhaseName = LogLine["phase"];
 
+const databaseVariables: Record<DatabaseEngine, string> = {
+	postgres: "DATABASE_URL",
+	redis: "REDIS_URL",
+};
+
+const getOfferedNames = ({ source, port }: Service) => {
+	const address = ["PRIVATE_HOST", ...(port === null ? [] : ["PRIVATE_PORT"])];
+	return source._tag === "Database"
+		? [databaseVariables[source.engine], "USER", "PASSWORD", ...address]
+		: address;
+};
+
 type NewService = Pick<Service, "id" | "name" | "kind" | "source" | "port">;
 
 const pending: Phase = {
@@ -412,7 +424,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				serviceId,
 				service.deployment === null ? null : service.deployment.commit,
 			);
-			return { hasChanged: true };
+			return { hasChanged: true, redeployedIds: [serviceId] };
 		});
 
 		const addServices = Effect.fnUntraced(function* (
@@ -741,6 +753,58 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					service.deployment === null ? null : service.deployment.commit,
 				);
 				return { hasChanged: true };
+			}),
+			References: ({ serviceId }) =>
+				watch(({ projects }) =>
+					projects
+						.filter(({ services }) =>
+							services.some(({ id }) => id === serviceId),
+						)
+						.flatMap(({ services }) => services)
+						.filter(({ id }) => id !== serviceId)
+						.toSorted(
+							(a, b) =>
+								Number(b.kind === "database") - Number(a.kind === "database"),
+						)
+						.flatMap((service) =>
+							getOfferedNames(service).map((variable) => ({
+								service: service.name,
+								variable,
+								reference: `\${{${service.name}.${variable}}}`,
+							})),
+						),
+				),
+			ConnectDatabase: Effect.fnUntraced(function* ({ serviceId, databaseId }) {
+				const { service, project } = yield* findService(serviceId);
+				const { service: database } = yield* findService(databaseId);
+				if (database.source._tag !== "Database") {
+					return yield* new NotFound({ entity: "service", id: databaseId });
+				}
+				const name = databaseVariables[database.source.engine];
+				const line = `${name}=\${{${database.name}.${name}}}`;
+				yield* SubscriptionRef.update(state, (current) => {
+					const saved = current.variables.get(serviceId);
+					const variables = saved ? `${saved}\n${line}` : line;
+					return withProject(
+						{
+							...current,
+							variables: new Map(current.variables).set(serviceId, variables),
+						},
+						project.id,
+						({ connections, ...rest }) => ({
+							...rest,
+							connections: [
+								...connections,
+								{ from: serviceId, to: databaseId },
+							],
+						}),
+					);
+				});
+				yield* startDeployment(
+					serviceId,
+					service.deployment === null ? null : service.deployment.commit,
+				);
+				return { hasChanged: true, redeployedIds: [serviceId] };
 			}),
 			Variables: ({ serviceId }) =>
 				watch(({ variables }) => variables.get(serviceId) ?? ""),

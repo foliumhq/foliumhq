@@ -333,8 +333,8 @@ export const demoState: DemoState = {
 		[
 			"storefront-api",
 			[
-				"DATABASE_URL=postgres://store@postgres:5432/store",
-				"REDIS_URL=redis://redis:6379",
+				`DATABASE_URL=\${{postgres.DATABASE_URL}}`,
+				`REDIS_URL=\${{redis.REDIS_URL}}`,
 				"SESSION_SECRET=9f2c1e7a4b60d3",
 				"LOG_LEVEL=info",
 			].join("\n"),

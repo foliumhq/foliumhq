@@ -113,6 +113,13 @@ export const Project = Schema.Struct({
 });
 export type Project = typeof Project.Type;
 
+export const Reference = Schema.Struct({
+	service: Schema.String,
+	variable: Schema.String,
+	reference: Schema.String,
+});
+export type Reference = typeof Reference.Type;
+
 export const DeletedService = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
@@ -152,6 +159,11 @@ export const ProjectStart = Schema.Union([
 export type ProjectStart = typeof ProjectStart.Type;
 
 const Changed = Schema.Struct({ hasChanged: Schema.Boolean });
+
+const VariablesChanged = Schema.Struct({
+	hasChanged: Schema.Boolean,
+	redeployedIds: Schema.Array(Schema.String),
+});
 
 export class ProjectsRpc extends RpcGroup.make(
 	LiveRpc.query("Project", {
@@ -222,7 +234,7 @@ export class ProjectsRpc extends RpcGroup.make(
 	}),
 	Rpc.make("SetVariables", {
 		payload: { serviceId: Schema.String, variables: Schema.String },
-		success: Changed,
+		success: VariablesChanged,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	Rpc.make("EditVariables", {
@@ -231,7 +243,17 @@ export class ProjectsRpc extends RpcGroup.make(
 			set: Schema.Record(Schema.String, Schema.String),
 			remove: Schema.Array(Schema.String),
 		},
-		success: Changed,
+		success: VariablesChanged,
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	LiveRpc.query("References", {
+		payload: { serviceId: Schema.String },
+		success: Schema.Array(Reference),
+		error: NotFound,
+	}),
+	Rpc.make("ConnectDatabase", {
+		payload: { serviceId: Schema.String, databaseId: Schema.String },
+		success: VariablesChanged,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	Rpc.make("MoveService", {

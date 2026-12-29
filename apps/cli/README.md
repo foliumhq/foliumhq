@@ -6,6 +6,7 @@
 folium login                       # --url if you host your own Folium
 folium deploy                      # the GitHub repo you're in
 folium add postgres
+folium connect api postgres        # gives api a DATABASE_URL
 folium env set api LOG_LEVEL=debug
 folium logs api
 ```

@@ -18,6 +18,7 @@ export const ServerDeletion = Schema.Struct({
 
 const outcomes: Record<ServerService["outcome"], string> = {
 	deleted: "Deleted too, with its data",
+	stops: "Stops, because its database is here",
 	moves: "Restarts on another server",
 	waits: "Stops until you add a server",
 };

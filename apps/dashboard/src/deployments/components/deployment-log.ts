@@ -34,7 +34,9 @@ export function DeploymentLog<M>(
 								h.i,
 								phaseLabels[name],
 								h.small(
-									status === "waiting" ? "Waiting for a server" : phase.where,
+									status === "waiting"
+										? `Waiting for ${phase.where ?? "a server"}`
+										: phase.where,
 								),
 								h.time(getPhaseDuration(phase)),
 							);

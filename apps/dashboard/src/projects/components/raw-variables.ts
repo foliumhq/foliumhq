@@ -5,6 +5,7 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { SetVariables } from "../commands/set-variables";
 import { WatchVariables } from "../queries/watch-variables";
+import { ValueEditor } from "./value-editor";
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
@@ -69,19 +70,21 @@ const RawVariablesNoDeps = Html.component({
 			.class("drawer-pane raw-variables")
 			.on("submit", RawVariablesMessage.SubmittedVariables({ variables }))
 			.children(
-				h.textarea
-					.attrs({
-						"aria-label": "Variables",
+				ValueEditor(h, {
+					key: "value",
+					props: {
+						serviceId: h.props.serviceId,
+						label: "Variables",
+						value: variables,
+						name: null,
 						placeholder: "NAME=value",
-						autocomplete: "off",
-						autocapitalize: "off",
-						spellcheck: "false",
-					})
-					.disabled(saved === null)
-					.value(variables)
-					.on("input", ({ value }) =>
-						RawVariablesMessage.UpdatedVariables({ variables: value }),
-					),
+						isDisabled: saved === null,
+					},
+					onEmit: {
+						Updated: ({ value }) =>
+							RawVariablesMessage.UpdatedVariables({ variables: value }),
+					},
+				}),
 				h.div.class("drawer-pane-actions").children(
 					h.button
 						.class(buttonVariants({ size: "sm" }))

@@ -9,6 +9,7 @@ import { Plus } from "lucide";
 import { CopyText } from "#components/copy-text";
 import { EditVariables } from "../commands/edit-variables";
 import { WatchVariableList } from "../queries/watch-variable-list";
+import { ValueEditor } from "./value-editor";
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
@@ -200,16 +201,20 @@ const VariablesNoDeps = Html.component({
 					),
 					h.label.children(
 						"Value",
-						h.textarea
-							.attrs({
-								autocomplete: "off",
-								autocapitalize: "off",
-								spellcheck: "false",
-							})
-							.value(value)
-							.on("input", ({ value: typed }) =>
-								VariablesMessage.UpdatedDraft({ name, value: typed }),
-							),
+						ValueEditor(h, {
+							key: "value",
+							props: {
+								serviceId: h.props.serviceId,
+								label: "Value",
+								value,
+								name,
+								isDisabled: false,
+							},
+							onEmit: {
+								Updated: ({ value: typed }) =>
+									VariablesMessage.UpdatedDraft({ name, value: typed }),
+							},
+						}),
 					),
 					h.div.class("drawer-pane-actions").children(
 						h.button

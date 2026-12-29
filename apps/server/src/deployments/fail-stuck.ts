@@ -1,9 +1,10 @@
 import { Live, Writer } from "@foliumhq/live/live";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { Clock, Duration, Effect } from "effect";
-import { deployments } from "../db/deploy-tables";
+import { deployments, servers } from "../db/deploy-tables";
 import { repeatEvery } from "../repeat-every";
 import { endPhase } from "./phase";
+import { placeDeployments } from "./place-deployments";
 
 const failStuck = Effect.fn("failStuck")(function* () {
 	const db = yield* Writer;
@@ -11,10 +12,11 @@ const failStuck = Effect.fn("failStuck")(function* () {
 	const placed = yield* db
 		.select()
 		.from(deployments)
-		.where(
-			and(eq(deployments.status, "running"), isNotNull(deployments.serverId)),
-		);
-	for (const { id, deploy, start } of placed) {
+		.innerJoin(servers, eq(servers.id, deployments.serverId))
+		.where(eq(deployments.status, "running"));
+	const organizationIds = new Set<string>();
+	for (const { deployments: deployment, servers: server } of placed) {
+		const { id, deploy, start } = deployment;
 		const isStarting = start.status === "running";
 		const { startedAt, where } = isStarting ? start : deploy;
 		if (now - (startedAt ?? now) < Duration.toMillis("1 hour")) continue;
@@ -28,7 +30,9 @@ const failStuck = Effect.fn("failStuck")(function* () {
 					: { deploy: yield* endPhase(deploy, "failed") }),
 			})
 			.where(eq(deployments.id, id));
+		organizationIds.add(server.organizationId);
 	}
+	for (const id of organizationIds) yield* placeDeployments(id);
 });
 
 export const StuckDeployments = repeatEvery(

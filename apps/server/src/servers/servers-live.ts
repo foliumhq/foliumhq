@@ -29,6 +29,8 @@ import { deleteServer } from "../deletion/delete-server";
 import { isOnServer } from "../deletion/is-on-server";
 import { restoreServer } from "../deletion/restore-server";
 import { checkMember } from "../projects/find-owned";
+import { findProjectServices } from "../projects/prepare-service";
+import { resolveVariables } from "../projects/resolve-variables";
 
 const findServer = Effect.fn("findServer")(function* (
 	id: string,
@@ -121,23 +123,40 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 					eq(servers.status, "online"),
 				),
 			);
-		const appOutcome = others.length > 0 ? "moves" : "waits";
-		const rows = yield* db
+		const hosted = yield* db
 			.select({
-				id: services.id,
-				name: services.name,
-				kind: services.kind,
+				service: getTableColumns(services),
 				project: projects.name,
-				volumePath: services.volumePath,
 			})
 			.from(services)
 			.innerJoin(projects, eq(projects.id, services.projectId))
 			.where(and(yield* isOnServer(serverId), isNull(services.purgeAt)))
 			.orderBy(asc(services.createdAt));
-		return rows.map(({ volumePath, ...service }) => ({
-			...service,
-			outcome: volumePath === null ? appOutcome : "deleted",
-		}));
+		const deletedIds = hosted.flatMap(({ service: { id, volumePath } }) =>
+			volumePath === null ? [] : [id],
+		);
+		return yield* Effect.forEach(
+			hosted,
+			Effect.fnUntraced(function* ({ service, project }) {
+				const { id, name, kind, projectId } = service;
+				if (deletedIds.includes(id)) {
+					return { id, name, kind, project, outcome: "deleted" as const };
+				}
+				const all = yield* findProjectServices(projectId);
+				const kept = all.filter((other) => !deletedIds.includes(other.id));
+				const canStart = yield* resolveVariables(service, kept).pipe(
+					Effect.isSuccess,
+				);
+				const place = others.length > 0 ? "moves" : "waits";
+				return {
+					id,
+					name,
+					kind,
+					project,
+					outcome: canStart ? place : "stops",
+				} as const;
+			}),
+		);
 	}),
 	DeletedServers: Effect.fn("DeletedServers")(function* ({ organizationId }) {
 		const db = yield* Reader;

@@ -12,8 +12,9 @@ import { DateTime, Effect, Option, Ref, Stream } from "effect";
 import { members } from "../db/auth-tables";
 import { deploymentLogs, deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
-import { findService } from "../projects/find-owned";
+import { findProject, findService } from "../projects/find-owned";
 import { AppLogs, parseTime } from "./app-logs";
+import { placeDeployments } from "./place-deployments";
 import { startDeployment } from "./start-deployment";
 
 const findDeployment = Effect.fn("findDeployment")(function* (id: string) {
@@ -39,12 +40,15 @@ export const DeploymentsLive = LiveHandlers.toLayer(DeploymentsRpc)({
 	}),
 	CancelDeployment: Effect.fn("CancelDeployment")(function* ({ deploymentId }) {
 		const db = yield* Writer;
-		const { status } = yield* findDeployment(deploymentId);
+		const { status, serviceId } = yield* findDeployment(deploymentId);
 		if (status !== "running") return;
 		yield* db
 			.update(deployments)
 			.set({ status: "cancelled" })
 			.where(eq(deployments.id, deploymentId));
+		const { projectId } = yield* findService(serviceId);
+		const { organizationId } = yield* findProject(projectId);
+		yield* placeDeployments(organizationId);
 	}),
 });
 

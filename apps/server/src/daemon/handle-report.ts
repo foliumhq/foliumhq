@@ -11,8 +11,10 @@ import {
 import { services } from "../db/project-tables";
 import { beginPhase, endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
+import { redeployAffected } from "../deployments/redeploy-affected";
 import { failDomains } from "../domains/fail-domains";
 import { publishService } from "../domains/publish-service";
+import { findProjectServices } from "../projects/prepare-service";
 import type { Report } from "./protocol";
 
 const findRunning = Effect.fn("findRunning")(function* (
@@ -59,6 +61,33 @@ const saveLoad = Effect.fn("saveLoad")(function* (
 	if (server.status !== "online") {
 		yield* placeDeployments(server.organizationId);
 	}
+});
+
+const placeWaiting = Effect.fn("placeWaiting")(function* (serverId: string) {
+	const db = yield* Writer;
+	const [server] = yield* db
+		.select()
+		.from(servers)
+		.where(eq(servers.id, serverId));
+	if (server !== undefined) yield* placeDeployments(server.organizationId);
+});
+
+const updateUsers = Effect.fn("updateUsers")(function* (
+	serviceId: string,
+	port: number | null,
+) {
+	const db = yield* Writer;
+	const [service] = yield* db
+		.select()
+		.from(services)
+		.where(eq(services.id, serviceId));
+	if (service === undefined) return;
+	const before = yield* findProjectServices(service.projectId);
+	if (port !== null) {
+		yield* db.update(services).set({ port }).where(eq(services.id, serviceId));
+	}
+	const after = yield* findProjectServices(service.projectId);
+	yield* redeployAffected(before, after, serviceId);
 });
 
 const saveAddress = Effect.fn("saveAddress")(function* (
@@ -132,6 +161,7 @@ export const handleReport = Effect.fn("handleReport")(function* (
 					? { start: yield* endPhase(start, "failed") }
 					: { deploy: yield* endPhase(deploy, "failed") }),
 			});
+			yield* placeWaiting(serverId);
 			continue;
 		}
 		if (report.step === "starting" && start.status === "pending") {
@@ -142,12 +172,7 @@ export const handleReport = Effect.fn("handleReport")(function* (
 		}
 		if (report.step === "live") {
 			yield* update({ status: "live", start: yield* endPhase(start, "done") });
-			if (running.port !== null) {
-				yield* db
-					.update(services)
-					.set({ port: running.port })
-					.where(eq(services.id, serviceId));
-			}
+			yield* updateUsers(serviceId, running.port);
 			const { hasAddress } = yield* publishService(serviceId, serverId);
 			yield* db
 				.update(deployments)
@@ -160,6 +185,7 @@ export const handleReport = Effect.fn("handleReport")(function* (
 						ne(deployments.id, deploymentId),
 					),
 				);
+			yield* placeWaiting(serverId);
 		}
 	}
 });

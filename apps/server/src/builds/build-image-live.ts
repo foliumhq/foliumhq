@@ -110,25 +110,25 @@ export const BuildImageLive = buildImage.toLayer({
 					branch,
 				});
 			const commit = known ?? head.commit;
-			yield* live.mutation(
+			const variables = yield* live.mutation(
 				Effect.gen(function* () {
 					const db = yield* Writer;
-					const updated = yield* db
+					const [updated] = yield* db
 						.update(deployments)
 						.set({ commit })
 						.where(eq(deployments.id, deploymentId))
-						.returning({ serviceId: deployments.serviceId });
-					for (const { serviceId } of updated) {
-						yield* db
-							.update(services)
-							.set({
-								repoId,
-								deploysOnPush,
-								userId,
-								source: sql`jsonb_set(${services.source}, '{repo}', to_jsonb(${repo}::text))`,
-							})
-							.where(eq(services.id, serviceId));
-					}
+						.returning();
+					if (updated === undefined) return {};
+					yield* db
+						.update(services)
+						.set({
+							repoId,
+							deploysOnPush,
+							userId,
+							source: sql`jsonb_set(${services.source}, '{repo}', to_jsonb(${repo}::text))`,
+						})
+						.where(eq(services.id, updated.serviceId));
+					return updated.variables ?? {};
 				}),
 			);
 			return yield* builder.start({
@@ -138,6 +138,7 @@ export const BuildImageLive = buildImage.toLayer({
 				cloneToken,
 				plan,
 				startCommand,
+				variables,
 				tag: getImageTag(deploymentId),
 			});
 		}).pipe(Effect.provideService(Scope.Scope, scope));

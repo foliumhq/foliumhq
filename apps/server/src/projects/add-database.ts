@@ -2,21 +2,7 @@ import type { DatabaseEngine } from "@foliumhq/api/project";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { addService } from "./add-service";
-
-const databases = {
-	postgres: {
-		version: "18",
-		port: 5432,
-		volumePath: "/var/lib/postgresql",
-		passwordVariable: "POSTGRES_PASSWORD",
-	},
-	redis: {
-		version: "8",
-		port: 6379,
-		volumePath: "/data",
-		passwordVariable: "REDIS_PASSWORD",
-	},
-};
+import { databases } from "./databases";
 
 export const addDatabase = Effect.fn("addDatabase")(function* (
 	projectId: string,

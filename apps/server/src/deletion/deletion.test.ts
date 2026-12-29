@@ -325,6 +325,62 @@ test(
 );
 
 test(
+	"an app stops with the database it uses, and comes back with it",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			const { person, projectId, install, listServices } = yield* signIn("eve");
+			const { id: first } = yield* install("eve-first");
+			yield* person.AddDatabase({ projectId, engine: "redis" });
+			const { serviceId } = yield* person.AddImage({
+				projectId,
+				image: "nginx",
+			});
+			yield* person.SetVariables({
+				serviceId,
+				variables: `CACHE=\${{redis.REDIS_URL}}`,
+			});
+			yield* install("eve-second");
+			const findDeployment = Effect.map(
+				listServices,
+				(found) => found.find(({ id }) => id === serviceId)?.deployment,
+			);
+
+			const [listed] = yield* person
+				.ServerServices({ serverId: first })
+				.pipe(Stream.take(1), Stream.runCollect);
+			expect(listed).toMatchObject([
+				{ outcome: "deleted" },
+				{ outcome: "stops" },
+			]);
+			yield* person.DeleteServer({ serverId: first });
+			expect(yield* findDeployment).toMatchObject({
+				status: "failed",
+				error: `nginx.CACHE uses \${{redis.REDIS_URL}}, but this project has no service called redis`,
+			});
+
+			yield* person.RestoreServer({ serverId: first });
+			yield* live.mutation(
+				handleReport(first, { _tag: "Load", freePercent: 50 }),
+			);
+			expect(yield* findDeployment).toMatchObject({
+				status: "running",
+				deploy: { status: "waiting", where: "redis" },
+			});
+
+			const redis = (yield* listServices).find(({ name }) => name === "redis");
+			yield* person.DeleteService({ serviceId: redis?.id ?? "" });
+			expect(yield* findDeployment).toMatchObject({ status: "failed" });
+			yield* person.AddDatabase({ projectId, engine: "redis" });
+			expect(yield* findDeployment).toMatchObject({
+				status: "running",
+				deploy: { status: "waiting", where: "redis" },
+			});
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
 	"installing again brings the same server and its databases back, and only in its own organization",
 	() =>
 		Effect.gen(function* () {

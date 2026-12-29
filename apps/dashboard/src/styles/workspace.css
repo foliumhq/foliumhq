@@ -852,7 +852,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	align-items: center;
 	gap: 14px;
 	min-height: 48px;
-	padding: 0 22px;
+	padding: 7px 22px;
 	color: var(--secondary-foreground);
 }
 .drawer-bar h2 {
@@ -890,7 +890,9 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 }
 .drawer-actions {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	justify-content: flex-end;
 	gap: 8px;
 	margin-left: auto;
 }
@@ -1161,7 +1163,7 @@ button.dialog-row:disabled {
 .row-end > [aria-label^="Delete"] {
 	margin-right: -8px;
 }
-[data-outcome="deleted"] {
+:is([data-outcome="deleted"], [data-outcome="stops"]) {
 	color: var(--destructive);
 }
 .dialog-list + .dialog-text {
@@ -1316,6 +1318,61 @@ button.dialog-row:disabled {
 }
 .drawer-pane :is(input, textarea)::placeholder {
 	color: #7b7b78;
+}
+.value-editor {
+	position: relative;
+	display: flex;
+	flex: 1;
+	width: 100%;
+	min-height: 0;
+}
+.value-editor textarea,
+.value-caret {
+	padding: 10px 14px;
+	border: 1px solid transparent;
+	font: 13px / 1.7 var(--font-mono);
+	white-space: pre;
+}
+.value-caret {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	visibility: hidden;
+	pointer-events: none;
+}
+.references {
+	border: 1px solid var(--input);
+	border-radius: 10px;
+	color: var(--card-foreground);
+	background: var(--card);
+	box-shadow: 0 18px 44px #0009;
+	font: 13px var(--font-mono);
+}
+.references-list {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	min-width: 280px;
+	max-width: calc(100vw - 24px);
+	max-height: min(136px, var(--available-height));
+	padding: 6px;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.references [role="option"] {
+	display: grid;
+	grid-template-columns: subgrid;
+	grid-column: 1 / -1;
+	column-gap: 14px;
+	padding: 7px 10px;
+	border-radius: 7px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.references [role="option"]:is(:hover, [aria-selected="true"]) {
+	background: var(--accent);
+}
+.references span {
+	color: var(--muted-foreground);
 }
 .drawer-pane-actions {
 	display: flex;

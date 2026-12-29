@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { BunServices } from "@effect/platform-bun";
 import { Auth, CurrentUser } from "@foliumhq/api/auth";
 import { DeploymentsRpc } from "@foliumhq/api/deployment";
 import { ProjectsRpc } from "@foliumhq/api/project";
@@ -6,10 +8,11 @@ import { SessionRpc } from "@foliumhq/api/session";
 import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { eq } from "drizzle-orm";
-import { ConfigProvider, Effect, Layer, Stream } from "effect";
+import { ConfigProvider, Effect, Layer, Option, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
-import { buildImage } from "../builds/build-image";
+import { BuildImageLive } from "../builds/build-image-live";
+import { Builder } from "../builds/builder";
 import { findDesired } from "../daemon/find-desired";
 import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
@@ -17,6 +20,7 @@ import { deployments, servers } from "../db/deploy-tables";
 import { services } from "../db/project-tables";
 import { DeploymentsLive } from "../deployments/deployments-live";
 import { pending } from "../deployments/phase";
+import { GitHub } from "../repos/github";
 import { readRepo } from "../repos/read-repo";
 import { SessionLive } from "../session/session-live";
 import { ProjectsLive } from "./projects-live";
@@ -34,16 +38,40 @@ const Config = Layer.unwrap(
 				DATABASE_URL: postgres.getUrl(),
 				PUBLIC_URL: "http://localhost:3002",
 				AUTH_SECRET: "test",
+				IMAGES_PATH: tmpdir(),
+				BOAT_API_KEY: "test",
+				BUILD_EMAILS: "ivan",
 			}),
 		),
 	),
 );
 
+const built: Array<Readonly<Record<string, string>>> = [];
+
 const Workers = Layer.mergeAll(
-	buildImage.toLayer({
-		run: () => Effect.succeed({ port: null }),
-		onFailure: () => Effect.void,
-	}),
+	BuildImageLive.pipe(
+		Layer.provide([
+			Layer.succeed(Builder, {
+				start: ({ variables }) =>
+					Effect.sync(() => {
+						built.push(variables);
+						return { sandboxId: "test", processId: 1, startedAt: 0 };
+					}),
+				finish: () => Effect.succeed(null),
+			}),
+			Layer.mock(GitHub, {
+				readHead: ({ repo, branch }) =>
+					Effect.succeed({
+						repo,
+						repoId: 1,
+						commit: { sha: "newest", message: "", branch },
+						deploysOnPush: false,
+						cloneToken: Option.none(),
+					}),
+			}),
+			BunServices.layer,
+		]),
+	),
 	readRepo.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
@@ -60,7 +88,9 @@ const signIn = Effect.fn(function* (id: string) {
 	yield* live.mutation(
 		Effect.gen(function* () {
 			const db = yield* Writer;
-			yield* db.insert(users).values({ id, name: id, email: id });
+			yield* db
+				.insert(users)
+				.values({ id, name: id, email: id, emailVerified: true });
 			yield* createWorkspace(id);
 		}),
 	);
@@ -306,6 +336,248 @@ test(
 			);
 			expect(error._tag).toBe("Unavailable");
 			expect(yield* readOrganization).toEqual(before);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"an app connected to a database gets its address, on its server, without new code",
+	() =>
+		Effect.gen(function* () {
+			const { client, projectId } = yield* signIn("ivan");
+			const other = yield* signIn("judy");
+			const live = yield* Live;
+			const released = { sha: "released", message: "", branch: "main" };
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					const [member] = yield* db
+						.select()
+						.from(members)
+						.where(eq(members.userId, "ivan"));
+					const { organizationId = "" } = member ?? {};
+					yield* db.insert(servers).values(
+						[90, 10].map((freePercent) => ({
+							id: `ivan-${freePercent}`,
+							organizationId,
+							name: `ivan-${freePercent}`,
+							status: "online" as const,
+							freePercent,
+							credentialHash: `ivan-${freePercent}`,
+						})),
+					);
+					yield* db.insert(services).values({
+						id: "ivan-api",
+						projectId,
+						name: "api",
+						kind: "api",
+						source: {
+							_tag: "Repo",
+							repo: "ivan/api",
+							branch: "main",
+							directory: "",
+							summary: "",
+						},
+						plan: {
+							buildCommand: null,
+							startCommand: null,
+							outputDirectory: null,
+						},
+						serverIds: ["ivan-90"],
+						port: 3000,
+						column: 0,
+						row: 0,
+					});
+					yield* db.insert(deployments).values({
+						serviceId: "ivan-api",
+						serverId: "ivan-90",
+						image: "api",
+						status: "live",
+						commit: released,
+						build: pending,
+						deploy: pending,
+						start: pending,
+					});
+				}),
+			);
+			const { serviceId: databaseId } = yield* client.AddDatabase({
+				projectId,
+				engine: "postgres",
+			});
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					yield* db
+						.update(services)
+						.set({ serverIds: ["ivan-10"] })
+						.where(eq(services.id, databaseId));
+					yield* db
+						.update(deployments)
+						.set({ status: "live", serverId: "ivan-10" })
+						.where(eq(deployments.serviceId, databaseId));
+				}),
+			);
+
+			const serviceId = "ivan-api";
+			const { serviceId: webId } = yield* client.AddImage({
+				projectId,
+				image: "web",
+			});
+			yield* client.SetVariables({
+				serviceId: webId,
+				variables: `API=\${{api.PRIVATE_HOST}}`,
+			});
+			const placeWeb = (isAutomatic: boolean) =>
+				client.SetPlacement({
+					serviceId: webId,
+					placement: { isAutomatic, serverIds: ["ivan-90"] },
+				});
+			yield* placeWeb(false);
+			const stranded = yield* Effect.flip(
+				client.ConnectDatabase({ serviceId, databaseId }),
+			);
+			expect(stranded).toMatchObject({
+				message:
+					"This would move api to another server. web uses api, which is on ivan-10. Services on different servers can’t reach each other yet, so web has to run on ivan-10 too",
+			});
+			yield* placeWeb(true);
+			yield* client.ConnectDatabase({ serviceId, databaseId });
+			const api = yield* client.Project({ projectId }).pipe(
+				Stream.map(({ services }) =>
+					services.find(({ id }) => id === serviceId),
+				),
+				Stream.filter(
+					(service) => service?.deployment?.build.status === "done",
+				),
+				Stream.runHead,
+				Effect.flatMap(Effect.fromOption),
+			);
+			expect(api?.deployment?.commit).toEqual(released);
+			expect(api?.placement.serverIds).toEqual(["ivan-10"]);
+			const desired = yield* live.read(findDesired("ivan-10"));
+			const [environment] = (desired?.workloads ?? []).flatMap((workload) =>
+				workload.serviceId === serviceId ? [workload.environment] : [],
+			);
+			expect(environment?.DATABASE_URL).toMatch(
+				/^postgresql:\/\/postgres:\w{48}@postgres:5432\/postgres\?sslmode=disable$/,
+			);
+
+			expect(built).toEqual([
+				{ DATABASE_URL: environment?.DATABASE_URL ?? "" },
+			]);
+
+			const moved = yield* Effect.flip(
+				client.SetPlacement({
+					serviceId,
+					placement: { isAutomatic: false, serverIds: ["ivan-90"] },
+				}),
+			);
+			expect(moved).toMatchObject({
+				message:
+					"api uses postgres, which is on ivan-10. Services on different servers can’t reach each other yet, so api has to run on ivan-10 too",
+			});
+
+			const { serviceId: outsideId } = yield* other.client.AddImage({
+				projectId: other.projectId,
+				image: "nginx",
+			});
+			const stolen = yield* Effect.flip(
+				other.client.SetVariables({
+					serviceId: outsideId,
+					variables: `A=\${{postgres.DATABASE_URL}}`,
+				}),
+			);
+			expect(stolen).toMatchObject({
+				message: `nginx.A uses \${{postgres.DATABASE_URL}}, but this project has no service called postgres`,
+			});
+			const foreign = yield* Effect.flip(
+				other.client.ConnectDatabase({ serviceId: outsideId, databaseId }),
+			);
+			expect(foreign._tag).toBe("NotFound");
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"apps that use each other move together, and survive their server dying",
+	() =>
+		Effect.gen(function* () {
+			const { client, projectId } = yield* signIn("heidi");
+			const live = yield* Live;
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					const [member] = yield* db
+						.select()
+						.from(members)
+						.where(eq(members.userId, "heidi"));
+					yield* db.insert(servers).values(
+						["heidi-1", "heidi-2"].map((id) => ({
+							id,
+							organizationId: member?.organizationId ?? "",
+							name: id,
+							status: "online" as const,
+							credentialHash: id,
+						})),
+					);
+				}),
+			);
+			const add = (image: string) =>
+				Effect.map(
+					client.AddImage({ projectId, image }),
+					({ serviceId }) => serviceId,
+				);
+			const web = yield* add("web");
+			const api = yield* add("api");
+			const getPlaces = client.Project({ projectId }).pipe(
+				Stream.runHead,
+				Effect.flatMap(Effect.fromOption),
+				Effect.map((project) =>
+					project.services.map(({ deployment }) => [
+						deployment?.status,
+						deployment?.deploy.where,
+					]),
+				),
+			);
+			yield* client.SetVariables({
+				serviceId: web,
+				variables: `API=\${{api.PRIVATE_HOST}}`,
+			});
+			yield* client.SetVariables({
+				serviceId: api,
+				variables: `WEB=\${{web.PRIVATE_HOST}}`,
+			});
+
+			for (const id of ["heidi-1", "heidi-2"]) {
+				yield* client.SetPlacement({
+					serviceId: web,
+					placement: { isAutomatic: false, serverIds: [id] },
+				});
+				expect(yield* getPlaces).toEqual([
+					["running", id],
+					["running", id],
+				]);
+			}
+
+			yield* client.SetPlacement({
+				serviceId: web,
+				placement: { isAutomatic: true, serverIds: ["heidi-2"] },
+			});
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					yield* db
+						.update(servers)
+						.set({ status: "offline" })
+						.where(eq(servers.id, "heidi-2"));
+				}),
+			);
+			yield* client.Redeploy({ serviceId: web });
+			yield* client.Redeploy({ serviceId: api });
+			expect(yield* getPlaces).toEqual([
+				["running", "heidi-1"],
+				["running", "heidi-1"],
+			]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

@@ -7,6 +7,10 @@ import { Effect, Option } from "effect";
 import { buildImage } from "../builds/build-image";
 import { deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
+import {
+	findProjectServices,
+	prepareService,
+} from "../projects/prepare-service";
 import { beginPhase, pending, waiting } from "./phase";
 import { placeDeployments } from "./place-deployments";
 
@@ -38,11 +42,28 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 
 	for (const { services: service, projects: project } of found) {
 		const { source, plan, startCommand } = service;
+		const { variables, error } = yield* prepareService(
+			service,
+			yield* findProjectServices(service.projectId),
+		);
+		if (error !== null) {
+			yield* db.insert(deployments).values({
+				serviceId,
+				commit,
+				status: "failed",
+				error,
+				build: { ...pending, status: "failed" },
+				deploy: pending,
+				start: pending,
+			});
+			continue;
+		}
 		if (source._tag !== "Repo") {
 			yield* db.insert(deployments).values({
 				serviceId,
 				startCommand,
 				image: getImage(source),
+				variables,
 				build: { ...pending, status: "done" },
 				deploy: waiting,
 				start: pending,
@@ -58,6 +79,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				serviceId,
 				startCommand,
 				commit,
+				variables,
 				build: yield* beginPhase("Folium"),
 				deploy: waiting,
 				start: pending,
