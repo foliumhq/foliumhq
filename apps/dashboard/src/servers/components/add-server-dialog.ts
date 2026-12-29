@@ -10,12 +10,19 @@ import {
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
-import { Html } from "effect/ui/html";
-import { Check, ChevronRight, Copy, Server as ServerIcon } from "lucide";
+import { Html, HtmlCommand } from "effect/ui/html";
+import {
+	Check,
+	ChevronRight,
+	Copy,
+	Pencil,
+	Server as ServerIcon,
+} from "lucide";
 import { CopyText } from "#components/copy-text";
 import { OpenUrl } from "#components/open-url";
 import { CreateInstallCommand } from "../commands/create-install-command";
 import { CreateServer } from "../commands/create-server";
+import { RenameServer } from "../commands/rename-server";
 import { ListServerOffers } from "../queries/list-server-offers";
 import { WatchServers } from "../queries/watch-servers";
 
@@ -44,6 +51,13 @@ const serverDots: Record<Server["status"], StatusDotProps["status"]> = {
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
+const ServerNameRef = Html.ref("ServerName", "input");
+
+const leaveServerName = (serverId: string) =>
+	HtmlCommand.Blur.make({ ref: ServerNameRef.at(serverId) }).pipe(
+		Command.asNoop,
+	);
+
 const AddServerDialogMessage = UiSchema.TaggedEnum({
 	RequestedCloseDialog: {},
 	ClickedOffer: { provider: CloudProvider },
@@ -51,6 +65,9 @@ const AddServerDialogMessage = UiSchema.TaggedEnum({
 	SucceededCreateInstallCommand: { command: Schema.String },
 	ClickedCopy: {},
 	CompletedCopy: { isCopied: Schema.Boolean },
+	UpdatedServerName: { serverId: Schema.String, name: Schema.String },
+	SubmittedServerName: { serverId: Schema.String },
+	PressedEscapeInServerName: { serverId: Schema.String },
 	FailedRequest: { reason: Schema.String },
 });
 
@@ -65,6 +82,9 @@ const AddServerDialogNoDeps = Html.component({
 		command: Schema.NullOr(Schema.String),
 		isCopied: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
+		renaming: Schema.NullOr(
+			Schema.Struct({ serverId: Schema.String, name: Schema.String }),
+		),
 	}),
 	message: AddServerDialogMessage,
 	events: AddServerDialogEvents,
@@ -77,7 +97,12 @@ const AddServerDialogNoDeps = Html.component({
 	},
 }).make({
 	init: ($) =>
-		$.set({ command: null, isCopied: false, error: null }).run(
+		$.set({
+			command: null,
+			isCopied: false,
+			error: null,
+			renaming: null,
+		}).run(
 			CreateInstallCommand.make({
 				organizationId: $.props.organizationId,
 			}).pipe(
@@ -128,9 +153,36 @@ const AddServerDialogNoDeps = Html.component({
 						),
 					),
 		CompletedCopy: ($, { isCopied }) => $.evolve({ isCopied }),
+		UpdatedServerName: ($, renaming) => $.evolve({ renaming, error: null }),
+		SubmittedServerName: ($, { serverId }) => {
+			const { renaming } = $.model;
+			const left = $.evolve({ renaming: null }).run(leaveServerName(serverId));
+			return renaming === null || renaming.name.trim() === ""
+				? left
+				: left.run(
+						RenameServer.make({
+							organizationId: $.props.organizationId,
+							serverId: renaming.serverId,
+							name: renaming.name.trim(),
+						}).pipe(
+							Command.match({
+								onSuccess: () => Component.noop,
+								onFailure: (error) =>
+									AddServerDialogMessage.FailedRequest({
+										reason:
+											error._tag === "Unavailable"
+												? error.message
+												: UNREACHABLE,
+									}),
+							}),
+						),
+					);
+		},
+		PressedEscapeInServerName: ($, { serverId }) =>
+			$.evolve({ renaming: null }).run(leaveServerName(serverId)),
 		FailedRequest: ($, { reason }) => $.evolve({ error: reason }),
 	},
-	view: (h, { command, isCopied, error }) => {
+	view: (h, { command, isCopied, error, renaming }) => {
 		const servers = AsyncResult.isSuccess(h.queries.servers)
 			? h.queries.servers.value
 			: [];
@@ -153,7 +205,54 @@ const AddServerDialogNoDeps = Html.component({
 								.class("dialog-row")
 								.children(
 									Icon(h, { icon: ServerIcon }),
-									server.name,
+									h.form
+										.class("dialog-rename")
+										.on(
+											"submit",
+											AddServerDialogMessage.SubmittedServerName({
+												serverId: server.id,
+											}),
+										)
+										.children(
+											h.label(
+												h.input
+													.ref(ServerNameRef.at(server.id))
+													.attrs({
+														"aria-label": `Rename ${server.name}`,
+														autocomplete: "off",
+														spellcheck: "false",
+														maxlength: "63",
+													})
+													.value(
+														renaming?.serverId === server.id
+															? renaming.name
+															: server.name,
+													)
+													.on("input", ({ value }) =>
+														AddServerDialogMessage.UpdatedServerName({
+															serverId: server.id,
+															name: value,
+														}),
+													)
+													.on(
+														"blur",
+														AddServerDialogMessage.SubmittedServerName({
+															serverId: server.id,
+														}),
+													)
+													.on(
+														"keydown",
+														({ key, composing }) =>
+															key === "Escape" && !composing
+																? AddServerDialogMessage.PressedEscapeInServerName(
+																		{ serverId: server.id },
+																	)
+																: undefined,
+														{ preventDefault: true },
+													),
+												Icon(h, { icon: Pencil }),
+											),
+										),
 									h.small(
 										[providerNames[server.provider], server.location]
 											.filter((part) => part !== "")
@@ -229,6 +328,7 @@ export const AddServerDialog = AddServerDialogNoDeps.pipe(
 		ListServerOffers.layer,
 		WatchServers.layer,
 		CreateServer.layer,
+		RenameServer.layer,
 		CreateInstallCommand.layer,
 	]),
 );

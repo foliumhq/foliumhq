@@ -592,6 +592,13 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				Effect.succeed({
 					command: "curl -fsSL foliumhq.com/install | sh -s -- 7Kq2-mXv9",
 				}),
+			RenameServer: ({ serverId, name }) =>
+				SubscriptionRef.update(state, (current) => ({
+					...current,
+					servers: current.servers.map((server) =>
+						server.id === serverId ? { ...server, name } : server,
+					),
+				})),
 			AddDomain: Effect.fnUntraced(function* ({ serviceId, name }) {
 				yield* findService(serviceId);
 				const domainId = `${serviceId}-${name}`;
