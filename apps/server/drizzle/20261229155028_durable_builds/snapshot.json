@@ -1,0 +1,143 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "e849a990-0989-4599-959d-b121c58bc50b",
+	"prevIds": ["8788a6d2-0bb8-4a05-a1ea-5b24217f445f"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "build_offsets"],
+			"writes": [
+				"s|tbl|public.build_offsets",
+				"n|tbl|public.build_offsets",
+				"e|tbl|public.build_offsets",
+				"n|rel|public.build_offsets",
+				"n|type|public.build_offsets",
+				"n|rel|public.build_offsets_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "build_offsets"],
+			"writes": [
+				"s|fk|public.build_offsets.build_offsets_deployment_id_deployments_id_fkey",
+				"n|fk|public.build_offsets.build_offsets_deployment_id_deployments_id_fkey",
+				"e|fk|public.build_offsets.build_offsets_deployment_id_deployments_id_fkey",
+				"n|con|public.build_offsets.build_offsets_deployment_id_deployments_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.build_offsets",
+				"n|sch|public",
+				"n|tbl|public.deployments",
+				"n|sch|public",
+				"n|col|public.build_offsets.deployment_id",
+				"n|col|public.deployments.id",
+				"e|uniqueness|public.deployments.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "build_offsets",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "build_offsets",
+				"name": "deployment_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "build_offsets",
+				"name": "sandbox_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "build_offsets",
+				"name": "stdout_offset",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "build_offsets",
+				"name": "stderr_offset",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "build_offsets",
+				"name": "build_offsets_deployment_id_deployments_id_fkey",
+				"nameExplicit": false,
+				"columns": ["deployment_id"],
+				"schemaTo": "public",
+				"tableTo": "deployments",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "build_offsets",
+				"name": "build_offsets_pkey",
+				"columns": ["deployment_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		}
+	]
+}

@@ -100,8 +100,14 @@ test(
 						position: { column: 1, row: 1 },
 					}),
 				),
+				yield* Effect.flip(
+					bob.client.RenameProject({ projectId, name: "mine" }),
+				),
+				yield* Effect.flip(bob.client.DeleteProject({ projectId })),
 			];
 			expect(errors.map(({ _tag }) => _tag)).toEqual([
+				"NotFound",
+				"NotFound",
 				"NotFound",
 				"NotFound",
 				"NotFound",
@@ -243,6 +249,63 @@ test(
 			expect(desired?.workloads).toMatchObject([
 				{ port: 8080, environment: { PORT: "8080" } },
 			]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"a deleted project stops its apps",
+	() =>
+		Effect.gen(function* () {
+			const { client, projectId } = yield* signIn("frank");
+			const live = yield* Live;
+			const id = "runs-the-deleted-project";
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					const [member] = yield* db
+						.select()
+						.from(members)
+						.where(eq(members.userId, "frank"));
+					yield* db.insert(servers).values({
+						id,
+						organizationId: member?.organizationId ?? "",
+						name: id,
+						status: "online",
+						credentialHash: id,
+					});
+				}),
+			);
+			yield* client.AddDatabase({ projectId, engine: "postgres" });
+			const before = yield* live.read(findDesired(id));
+			expect(before?.workloads).toHaveLength(1);
+
+			yield* client.DeleteProject({ projectId });
+			const after = yield* live.read(findDesired(id));
+			expect(after?.workloads).toEqual([]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"a repo that can’t be deployed leaves no project behind",
+	() =>
+		Effect.gen(function* () {
+			const { client } = yield* signIn("grace");
+			const readOrganization = client.Session({}).pipe(
+				Stream.take(1),
+				Stream.runCollect,
+				Effect.map(([session]) => session?.organizations[0]),
+			);
+			const before = yield* readOrganization;
+			const error = yield* Effect.flip(
+				client.CreateProject({
+					organizationId: before?.id ?? "",
+					start: { _tag: "Repo", repo: "grace/app" },
+				}),
+			);
+			expect(error._tag).toBe("Unavailable");
+			expect(yield* readOrganization).toEqual(before);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

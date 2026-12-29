@@ -19,12 +19,13 @@ const findPreview = Effect.fn("findPreview")(function* (serviceId: string) {
 
 export const PreviewHttp = HttpRouter.use((router) =>
 	Effect.gen(function* () {
-		const auth = yield* BetterAuth;
+		const betterAuth = yield* BetterAuth;
 		const live = yield* Live;
 
 		yield* router.add("GET", "/api/previews/:serviceId", ({ headers }) =>
 			Effect.gen(function* () {
 				const { serviceId = "" } = yield* HttpRouter.params;
+				const auth = yield* betterAuth.current;
 				const session = yield* Effect.tryPromise(() =>
 					auth.api.getSession({ headers: new Headers(headers) }),
 				);

@@ -23,11 +23,16 @@ import {
 	DeploymentLogsLive,
 	DeploymentsLive,
 } from "./deployments/deployments-live";
+import { StuckDeployments } from "./deployments/fail-stuck";
+import { StrandedDeployments } from "./deployments/move-stranded";
 import { Cloudflare } from "./domains/cloudflare";
 import { DomainChecks } from "./domains/domain-checks";
 import { DomainsLive } from "./domains/domains-live";
 import { PublishDomainLive } from "./domains/publish-domain";
 import { MovedDeployments } from "./domains/retire-moved";
+import { GitHubApp } from "./github/github-app";
+import { GitHubClient } from "./github/github-client";
+import { GitHubHttp } from "./github/github-http";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
 import { PreviewHttp } from "./previews/preview-http";
@@ -36,6 +41,7 @@ import { ProjectsLive } from "./projects/projects-live";
 import { GitHub } from "./repos/github";
 import { ReadRepoLive } from "./repos/read-repo";
 import { ReposLive } from "./repos/repos-live";
+import { CheckHostnameLive } from "./servers/check-hostname";
 import { ServerOffersLive, ServersLive } from "./servers/servers-live";
 import { SessionLive } from "./session/session-live";
 
@@ -62,6 +68,7 @@ const Rpc = RpcServer.layerHttp({
 
 const Http = HttpApiBuilder.layer(Api).pipe(
 	Layer.provide([HealthHttp, RegisterHttp]),
+	HttpRouter.provideRequest(Layer.merge(CheckHostnameLive, BuildImageLive)),
 );
 
 export const Routes = Layer.mergeAll(
@@ -70,22 +77,22 @@ export const Routes = Layer.mergeAll(
 	InstallHttp,
 	DashboardHttp,
 	DaemonSocket.pipe(HttpRouter.provideRequest(PublishDomainLive)),
-	ImageHttp,
+	Layer.mergeAll(GitHubHttp, ImageHttp).pipe(Layer.provide(BuildImageLive)),
 	ImageCleanup,
 	OfflineServers,
 	MovedDeployments,
+	StrandedDeployments,
+	StuckDeployments,
 	DomainChecks,
 	PurgeDeleted,
 	PreviewHttp,
 	Previews,
 	Rpc,
 ).pipe(
-	Layer.provide([
-		BetterAuth.layer,
-		GitHub.layer,
-		Builder.layer,
-		Cloudflare.layer,
-	]),
+	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer]),
+	Layer.provide(GitHubClient.layer),
+	Layer.provide(BetterAuth.layer),
+	Layer.provide(GitHubApp.layer),
 	Layer.provide(Database),
 	Layer.provide([FetchHttpClient.layer, BunServices.layer]),
 );

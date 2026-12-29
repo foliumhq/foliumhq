@@ -33,11 +33,17 @@ export function ConfirmDialog<M, C extends View.Children<M>>(
 		isOpen: true,
 		onRequestClose,
 		children: [
-			h.div.class("dialog-confirm").children(
-				...children,
-				error !== null &&
-					h.p.class("dialog-error").attr("role", "alert").children(error),
+			...children,
+			error !== null &&
+				h.p.class("form-error").attr("role", "alert").children(error),
+			h.div.class("dialog-actions").children(
 				Button(h, {
+					variant: "outline",
+					size: "sm",
+					onPress: onRequestClose,
+				}).children("Cancel"),
+				Button(h, {
+					variant: "destructive",
 					size: "sm",
 					disabled: isRunning,
 					onPress: onConfirm,

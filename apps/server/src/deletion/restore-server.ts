@@ -3,6 +3,7 @@ import { and, arrayContains, eq, getTableColumns } from "drizzle-orm";
 import { Effect } from "effect";
 import { servers } from "../db/deploy-tables";
 import { services } from "../db/project-tables";
+import { getFreeServerName } from "../servers/get-free-server-name";
 import { restoreService } from "./restore-service";
 
 export const restoreServer = Effect.fn("restoreServer")(function* (
@@ -19,9 +20,18 @@ export const restoreServer = Effect.fn("restoreServer")(function* (
 				arrayContains(services.serverIds, [serverId]),
 			),
 		);
+	const [server] = yield* db
+		.select()
+		.from(servers)
+		.where(eq(servers.id, serverId));
+	if (server === undefined) return;
+	const { organizationId, name } = server;
 	yield* db
 		.update(servers)
-		.set({ purgeAt: null })
+		.set({
+			name: yield* getFreeServerName(organizationId, name),
+			purgeAt: null,
+		})
 		.where(eq(servers.id, serverId));
 	for (const service of deletedTogether) yield* restoreService(service);
 });

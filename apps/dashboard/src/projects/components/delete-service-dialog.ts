@@ -65,11 +65,13 @@ const DeleteServiceDialogNoDeps = Html.component({
 			onConfirm: DeleteServiceDialogMessage.ClickedDelete(),
 			onRequestClose: DeleteServiceDialogMessage.RequestedCloseDialog(),
 			children: [
-				h.p(
-					isForGood
-						? `You won’t be able to get ${lost} back.`
-						: `It stops now. For 7 days you can restore it from Add, with its ${kept}.`,
-				),
+				h.p
+					.class("dialog-text")
+					.children(
+						isForGood
+							? `You won’t be able to get ${lost} back.`
+							: `It stops now. For 7 days you can restore it from Add, with its ${kept}.`,
+					),
 			],
 		});
 	},

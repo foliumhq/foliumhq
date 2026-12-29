@@ -28,18 +28,7 @@ import { checkPerson } from "../deletion/check-person";
 import { deleteServer } from "../deletion/delete-server";
 import { isOnServer } from "../deletion/is-on-server";
 import { restoreServer } from "../deletion/restore-server";
-
-const checkMember = Effect.fn("checkMember")(function* (id: string) {
-	const db = yield* Reader;
-	const user = yield* CurrentUser;
-	const [member] = yield* db
-		.select()
-		.from(members)
-		.where(and(eq(members.organizationId, id), eq(members.userId, user.id)));
-	if (member === undefined) {
-		return yield* new NotFound({ entity: "organization", id });
-	}
-});
+import { checkMember } from "../projects/find-owned";
 
 const findServer = Effect.fn("findServer")(function* (
 	id: string,
@@ -88,6 +77,36 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 		return {
 			command: `curl -fsSL ${apiUrl.origin}/install | sh -s -- ${token}`,
 		};
+	}),
+	RenameServer: Effect.fn("RenameServer")(function* ({
+		serverId,
+		name: input,
+	}) {
+		const db = yield* Writer;
+		const { organizationId } = yield* findServer(serverId, isActive);
+		const name = input.trim();
+		if (name === "" || name.length > 63) {
+			return yield* new Unavailable({
+				message: "Type a name with 1 to 63 characters",
+			});
+		}
+		const namesakes = yield* db
+			.select()
+			.from(servers)
+			.where(
+				and(
+					eq(servers.organizationId, organizationId),
+					eq(servers.name, name),
+					isActive,
+					ne(servers.id, serverId),
+				),
+			);
+		if (namesakes.length > 0) {
+			return yield* new Unavailable({
+				message: `You already have a server called ${name}`,
+			});
+		}
+		yield* db.update(servers).set({ name }).where(eq(servers.id, serverId));
 	}),
 	ServerServices: Effect.fn("ServerServices")(function* ({ serverId }) {
 		const db = yield* Reader;

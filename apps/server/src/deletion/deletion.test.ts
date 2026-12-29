@@ -15,6 +15,7 @@ import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
 import { buildImage } from "../builds/build-image";
 import { findDesired } from "../daemon/find-desired";
+import { handleReport } from "../daemon/handle-report";
 import { hashToken } from "../daemon/hash-token";
 import { registerServer } from "../daemon/register-server";
 import { members, users } from "../db/auth-tables";
@@ -23,8 +24,10 @@ import { deployments, installTokens, servers } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { Cloudflare } from "../domains/cloudflare";
+import { publishDomain } from "../domains/publish-domain";
 import { ProjectsLive } from "../projects/projects-live";
 import { readRepo } from "../repos/read-repo";
+import { checkHostname } from "../servers/check-hostname";
 import { ServersLive } from "../servers/servers-live";
 import { purgeDeleted } from "./purge-deleted";
 
@@ -92,6 +95,14 @@ const Workers = Layer.mergeAll(
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),
+	publishDomain.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	checkHostname.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
 );
 
 const Server = Layer.mergeAll(
@@ -99,7 +110,7 @@ const Server = Layer.mergeAll(
 	ServersLive,
 	Cloudflare.layer.pipe(Layer.provide(Http)),
 ).pipe(
-	Layer.provide(Workers),
+	Layer.provideMerge(Workers),
 	Layer.provideMerge(Database),
 	Layer.provide(Config),
 );
@@ -148,11 +159,16 @@ const signIn = Effect.fn(function* (id: string) {
 					}),
 				});
 				const [server] = yield* db
-					.update(servers)
-					.set({ status: "online" })
-					.where(eq(servers.credentialHash, hashToken(credential)))
-					.returning();
-				return { id: "", credentialHash: "", ...server };
+					.select()
+					.from(servers)
+					.where(eq(servers.credentialHash, hashToken(credential)));
+				const { id, credentialHash } = {
+					id: "",
+					credentialHash: "",
+					...server,
+				};
+				yield* handleReport(id, { _tag: "Load", freePercent: 50 });
+				return { id, credentialHash };
 			}),
 		);
 	const person = yield* connect(false);
@@ -309,7 +325,7 @@ test(
 );
 
 test(
-	"installing again brings the same server back, and only in its own organization",
+	"installing again brings the same server and its databases back, and only in its own organization",
 	() =>
 		Effect.gen(function* () {
 			const live = yield* Live;
@@ -327,7 +343,6 @@ test(
 			expect(elsewhere.id).not.toBe(serverId);
 			const returned = yield* carol.install("carol-2", credentialHash);
 			expect(returned.id).toBe(serverId);
-			yield* person.RestoreService({ serviceId });
 			expect(yield* live.read(findDesired(serverId))).toMatchObject({
 				workloads: [{ serviceId }],
 			});

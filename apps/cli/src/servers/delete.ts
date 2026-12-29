@@ -4,12 +4,13 @@ import { Argument, Command, Flag } from "effect/cli";
 import { CliFailure } from "../cli-failure";
 import { Folium, readNow } from "../folium";
 import { Output } from "../output";
-import { openProject, projectFlag } from "../projects/open-project";
+import { findOrganization } from "../projects/find-organization";
+import { projectFlag } from "../projects/open-project";
 import { findServer } from "./find-server";
 
 const outcomes: Record<ServerService["outcome"], string> = {
 	deleted: "Deleted with it, because their data is only there",
-	moves: "Moved to another server",
+	moves: "Restarted on another server",
 	waits: "Stopped until another server is online",
 };
 
@@ -43,7 +44,7 @@ export const deleteServer = Command.make(
 	}) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { organizationId } = yield* openProject(wanted);
+		const organizationId = yield* findOrganization(wanted);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
 		const { id, name } = yield* findServer(servers, server);
 		const services = yield* readNow(folium.ServerServices({ serverId: id }));

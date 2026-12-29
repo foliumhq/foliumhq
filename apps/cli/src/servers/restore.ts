@@ -6,7 +6,8 @@ import { Folium, readNow } from "../folium";
 import { formatDay } from "../format-day";
 import { formatTable } from "../format-table";
 import { Output } from "../output";
-import { openProject, projectFlag } from "../projects/open-project";
+import { findOrganization } from "../projects/find-organization";
+import { projectFlag } from "../projects/open-project";
 
 export const restoreServer = Command.make(
 	"restore",
@@ -22,7 +23,7 @@ export const restoreServer = Command.make(
 	Effect.fn("servers.restore")(function* ({ server, project: wanted }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { organizationId } = yield* openProject(wanted);
+		const organizationId = yield* findOrganization(wanted);
 		const deleted = yield* readNow(folium.DeletedServers({ organizationId }));
 		if (Option.isNone(server)) {
 			return yield* output.print(

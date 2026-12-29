@@ -54,6 +54,9 @@ pub fn load_credential(url: &str, state_dir: &str) -> Result<String> {
     let registration = ProtocolRegistration {
         token: token.clone(),
         credential: pending.clone(),
+        vendor: fs::read_to_string("/sys/class/dmi/id/sys_vendor")
+            .ok()
+            .map(|vendor| vendor.trim().into()),
         hostname: System::host_name().unwrap_or("server".into()),
         cpus: system.cpus().len() as i64,
         memory_megabytes: (system.total_memory() / 1024 / 1024) as i64,

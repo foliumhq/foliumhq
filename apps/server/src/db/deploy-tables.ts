@@ -85,6 +85,7 @@ export const deployments = snakeCase.table(
 		serverId: text().references(() => servers.id, { onDelete: "set null" }),
 		image: text(),
 		port: integer(),
+		startCommand: text(),
 		commit: jsonb().$type<Deployment["commit"]>(),
 		status: text()
 			.$type<Deployment["status"] | "replaced">()
@@ -112,6 +113,15 @@ export const deploymentLogs = snakeCase.table(
 	},
 	(table) => [index().on(table.deploymentId, table.line)],
 );
+
+export const buildOffsets = snakeCase.table("build_offsets", {
+	deploymentId: text()
+		.primaryKey()
+		.references(() => deployments.id, { onDelete: "cascade" }),
+	sandboxId: text().notNull(),
+	stdoutOffset: integer().notNull(),
+	stderrOffset: integer().notNull(),
+});
 
 export const imports = snakeCase.table(
 	"imports",

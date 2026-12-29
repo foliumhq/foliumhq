@@ -1,9 +1,9 @@
-import type { DatabaseEngine, DeletedService } from "@foliumhq/api/project";
+import type { DatabaseEngine } from "@foliumhq/api/project";
 import type { Repo } from "@foliumhq/api/repo";
-import { Button } from "@foliumhq/ui/components/button";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { StatusDot } from "@foliumhq/ui/components/status-dot";
 import { DateTime } from "effect";
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
 import {
@@ -11,46 +11,43 @@ import {
 	Database,
 	FolderGit2,
 	Layers,
+	Lock,
+	Plus,
 	Search,
-	Trash2,
 } from "lucide";
-import { formatDay } from "#components/format-day";
-import { serviceIcons } from "./service-icons";
 
 const databases = [
 	{ engine: "postgres", label: "Postgres", icon: Database },
 	{ engine: "redis", label: "Redis", icon: Layers },
 ] as const;
 
-export type RepoPaletteProps<M> = {
+export type RepoPaletteProps<M, Children> = {
 	search: string;
 	repos: ReadonlyArray<Repo> | null;
+	connectUrl: string | null;
 	reposError: string | null;
 	reading: string | null;
-	deleted: ReadonlyArray<DeletedService>;
 	onUpdateSearch: (search: string) => M;
 	onSubmitSearch: M;
 	onPressRepo: (repo: string) => M;
 	onPressDatabase: (engine: DatabaseEngine) => M;
-	onPressRestore: (serviceId: string) => M;
-	onPressPurge: (service: DeletedService) => M;
+	children: Children;
 };
 
-export function RepoPalette<M>(
+export function RepoPalette<M, Children extends View.Children<M>>(
 	h: Html.H<M>,
 	{
 		search,
 		repos,
+		connectUrl,
 		reposError,
 		reading,
-		deleted,
 		onUpdateSearch,
 		onSubmitSearch,
 		onPressRepo,
 		onPressDatabase,
-		onPressRestore,
-		onPressPurge,
-	}: RepoPaletteProps<M>,
+		children,
+	}: RepoPaletteProps<M, Children>,
 ) {
 	if (reading !== null) {
 		return h.section
@@ -89,44 +86,27 @@ export function RepoPalette<M>(
 							onUpdate: ({ value }) => onUpdateSearch(value),
 						}),
 					),
-				h.ul.class("palette-rows").children(
-					deleted.map((service) =>
-						h.li
-							.key(service.id)
-							.class("palette-row palette-deleted")
-							.children(
-								Icon(h, { icon: serviceIcons[service.kind] }),
-								service.name,
-								h.small(`Deleted, kept until ${formatDay(service.purgeAt)}`),
-								Button(h, {
-									variant: "outline",
-									size: "sm",
-									onPress: onPressRestore(service.id),
-								})
-									.attr("aria-label", `Restore ${service.name}`)
-									.children("Restore"),
-								Button(h, {
-									variant: "ghost",
-									size: "icon",
-									onPress: onPressPurge(service),
-								})
-									.attr("aria-label", `Delete ${service.name} for good`)
-									.children(Icon(h, { icon: Trash2 })),
-							),
-					),
-				),
+				...children,
 				h.div
 					.class("palette-rows")
 					.attr("aria-busy", `${repos === null && reposError === null}`)
 					.children(
-						repos?.map(({ fullName, language, pushedAt }) =>
+						repos === null &&
+							reposError === null &&
+							["58%", "44%", "52%", "38%"].map((width) =>
+								h.div
+									.key(width)
+									.class("palette-row loading")
+									.style({ "--width": width }),
+							),
+						repos?.map(({ fullName, language, pushedAt, isPrivate }) =>
 							h.button
 								.key(fullName)
 								.class("palette-row")
 								.attr("type", "button")
 								.on("click", onPressRepo(fullName))
 								.children(
-									Icon(h, { icon: FolderGit2 }),
+									Icon(h, { icon: isPrivate ? Lock : FolderGit2 }),
 									fullName,
 									h.small(language),
 									h.time.children(
@@ -142,6 +122,12 @@ export function RepoPalette<M>(
 							h.p.class("palette-empty").children("No repo matches."),
 						reposError !== null &&
 							h.p.class("palette-empty").children(reposError),
+						connectUrl !== null &&
+							h.a
+								.key("connect")
+								.class("palette-row")
+								.attrs({ href: connectUrl, rel: "external" })
+								.children(Icon(h, { icon: Plus }), "Add repos from GitHub"),
 					),
 				h.div.class("palette-rows").children(
 					databases.map(({ engine, label, icon }) =>

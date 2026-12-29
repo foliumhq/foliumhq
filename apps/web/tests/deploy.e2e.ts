@@ -13,9 +13,9 @@ test("a first deploy goes from a repo to a live site with its own domain", async
 	).toBeVisible({ timeout: 30_000 });
 
 	await screen.getByRole("button", /^site Live/).tap();
-	await screen.getByRole("button", "Add your domain").tap();
+	await screen.getByRole("tab", "Domains").tap();
 	await screen.getByRole("textbox", "Domain").fill("example.com");
-	await screen.getByRole("button", "Add").tap();
+	await screen.getByRole("button", "Add domain").tap();
 	await screen.getByRole("button", "Connect Cloudflare").tap();
 	await expect(
 		screen.getByRole("button", /^site Live example\.com/),
@@ -41,23 +41,35 @@ test("a visitor opens the workspace, redeploys a service and goes back", async (
 	await expect(screen.getByRole("button", "Open workspace")).toBeVisible();
 });
 
+test("a renamed server keeps its new name everywhere", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", "3 servers").tap();
+	await screen.getByRole("textbox", "Rename app-1").fill("tokyo");
+	await screen.getByRole("button", "Close").tap();
+	await expect(screen.getByRole("button", "Servers for web")).toContainText(
+		"tokyo",
+	);
+});
+
 test("saved variables redeploy the app and are there next time", async ({
 	app,
 	screen,
 }) => {
 	await app.open("/p/storefront");
 	await screen.getByRole("button", /^api Live/).tap();
-	await screen.getByRole("button", "Variables").tap();
-	await screen
-		.getByRole("textbox", "Variables")
-		.fill("DATABASE_URL=postgres://db/store\nLOG_LEVEL=info");
+	await screen.getByRole("tab", "Variables").tap();
+	await screen.getByRole("textbox", "Name").fill("STRIPE_KEY");
+	await screen.getByRole("textbox", "Value").fill("sk_test_51N");
 	await screen.getByRole("button", "Save and redeploy").tap();
 	await expect(screen.getByRole("button", /^api Building/)).toBeVisible();
 
-	await screen.getByRole("button", "Variables").tap();
-	await expect(screen.getByRole("textbox", "Variables")).toHaveValue(
-		"DATABASE_URL=postgres://db/store\nLOG_LEVEL=info",
-	);
+	await screen.getByRole("tab", "Deployments").tap();
+	await screen.getByRole("tab", "Variables").tap();
+	await screen.getByRole("button", "STRIPE_KEY").tap();
+	await expect(screen.getByRole("textbox", "Value")).toHaveValue("sk_test_51N");
 });
 
 test("a deleted database and a deleted server come back", async ({
@@ -66,7 +78,7 @@ test("a deleted database and a deleted server come back", async ({
 }) => {
 	await app.open("/p/storefront");
 	await screen.getByRole("button", /^redis Live/).tap();
-	await screen.getByRole("button", "Delete").tap();
+	await screen.getByRole("button", "Delete redis").tap();
 	await screen
 		.getByRole("dialog", "Delete redis?")
 		.getByRole("button", "Delete")

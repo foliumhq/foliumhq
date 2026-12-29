@@ -8,7 +8,6 @@ import { Mount } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
 import type { CanvasCard, Screen } from "./canvas-layout";
 import { ServerMenu } from "./server-menu";
-import { ServiceActions } from "./service-actions";
 import { ServiceCard } from "./service-card";
 import { ServiceWires } from "./service-wires";
 
@@ -30,10 +29,6 @@ export type ServiceCanvasProps<M> = {
 	onPressAutomatic: M;
 	onPressServer: (serverId: string) => M;
 	onPressAddServer: M;
-	onPressAddDomain: M;
-	onPressVariables: M;
-	onPressRedeploy: M;
-	onPressDelete: M;
 	onPressBackground: M;
 	onZoomIn: M;
 	onZoomOut: M;
@@ -68,10 +63,6 @@ export function ServiceCanvas<M>(
 		onPressAutomatic,
 		onPressServer,
 		onPressAddServer,
-		onPressAddDomain,
-		onPressVariables,
-		onPressRedeploy,
-		onPressDelete,
 		onPressBackground,
 		onZoomIn,
 		onZoomOut,
@@ -91,8 +82,6 @@ export function ServiceCanvas<M>(
 	});
 	const menuService = project.services.find(({ id }) => id === menuServiceId);
 	const menuNode = cards.get(menuServiceId ?? "");
-	const selected = project.services.find(({ id }) => id === selectedServiceId);
-	const selectedNode = cards.get(selectedServiceId ?? "");
 	const rows = [...cards.values()].map(({ y }) => y);
 	const lastRow = Math.max(...rows);
 	const hasRoomAbove = lastRow > Math.min(...rows);
@@ -124,18 +113,6 @@ export function ServiceCanvas<M>(
 				onPressAutomatic,
 				onPressServer,
 				onPressAdd: onPressAddServer,
-			}),
-		menuService === undefined &&
-			selected !== undefined &&
-			selectedNode !== undefined &&
-			ServiceActions(h, {
-				service: selected,
-				node: selectedNode,
-				isAbove: hasRoomAbove && selectedNode.y === lastRow,
-				onAddDomain: onPressAddDomain,
-				onOpenVariables: onPressVariables,
-				onRedeploy: onPressRedeploy,
-				onDelete: onPressDelete,
 			}),
 	);
 

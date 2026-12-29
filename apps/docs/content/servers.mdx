@@ -33,7 +33,17 @@ Each install token works once and expires after 24 hours. Check connection statu
 folium servers list
 ```
 
-The server registers its hostname, CPU count, and total memory, then transitions from **Connecting** to **Online**.
+The server registers its hostname, hardware vendor, CPU count, and total memory, then transitions from **Connecting** to **Online**.
+
+## Naming a server
+
+A server is named after its hostname. AWS hostnames, `localhost`, and plain numbers are replaced with the host's name, like `aws` or `hetzner`, or `server` when Folium can't tell.
+
+To rename it, click its name in the **Servers** dialog, or run:
+
+```bash
+folium servers rename aws tokyo-1
+```
 
 ## What gets installed
 
@@ -62,7 +72,7 @@ Once connected, `foliumd` manages these Docker resources on the machine:
 
 `foliumd` sends the server's available memory percentage every 10 seconds over its WebSocket connection and checks its public IPv4 address every 10 minutes.
 
-If Folium receives no heartbeat from a server for 30 seconds, the server status changes to **Offline**. Losing the connection to Folium doesn't stop the services on that machine. Folium doesn't move them to another server by itself. Pending deployments wait until an eligible server is **Online**.
+If Folium receives no heartbeat from a server for 30 seconds, the server status changes to **Offline**. Losing the connection to Folium doesn't stop the services on that machine, and Folium doesn't move live services to another server by itself. If a deployment is still in progress when its server goes offline, after 5 minutes Folium moves it to another online server (for services with automatic placement and no volume) or leaves it waiting for an eligible server to come **Online**.
 
 ## Placement and moving a service
 
@@ -88,7 +98,7 @@ Leave out the server name to switch back to automatic placement:
 folium move api
 ```
 
-Moving a service starts a new deployment on the target server. A repo service is built again from the latest commit on its default branch. If the service has a domain, the old server keeps serving traffic until the domain switches over:
+Moving a service starts a new deployment on the target server. A repo service is built again from the latest commit on its branch. If the service has a domain, the old server keeps serving traffic until the domain switches over:
 
 - Free Folium addresses retire the old deployment 6 minutes after the address is live on the new server.
 - Custom domains reset to **Waiting for DNS** with the new server's IP, and retire the old deployment 1 hour after the domain is live on the new server.
@@ -103,9 +113,9 @@ Moving a service starts a new deployment on the target server. A repo service is
 
 In the **Servers** dialog, click the bin next to a server, or run `folium servers delete`. Folium shows what runs on it first:
 
-- **Apps and images** move to another online server, or wait until there is one.
+- **Apps and images** stop, then start on another online server, or wait until there is one. An app from a repo is built again first, so it's down until that finishes.
 - **Databases** are deleted with the server, because their data is only there.
 
 The server stops running your services, and its volumes stay on its disk. For 7 days you can restore it, with its databases, from the same dialog or with `folium servers restore`. After that, Folium forgets it and can no longer remove what is on the machine.
 
-To connect the machine again, run a new install command on it. Within the 7 days it comes back as the same server, and you can then restore its databases from **Add**. Later, it's a new server.
+To connect the machine again, run a new install command on it. Within the 7 days it comes back as the same server, with its databases. Later, it's a new server.

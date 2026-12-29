@@ -51,3 +51,15 @@ export const findService = (id: string) =>
 
 export const findDeletedService = (id: string) =>
 	findServiceWhere(id, gt(services.purgeAt, sql`now()`));
+
+export const checkMember = Effect.fn("checkMember")(function* (id: string) {
+	const db = yield* Reader;
+	const user = yield* CurrentUser;
+	const [member] = yield* db
+		.select()
+		.from(members)
+		.where(and(eq(members.organizationId, id), eq(members.userId, user.id)));
+	if (member === undefined) {
+		return yield* new NotFound({ entity: "organization", id });
+	}
+});
