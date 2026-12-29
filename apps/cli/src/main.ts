@@ -26,6 +26,7 @@ import { login } from "./session/login";
 import { logout } from "./session/logout";
 import { whoami } from "./session/whoami";
 import { toFailure } from "./to-failure";
+import { connect } from "./variables/connect";
 import { env } from "./variables/env";
 
 const folium = Command.make("folium").pipe(
@@ -46,7 +47,16 @@ const folium = Command.make("folium").pipe(
 		},
 		{
 			group: "Configure",
-			commands: [projects, env, settings, domains, repos, servers, move],
+			commands: [
+				projects,
+				connect,
+				env,
+				settings,
+				domains,
+				repos,
+				servers,
+				move,
+			],
 		},
 		{ group: "Account", commands: [login, logout, whoami] },
 		{ group: "Agents", commands: [agent, api] },

@@ -33,7 +33,7 @@ Run the same install command again to update.
 Common flags shared across project commands:
 
 - `--project <name-or-id>`, `-p <name-or-id>`: Select a project. Only needed when your account has more than one project.
-- `--wait` / `--no-wait`: Commands that start a deployment (`deploy`, `add`, `redeploy`, `restore`, `move`, `settings`, `env set`, `env remove`, `env push`) wait until all affected services are live or failed by default. Pass `--no-wait` to return immediately.
+- `--wait` / `--no-wait`: Commands that start a deployment (`deploy`, `add`, `redeploy`, `restore`, `connect`, `move`, `settings`, `env set`, `env remove`, `env push`) wait until all affected services are live or failed by default. Pass `--no-wait` to return immediately.
 
 Credentials are stored with mode `0600` at `$XDG_CONFIG_HOME/folium/credentials.json` (default `~/.config/folium/credentials.json`).
 
@@ -73,7 +73,9 @@ folium logs api
 
 | Command                                    | What it does                                                                                       |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `folium connect <service> <database>`      | Give an app a database's address, and redeploy it.                                                 |
 | `folium env list <service>`                | List variable names, without their values. Alias: `ls`.                                            |
+| `folium env references <service>`          | List what a service can use from the others in its project.                                        |
 | `folium env set <service> <NAME=value...>` | Set one or more variables, and redeploy.                                                           |
 | `folium env remove <service> <name...>`    | Remove one or more variables, and redeploy. Alias: `rm`.                                           |
 | `folium env pull <service> [<file>]`       | Save the variables to a file, `.env` by default. `--force` replaces the file.                      |

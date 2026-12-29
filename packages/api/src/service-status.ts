@@ -53,7 +53,7 @@ export function getProgressLabel(
 			return "Building";
 		case "deploy":
 			return deployment.deploy.status === "waiting"
-				? "Waiting for a server"
+				? `Waiting for ${deployment.deploy.where ?? "a server"}`
 				: `Deploying to ${deployment.deploy.where}`;
 		case "start":
 			return "Starting";

@@ -11,12 +11,16 @@ import { projects, services } from "../db/project-tables";
 import { checkPerson } from "../deletion/check-person";
 import { deleteServices } from "../deletion/delete-services";
 import { restoreService } from "../deletion/restore-service";
-import { startDeployment } from "../deployments/start-deployment";
+import { placeDeployments } from "../deployments/place-deployments";
+import { redeployCurrent } from "../deployments/redeploy-current";
 import { addDatabase } from "./add-database";
 import { addService } from "./add-service";
+import { checkChange } from "./check-change";
+import { connectDatabase } from "./connect-database";
 import { createProject } from "./create-project";
 import { deployRepo } from "./deploy-repo";
 import { editVariables } from "./edit-variables";
+import { findCircle } from "./find-circle";
 import {
 	checkMember,
 	findDeletedService,
@@ -24,7 +28,9 @@ import {
 	findService,
 } from "./find-owned";
 import { parseVariables } from "./parse-variables";
+import { canMove, findProjectServices } from "./prepare-service";
 import { readProjects } from "./read-projects";
+import { getOfferedNames, toReference } from "./resolve-variables";
 import { saveSettings } from "./save-settings";
 import { saveVariables } from "./save-variables";
 
@@ -121,14 +127,25 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 					"Moving a database isn’t ready yet. Its data would stay behind",
 			});
 		}
-		yield* db
-			.update(services)
-			.set({
-				isPlacementAutomatic: isAutomatic,
-				serverIds: hasData && isLeaving ? service.serverIds : [...serverIds],
-			})
-			.where(eq(services.id, serviceId));
-		yield* startDeployment(serviceId);
+		const placement = {
+			isPlacementAutomatic: isAutomatic,
+			serverIds: hasData && isLeaving ? service.serverIds : [...serverIds],
+		};
+		const before = yield* findProjectServices(service.projectId);
+		const { circle } = yield* findCircle(service, before);
+		const together = isAutomatic ? [] : circle.filter(canMove);
+		const moved = [
+			{ ...service, ...placement },
+			...together.map((other) => ({ ...other, serverIds: [...serverIds] })),
+		];
+		yield* checkChange(before, moved);
+		for (const { id, isPlacementAutomatic, serverIds } of moved) {
+			yield* db
+				.update(services)
+				.set({ isPlacementAutomatic, serverIds })
+				.where(eq(services.id, id));
+		}
+		for (const { id } of moved) yield* redeployCurrent(id);
 		return { hasChanged: true };
 	}),
 	SetSettings: Effect.fn("SetSettings")(function* ({
@@ -161,6 +178,24 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		const variables = yield* editVariables(service.variables, set, remove);
 		return yield* saveVariables(service, variables);
 	}),
+	References: Effect.fn("References")(function* ({ serviceId }) {
+		const { projectId } = yield* findService(serviceId);
+		const project = yield* findProjectServices(projectId);
+		const others = project.filter(({ id }) => id !== serviceId);
+		return others
+			.toSorted(
+				(a, b) => Number(b.kind === "database") - Number(a.kind === "database"),
+			)
+			.flatMap((service) =>
+				getOfferedNames(service).map((variable) => ({
+					service: service.name,
+					variable,
+					reference: toReference(service.name, variable),
+				})),
+			);
+	}),
+	ConnectDatabase: ({ serviceId, databaseId }) =>
+		connectDatabase(serviceId, databaseId),
 	MoveService: Effect.fn("MoveService")(function* ({ serviceId, position }) {
 		const db = yield* Writer;
 		yield* findService(serviceId);
@@ -186,8 +221,10 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		);
 	}),
 	DeleteService: Effect.fn("DeleteService")(function* ({ serviceId }) {
-		yield* findService(serviceId);
+		const { projectId } = yield* findService(serviceId);
+		const { organizationId } = yield* findProject(projectId);
 		yield* deleteServices([serviceId]);
+		yield* placeDeployments(organizationId);
 	}),
 	RestoreService: Effect.fn("RestoreService")(function* ({ serviceId }) {
 		return yield* restoreService(yield* findDeletedService(serviceId));

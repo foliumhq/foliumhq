@@ -29,6 +29,9 @@ const canRunOn = ({ placement, kind }: Service, { id, status }: Server) => {
 	return status === "online" && (!isPinned || placement.serverIds.includes(id));
 };
 
+const isWaitingFor = ({ deployment }: Service, { name, status }: Server) =>
+	status !== "online" && deployment?.deploy.where === name;
+
 const isIssuingAddress = ({ domains }: Service) =>
 	domains.some(({ isFolium, status }) => isFolium && status === "issuing");
 
@@ -56,7 +59,9 @@ const checkServers = Effect.fn("checkServers")(function* (
 	const folium = yield* Folium;
 	const servers = yield* readNow(folium.Servers({ organizationId }));
 	const stuck = waiting.filter(
-		(service) => !servers.some((server) => canRunOn(service, server)),
+		(service) =>
+			!servers.some((server) => canRunOn(service, server)) ||
+			servers.some((server) => isWaitingFor(service, server)),
 	);
 	if (stuck.length === 0) return;
 	const names = stuck.map(({ name }) => name).join(", ");

@@ -76,12 +76,12 @@ That reads only `<folder>/package.json` and deploys that single app.
 
 ## How builds and ports work
 
-Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine with no runtime secrets attached. For a private repo, it gets a token that reads only that repo and is revoked right after the clone, before any of your code runs. The build has a 15-minute timeout, and the VM is deleted as soon as the image is fetched or the build fails. If Folium restarts during a build, it reconnects to the same VM and resumes the logs (or retries the build once if the VM is gone), and if a built image is lost before a server fetches it, Folium rebuilds the same commit automatically.
+Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine, which gets the service's variables. For a private repo, it also gets a token that reads only that repo and is revoked right after the clone, before any of your code runs. The build has a 15-minute timeout, and the VM is deleted as soon as the image is fetched or the build fails. If Folium restarts during a build, it reconnects to the same VM and resumes the logs (or retries the build once if the VM is gone), and if a built image is lost before a server fetches it, Folium rebuilds the same commit automatically.
 
 - With a root `Dockerfile` (and no generated workspace build/start commands), Folium runs `docker buildx build`.
 - Otherwise, Folium prepares a build plan with Railpack and builds it with BuildKit. Development dependencies are left out of the final image.
 
-Runtime [variables](/variables) are injected when the container starts on your server, not during the build.
+See [Variables in builds](/variables#variables-in-builds) for how a build reads them.
 
 ### Ports
 

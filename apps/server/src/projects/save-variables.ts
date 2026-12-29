@@ -1,38 +1,36 @@
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Writer } from "@foliumhq/live/live";
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { deployments } from "../db/deploy-tables";
 import { services } from "../db/project-tables";
-import { startDeployment } from "../deployments/start-deployment";
+import { redeployAffected } from "../deployments/redeploy-affected";
+import { redeployCurrent } from "../deployments/redeploy-current";
+import { checkChange } from "./check-change";
 import { findBadLine } from "./parse-variables";
+import { findProjectServices } from "./prepare-service";
+import type { StoredService } from "./resolve-variables";
 
 export const saveVariables = Effect.fn("saveVariables")(function* (
-	{ id: serviceId, variables: saved }: typeof services.$inferSelect,
+	service: StoredService,
 	variables: string,
 ) {
 	const db = yield* Writer;
-	if (variables === saved) return { hasChanged: false };
+	if (variables === service.variables) {
+		return { hasChanged: false, redeployedIds: [] };
+	}
 	const badLine = findBadLine(variables);
 	if (badLine !== undefined) {
 		return yield* new Unavailable({
 			message: `“${badLine}” has no value. Write it like NAME=value`,
 		});
 	}
+	const before = yield* findProjectServices(service.projectId);
+	const after = yield* checkChange(before, [{ ...service, variables }]);
 	yield* db
 		.update(services)
 		.set({ variables })
-		.where(eq(services.id, serviceId));
-	const building = yield* db
-		.select()
-		.from(deployments)
-		.where(
-			and(
-				eq(deployments.serviceId, serviceId),
-				eq(deployments.status, "running"),
-				isNull(deployments.image),
-			),
-		);
-	if (building.length === 0) yield* startDeployment(serviceId);
-	return { hasChanged: true };
+		.where(eq(services.id, service.id));
+	yield* redeployCurrent(service.id);
+	const affected = yield* redeployAffected(before, after, service.id);
+	return { hasChanged: true, redeployedIds: [service.id, ...affected] };
 });

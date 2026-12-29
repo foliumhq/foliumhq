@@ -80,17 +80,19 @@ export const findDesired = Effect.fn("findDesired")(function* (
 
 	const workloads = rows.flatMap(
 		({
-			deployments: { id, image, status, privateHost, startCommand, ...built },
+			deployments: deployment,
 			services: service,
 			projects: { privateNetwork },
 		}) => {
+			const { id, image, status, privateHost, startCommand, variables } =
+				deployment;
 			if (image === null) return [];
 			const { name, projectId, volumePath } = service;
-			const port = built.port ?? service.port;
+			const port = deployment.port ?? service.port;
 			const isBuilt = service.source._tag === "Repo" && port !== null;
 			const environment = {
 				...service.environment,
-				...parseVariables(service.variables),
+				...(variables ?? parseVariables(service.variables)),
 				...(isBuilt && { PORT: `${port}` }),
 			};
 			const served = addresses.filter(

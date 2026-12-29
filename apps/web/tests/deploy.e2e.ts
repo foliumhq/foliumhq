@@ -103,3 +103,34 @@ test("a deleted database and a deleted server come back", async ({
 		timeout: 30_000,
 	});
 });
+
+test("connecting a database writes a reference, and typing one is completed", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^web Live/).tap();
+	await screen.getByRole("button", "Connect postgres").tap();
+	await expect(screen.getByRole("button", /^web Building/)).toBeVisible();
+	await expect(
+		screen.getByRole("button", "Connect postgres"),
+	).not.toBeVisible();
+
+	await screen.getByRole("tab", "Variables").tap();
+	const value = screen.getByRole("textbox", "Value");
+	await screen.getByRole("button", "DATABASE_URL").tap();
+	await expect(value).toHaveValue(`\${{postgres.DATABASE_URL}}`);
+
+	await screen.getByRole("button", "New variable").tap();
+	await screen.getByRole("textbox", "Name").fill("REDIS_URL");
+	await value.tap();
+	await expect(screen.getByRole("option").first()).toHaveText(
+		"redis REDIS_URL",
+	);
+	await value.fill(`http://\${{api.host`);
+	await value.press("Enter");
+	await expect(value).toHaveValue(`http://\${{api.PRIVATE_HOST}}`);
+	await expect(screen.getByRole("option").first()).not.toBeVisible();
+	await screen.getByRole("button", "Save and redeploy").tap();
+	await expect(screen.getByRole("button", "REDIS_URL")).toBeVisible();
+});

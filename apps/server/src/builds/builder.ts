@@ -56,6 +56,7 @@ type Build = {
 	readonly tag: string;
 	readonly plan: BuildPlan;
 	readonly startCommand: string | null;
+	readonly variables: Readonly<Record<string, string>>;
 };
 
 type Finish<E, R> = RunningBuild & {
@@ -111,7 +112,7 @@ const make = Effect.gen(function* () {
 
 	const startScript = Effect.fnUntraced(function* (
 		sandboxId: string,
-		{ repo, sha, cloneToken, tag, plan, startCommand }: Build,
+		{ repo, sha, cloneToken, tag, plan, startCommand, variables }: Build,
 	) {
 		yield* boat.getSandbox({ sandboxId }).pipe(
 			Effect.repeat({
@@ -120,11 +121,17 @@ const make = Effect.gen(function* () {
 			}),
 			Effect.timeout("1 minute"),
 		);
+		const buildVariables: Record<string, string> = Object.fromEntries(
+			Object.entries(variables)
+				.filter(([name]) => /^[a-z_]\w*$/i.test(name))
+				.map(([name, value]) => [`VARIABLE_${name}`, value]),
+		);
 		const started = yield* boat.executeSandboxCommand({
 			sandboxId,
 			command: buildScript,
 			detached: true,
 			env: {
+				...buildVariables,
 				REPO: repo,
 				SHA: sha,
 				CLONE_TOKEN: Option.match(cloneToken, {

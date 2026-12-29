@@ -16,6 +16,21 @@ import { domains } from "../db/domain-tables";
 import { previews } from "../db/preview-tables";
 import { connections, type projects, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
+import { findReferenced, type StoredService } from "./resolve-variables";
+
+const findConnections = (
+	project: ReadonlyArray<StoredService>,
+	links: ReadonlyArray<typeof connections.$inferSelect>,
+) =>
+	project.flatMap((service) => {
+		const linked = links
+			.filter(({ from }) => from === service.id)
+			.map(({ to }) => to);
+		const used = findReferenced(service, project).map(({ id }) => id);
+		return [...new Set([...linked, ...used])]
+			.filter((to) => to !== service.id && project.some(({ id }) => id === to))
+			.map((to) => ({ from: service.id, to }));
+	});
 
 export const readProjects = Effect.fn("readProjects")(function* (
 	found: ReadonlyArray<typeof projects.$inferSelect>,
@@ -32,10 +47,7 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.where(isWanted)
 		.orderBy(asc(services.createdAt));
 	const links = yield* db
-		.select({
-			...getTableColumns(connections),
-			projectId: services.projectId,
-		})
+		.select(getTableColumns(connections))
 		.from(connections)
 		.innerJoin(services, eq(services.id, connections.from))
 		.where(isWanted);
@@ -102,9 +114,9 @@ export const readProjects = Effect.fn("readProjects")(function* (
 						null,
 				}),
 			),
-		connections: links.filter(
-			({ projectId, to }) =>
-				projectId === project.id && rows.some(({ id }) => id === to),
+		connections: findConnections(
+			rows.filter(({ projectId }) => projectId === project.id),
+			links,
 		),
 		imports: reading.filter(({ projectId }) => projectId === project.id),
 	}));

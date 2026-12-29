@@ -4,6 +4,7 @@ import { Writer } from "@foliumhq/live/live";
 import { eq } from "drizzle-orm";
 import { Effect, Equal } from "effect";
 import { services } from "../db/project-tables";
+import { redeployCurrent } from "../deployments/redeploy-current";
 import { startDeployment } from "../deployments/start-deployment";
 
 const toSetting = (text: string | null) => text?.trim() || null;
@@ -42,16 +43,19 @@ export const saveSettings = Effect.fn("saveSettings")(function* (
 		service.source._tag === "Repo" && branch !== null
 			? { ...service.source, branch }
 			: service.source;
+	const isSameSource = Equal.equals(source, service.source);
 	const isUnchanged =
 		startCommand === service.startCommand &&
 		healthPath === service.healthPath &&
-		Equal.equals(source, service.source);
+		isSameSource;
 	if (isUnchanged) return { hasChanged: false };
 
 	yield* db
 		.update(services)
 		.set({ startCommand, healthPath, source })
 		.where(eq(services.id, service.id));
-	yield* startDeployment(service.id);
+	yield* isSameSource
+		? redeployCurrent(service.id)
+		: startDeployment(service.id);
 	return { hasChanged: true };
 });

@@ -1,4 +1,4 @@
-import { Service } from "@foliumhq/api/project";
+import { Project, Service } from "@foliumhq/api/project";
 import { getServiceStatus, isDeploying } from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
@@ -40,6 +40,7 @@ const ServiceDrawerMessage = UiSchema.TaggedEnum({
 	ClickedFold: {},
 	ClickedService: { serviceId: Schema.String },
 	SelectedTab: { tab: DrawerTab, serviceId: Schema.String },
+	ClickedConnect: { serviceId: Schema.String, databaseId: Schema.String },
 	ClickedRedeploy: { serviceId: Schema.String },
 	ClickedDelete: { serviceId: Schema.String },
 	ClickedCancel: { deploymentId: Schema.String },
@@ -48,6 +49,7 @@ const ServiceDrawerMessage = UiSchema.TaggedEnum({
 
 const ServiceDrawerEvents = UiSchema.TaggedEnum({
 	Selected: { serviceId: Schema.String },
+	RequestedConnect: { serviceId: Schema.String, databaseId: Schema.String },
 	RequestedRedeploy: { serviceId: Schema.String },
 	RequestedDelete: { serviceId: Schema.String },
 });
@@ -73,6 +75,7 @@ const ServiceDrawerNoDeps = Html.component({
 	name: "ServiceDrawer",
 	props: Schema.Struct({
 		services: Schema.Array(Service),
+		connections: Project.fields.connections,
 		selectedServiceId: Schema.NullOr(Schema.String),
 		isPreview: Schema.Boolean,
 	}),
@@ -110,6 +113,8 @@ const ServiceDrawerNoDeps = Html.component({
 			$.evolve({ tab, isFolded: false }).emit(
 				ServiceDrawerEvents.Selected({ serviceId }),
 			),
+		ClickedConnect: ($, { serviceId, databaseId }) =>
+			$.emit(ServiceDrawerEvents.RequestedConnect({ serviceId, databaseId })),
 		ClickedRedeploy: ($, { serviceId }) =>
 			$.evolve({ tab: "deployments" as const }).emit(
 				ServiceDrawerEvents.RequestedRedeploy({ serviceId }),
@@ -132,7 +137,7 @@ const ServiceDrawerNoDeps = Html.component({
 			}),
 	},
 	view: (h, model) => {
-		const { services, selectedServiceId, isPreview } = h.props;
+		const { services, connections, selectedServiceId, isPreview } = h.props;
 		const isFolded = model.isFolded || isPreview;
 		const shown = getShown(services, selectedServiceId);
 		const fold = Button(h, {
@@ -198,6 +203,12 @@ const ServiceDrawerNoDeps = Html.component({
 			shown.id === selectedServiceId && tabs.includes(model.tab)
 				? model.tab
 				: "deployments";
+		const databases = services.filter(
+			({ id, kind }) =>
+				kind === "database" &&
+				shown.kind !== "database" &&
+				!connections.some(({ from, to }) => from === shown.id && to === id),
+		);
 		const domain = shown.domains.find(({ status }) => status === "live");
 
 		return DrawerTabs(h, {
@@ -235,6 +246,18 @@ const ServiceDrawerNoDeps = Html.component({
 										size: "sm",
 										onPress: ServiceDrawerMessage.ClickedRawEditor(),
 									}).children(model.isRawEditor ? "List" : "Raw editor"),
+								databases.map(({ id, name }) =>
+									Button(h, {
+										variant: "outline",
+										size: "sm",
+										onPress: ServiceDrawerMessage.ClickedConnect({
+											serviceId: shown.id,
+											databaseId: id,
+										}),
+									})
+										.key(`connect-${id}`)
+										.children(`Connect ${name}`),
+								),
 								domain !== undefined &&
 									ButtonLink(h, {
 										href: `https://${domain.name}`,

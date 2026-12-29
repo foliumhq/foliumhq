@@ -10,6 +10,7 @@ import { findServer } from "./find-server";
 
 const outcomes: Record<ServerService["outcome"], string> = {
 	deleted: "Deleted with it, because their data is only there",
+	stops: "Stopped until you restore the databases they use",
 	moves: "Restarted on another server",
 	waits: "Stopped until another server is online",
 };

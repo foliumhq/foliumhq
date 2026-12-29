@@ -14,8 +14,10 @@ import { Effect } from "effect";
 import { deployments, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { services } from "../db/project-tables";
+import { redeployAffected } from "../deployments/redeploy-affected";
 import { startDeployment } from "../deployments/start-deployment";
 import { getFreeName } from "../projects/get-free-name";
+import { findProjectServices } from "../projects/prepare-service";
 
 const other = aliasedTable(domains, "other");
 
@@ -65,6 +67,7 @@ export const restoreService = Effect.fn("restoreService")(function* ({
 	}
 
 	yield* dropReusedDomains(id);
+	const before = yield* findProjectServices(projectId);
 	const name = yield* getFreeName(projectId, oldName);
 	yield* db
 		.update(services)
@@ -79,5 +82,6 @@ export const restoreService = Effect.fn("restoreService")(function* ({
 		.orderBy(desc(deployments.createdAt))
 		.limit(1);
 	yield* startDeployment(id, last?.commit);
+	yield* redeployAffected(before, yield* findProjectServices(projectId), id);
 	return { name };
 });

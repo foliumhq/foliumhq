@@ -34,23 +34,22 @@ Databases stay on the server that holds their volume. Moving a database to anoth
 
 Deleting a database stops it and keeps its volume for 7 days. Restore it in that time, from **Add** or with `folium restore`, and its data is back. After that, the volume is removed too.
 
+An app that uses the database can't deploy while it's deleted, and says so. Restoring the database, or adding a new one with the same name, deploys the app again.
+
 <Callout type="warn" title="Folium doesn't back up databases">
 	The volume on that server is the only copy of your data. Set up your own
 	backups, for example with `pg_dump`, before you store anything you can't lose.
 </Callout>
 
-### Database passwords
+### Connect an app
 
-When you add a database, Folium generates a random 48-character hex password and passes it to the container (`POSTGRES_PASSWORD` for Postgres, and `redis-server --requirepass <password>` for Redis).
-
-Folium does not show the password in the canvas or CLI yet. To read it, SSH into the server running the database and inspect the container's environment:
+Click the app's card, then **Connect postgres**, or run:
 
 ```bash
-docker ps --filter name=folium-postgres --format '{{.Names}}'
-docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' <container-name>
+folium connect api postgres
 ```
 
-For Postgres, the default user and database are both `postgres`. See [Variables](/variables#reaching-a-database-or-another-service) for how to wire the connection string into your app.
+The app gets a `DATABASE_URL`, or a `REDIS_URL` for Redis, with the random password Folium made for that database. See [Variables](/variables#reaching-a-database-or-another-service) for the other values you can use.
 
 ## Docker images
 

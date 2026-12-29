@@ -39,7 +39,7 @@ export const ServerService = Schema.Struct({
 	name: Schema.String,
 	kind: ServiceKind,
 	project: Schema.String,
-	outcome: Schema.Literals(["deleted", "moves", "waits"]),
+	outcome: Schema.Literals(["deleted", "stops", "moves", "waits"]),
 });
 export type ServerService = typeof ServerService.Type;
 

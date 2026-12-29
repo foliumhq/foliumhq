@@ -3,10 +3,12 @@ import { Writer } from "@foliumhq/live/live";
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { services } from "../db/project-tables";
+import { redeployAffected } from "../deployments/redeploy-affected";
 import { startDeployment } from "../deployments/start-deployment";
 import { clearFailedImports } from "./clear-failed-imports";
 import { findProject } from "./find-owned";
 import { getFreeName } from "./get-free-name";
+import { findProjectServices } from "./prepare-service";
 
 type NewService = {
 	readonly projectId: string;
@@ -31,6 +33,7 @@ export const addService = Effect.fn("addService")(function* ({
 		.from(services)
 		.where(eq(services.projectId, projectId));
 
+	const before = yield* findProjectServices(projectId);
 	const [service] = yield* db
 		.insert(services)
 		.values({
@@ -43,5 +46,7 @@ export const addService = Effect.fn("addService")(function* ({
 		.returning({ id: services.id });
 	if (service === undefined) return yield* Effect.die("No service was saved");
 	yield* startDeployment(service.id);
+	const after = yield* findProjectServices(projectId);
+	yield* redeployAffected(before, after, service.id);
 	return { serviceId: service.id };
 });
