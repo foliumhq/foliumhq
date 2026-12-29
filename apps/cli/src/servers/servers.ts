@@ -81,7 +81,7 @@ const rename = Command.make(
 	Effect.fn("servers.rename")(function* ({ server, name, project: wanted }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { organizationId } = yield* openProject(wanted);
+		const organizationId = yield* findOrganization(wanted);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
 		const found = yield* findServer(servers, server);
 		yield* folium.RenameServer({ serverId: found.id, name });

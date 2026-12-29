@@ -2,7 +2,7 @@ import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Component, Head, UiSchema } from "effect/ui";
+import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
 import { Plus, Search } from "lucide";
@@ -10,8 +10,10 @@ import { findProjects } from "#projects/components/find-projects";
 import { ProjectTile } from "#projects/components/project-tile";
 import { ServersButton } from "#projects/components/servers-button";
 import { WorkspaceBar } from "#projects/components/workspace-bar";
+import { WorkspaceNotice } from "#projects/components/workspace-notice";
 import { WatchProjects } from "#projects/queries/watch-projects";
 import { AppRoute } from "#routes";
+import { RenameServer } from "#servers/commands/rename-server";
 import { AddServerDialog } from "#servers/components/add-server-dialog";
 import { WatchServers } from "#servers/queries/watch-servers";
 import { SignIn } from "#session/components/sign-in";
@@ -22,6 +24,11 @@ const OrganizationPageMessage = UiSchema.TaggedEnum({
 	UpdatedSearch: { search: Schema.String },
 	ClickedServers: {},
 	RequestedCloseServers: {},
+	StartedRenameServer: {},
+	RequestedRenameServer: { serverId: Schema.String, name: Schema.String },
+	SucceededRenameServer: {},
+	FailedRenameServer: { reason: Schema.String },
+	ClickedDismissNotice: {},
 });
 
 const OrganizationPageNoDeps = Html.component({
@@ -30,6 +37,7 @@ const OrganizationPageNoDeps = Html.component({
 	model: Schema.Struct({
 		search: Schema.String,
 		isServersOpen: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
 	}),
 	message: OrganizationPageMessage,
 	queries: {
@@ -44,17 +52,40 @@ const OrganizationPageNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ search: "", isServersOpen: false }),
+	init: () => ({ search: "", isServersOpen: false, error: null }),
 	update: {
 		UpdatedSearch: ($, { search }) => $.evolve({ search }),
-		ClickedServers: ($) => $.evolve({ isServersOpen: true }),
+		ClickedServers: ($) => $.evolve({ isServersOpen: true, error: null }),
 		RequestedCloseServers: ($) => $.evolve({ isServersOpen: false }),
+		StartedRenameServer: ($) => $.evolve({ error: null }),
+		RequestedRenameServer: ($, { serverId, name }) =>
+			$.evolve({ error: null }).run(
+				RenameServer.make({
+					organizationId: $.props.id,
+					serverId,
+					name,
+				}).pipe(
+					Command.match({
+						onSuccess: () => OrganizationPageMessage.SucceededRenameServer(),
+						onFailure: (error) =>
+							OrganizationPageMessage.FailedRenameServer({
+								reason:
+									error._tag === "Unavailable"
+										? error.message
+										: "Couldn’t reach Folium. Try again.",
+							}),
+					}),
+				),
+			),
+		SucceededRenameServer: ($) => $.model,
+		FailedRenameServer: ($, { reason }) => $.evolve({ error: reason }),
+		ClickedDismissNotice: ($) => $.evolve({ error: null }),
 	},
 	head: () => [
 		Head.title("Projects | Folium"),
 		HtmlHead.meta({ name: "robots", content: "noindex" }),
 	],
-	view: (h, { search, isServersOpen }) => {
+	view: (h, { search, isServersOpen, error }) => {
 		const organizationId = h.props.id;
 		const organization = AsyncResult.isSuccess(h.queries.session)
 			? h.queries.session.value.organizations.find(
@@ -107,6 +138,11 @@ const OrganizationPageNoDeps = Html.component({
 							],
 						}),
 						h.div.class("workspace-body").children(
+							error !== null &&
+								WorkspaceNotice(h, {
+									notice: error,
+									onDismiss: OrganizationPageMessage.ClickedDismissNotice(),
+								}),
 							h.section
 								.class("projects", isLarge && "large")
 								.attr("aria-labelledby", "projects-title")
@@ -154,8 +190,15 @@ const OrganizationPageNoDeps = Html.component({
 						isServersOpen &&
 							AddServerDialog(h, {
 								key: "servers",
-								props: { organizationId },
+								props: { organizationId, renameError: error },
 								onEmit: {
+									StartedRename: () =>
+										OrganizationPageMessage.StartedRenameServer(),
+									RequestedRename: ({ serverId, name }) =>
+										OrganizationPageMessage.RequestedRenameServer({
+											serverId,
+											name,
+										}),
 									RequestedClose: () =>
 										OrganizationPageMessage.RequestedCloseServers(),
 								},
@@ -172,6 +215,11 @@ const OrganizationPageNoDeps = Html.component({
 
 export const OrganizationPage = OrganizationPageNoDeps.pipe(
 	Component.provide(
-		Layer.mergeAll(WatchSession.layer, WatchProjects.layer, WatchServers.layer),
+		Layer.mergeAll(
+			WatchSession.layer,
+			WatchProjects.layer,
+			WatchServers.layer,
+			RenameServer.layer,
+		),
 	),
 );
