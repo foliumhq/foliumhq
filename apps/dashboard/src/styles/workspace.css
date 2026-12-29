@@ -467,6 +467,16 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	text-align: left;
 	cursor: pointer;
 }
+.palette-row.loading {
+	pointer-events: none;
+}
+.palette-row.loading::before {
+	width: var(--width);
+	height: 12px;
+	border-radius: 4px;
+	background: var(--accent);
+	content: "";
+}
 .palette-row:is(:hover, :focus-visible) {
 	background: var(--accent);
 }

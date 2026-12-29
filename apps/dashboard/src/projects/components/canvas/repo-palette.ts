@@ -87,6 +87,14 @@ export function RepoPalette<M>(
 					.class("palette-rows")
 					.attr("aria-busy", `${repos === null && reposError === null}`)
 					.children(
+						repos === null &&
+							reposError === null &&
+							["58%", "44%", "52%", "38%"].map((width) =>
+								h.div
+									.key(width)
+									.class("palette-row loading")
+									.style({ "--width": width }),
+							),
 						repos?.map(({ fullName, language, pushedAt, isPrivate }) =>
 							h.button
 								.key(fullName)
