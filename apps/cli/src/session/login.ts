@@ -16,7 +16,7 @@ const CLIENT_ID = "folium-cli";
 const Code = Schema.Struct({
 	device_code: Schema.String,
 	user_code: Schema.String,
-	verification_uri_complete: Schema.String,
+	verification_uri: Schema.String,
 	interval: Schema.Finite,
 });
 
@@ -112,13 +112,13 @@ export const login = Command.make(
 		}
 
 		const code = yield* requestCode(url);
-		const link = code.verification_uri_complete;
+		const link = code.verification_uri;
 		if (output.isJson) {
 			return yield* output.print(
 				{
 					status: "waiting_for_person",
 					message:
-						"Ask the person to open url and approve this code, then run next. It waits until they do",
+						"Ask the person to open url and type this code there, then run next. It waits until they do",
 					url: link,
 					code: code.user_code,
 					next: [`folium login --url ${url} --device-code ${code.device_code}`],
@@ -127,7 +127,7 @@ export const login = Command.make(
 			);
 		}
 		yield* output.progress(
-			`Open this page and approve the code ${code.user_code}:\n  ${link}`,
+			`Open this page and type the code ${code.user_code}:\n  ${link}`,
 		);
 		yield* openBrowser(link);
 		yield* finish(url, code.device_code, code.interval);

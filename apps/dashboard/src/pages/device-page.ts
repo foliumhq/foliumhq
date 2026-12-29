@@ -1,34 +1,38 @@
-import { Button } from "@foliumhq/ui/components/button";
+import { buttonVariants } from "@foliumhq/ui/components/button";
+import { cn } from "@foliumhq/ui/lib/cn";
 import { Layer, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
+import { Input } from "effect/ui/kit";
 import { AppRoute } from "#routes";
 import { ApproveDevice } from "#session/commands/approve-device";
 import { SignIn } from "#session/components/sign-in";
 import { WatchSession } from "#session/queries/watch-session";
 
 const DevicePageMessage = UiSchema.TaggedEnum({
-	ClickedApprove: {},
+	UpdatedCode: { code: Schema.String },
+	SubmittedCode: {},
 	SucceededApprove: {},
 	FailedApprove: {},
 });
 
 const DevicePageNoDeps = Html.component({
 	name: "DevicePage",
-	props: Schema.Struct({ userCode: Schema.String }),
 	model: Schema.Struct({
+		code: Schema.String,
 		status: Schema.Literals(["asking", "approved", "failed"]),
 	}),
 	message: DevicePageMessage,
 	queries: { session: { query: WatchSession, args: () => ({}) } },
 }).make({
-	init: () => ({ status: "asking" }),
+	init: () => ({ code: "", status: "asking" }),
 	update: {
-		ClickedApprove: ($) =>
+		UpdatedCode: ($, { code }) => $.evolve({ code, status: "asking" }),
+		SubmittedCode: ($) =>
 			$.evolve({ status: "asking" }).run(
-				ApproveDevice.make({ userCode: $.props.userCode }).pipe(
+				ApproveDevice.make({ userCode: $.model.code }).pipe(
 					Command.match({
 						onSuccess: () => DevicePageMessage.SucceededApprove(),
 						onFailure: () => DevicePageMessage.FailedApprove(),
@@ -42,17 +46,12 @@ const DevicePageNoDeps = Html.component({
 		Head.title("Connect the CLI | Folium"),
 		HtmlHead.meta({ name: "robots", content: "noindex" }),
 	],
-	view: (h, { status }) => {
-		const { userCode } = h.props;
-		return AsyncResult.builder(h.queries.session)
+	view: (h, { code, status }) =>
+		AsyncResult.builder(h.queries.session)
 			.onErrorTag("Unauthorized", () =>
 				SignIn(h, {
 					key: "sign-in",
-					props: {
-						callbackUrl: AppRoute.Device.href({
-							search: { user_code: userCode },
-						}),
-					},
+					props: { callbackUrl: AppRoute.Device.href() },
 				}),
 			)
 			.onSuccess(({ user }) =>
@@ -68,25 +67,42 @@ const DevicePageNoDeps = Html.component({
 						? h.p.attr("role", "status").children("Go back to your terminal.")
 						: [
 								h.p(
-									`It will be able to do anything ${user.email} can. Approve only if your terminal shows this code:`,
+									`It will be able to do anything ${user.email} can. Type the code your terminal shows:`,
 								),
-								h.code.class("device-code").children(userCode),
-								Button(h, {
-									class: "w-full",
-									disabled: h.isRunning(ApproveDevice),
-									onPress: DevicePageMessage.ClickedApprove(),
-								}).children("Approve"),
+								h.form
+									.key("code")
+									.class("device-form")
+									.on("submit", DevicePageMessage.SubmittedCode())
+									.children(
+										Input(h, {
+											element: h.input.attrs({
+												class: "device-code",
+												"aria-label": "Code",
+												autocomplete: "off",
+												autocapitalize: "characters",
+												spellcheck: "false",
+												required: "",
+											}),
+											props: { value: code },
+											onUpdate: ({ value }) =>
+												DevicePageMessage.UpdatedCode({ code: value }),
+										}),
+										h.button
+											.class(cn(buttonVariants(), "w-full"))
+											.attr("type", "submit")
+											.disabled(h.isRunning(ApproveDevice))
+											.children("Approve"),
+									),
 							],
 					status === "failed" &&
 						h.p
 							.attr("role", "alert")
 							.children(
-								"That code doesn’t work anymore. Run folium login again.",
+								"That code doesn’t work. Check it, or run folium login again.",
 							),
 				),
 			)
-			.orElse(() => h.main.attr("aria-busy", "true"));
-	},
+			.orElse(() => h.main.attr("aria-busy", "true")),
 });
 
 export const DevicePage = DevicePageNoDeps.pipe(
