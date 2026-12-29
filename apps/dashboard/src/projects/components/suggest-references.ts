@@ -2,6 +2,7 @@ import type { Reference } from "@foliumhq/api/project";
 
 export type TypedReference = {
 	start: number;
+	end: number;
 	query: string;
 	isOpened: boolean;
 };
@@ -15,14 +16,18 @@ export function findTypedReference(
 	const opened = /\$\{\{([^{}\n]*)$/.exec(before);
 	if (opened !== null) {
 		const [, query = ""] = opened;
-		return { start: opened.index, query, isOpened: true };
+		const [closing = ""] = /^[^{}\n]*\}\}/.exec(text.slice(caret)) ?? [];
+		const end = caret + closing.length;
+		return { start: opened.index, end, query, isOpened: true };
 	}
-	const plain =
-		/\$\{?([\w.-]*)$/.exec(before) ??
-		(isWholeValue ? /^([\w.-]*)$/.exec(text) : null);
-	if (plain === null) return null;
-	const [, query = ""] = plain;
-	return { start: plain.index, query, isOpened: false };
+	const started = /\$\{?([\w.-]*)$/.exec(before);
+	if (started !== null) {
+		const [, query = ""] = started;
+		return { start: started.index, end: caret, query, isOpened: false };
+	}
+	return isWholeValue && /^[\w.-]*$/.test(text)
+		? { start: 0, end: text.length, query: text, isOpened: false }
+		: null;
 }
 
 export function findVariableName(text: string, caret: number) {
@@ -52,17 +57,4 @@ export function suggestReferences(
 			return parts.every((part) => text.includes(part));
 		})
 		.toSorted((a, b) => getRank(b) - getRank(a));
-}
-
-export function insertReference(
-	text: string,
-	caret: number,
-	{ start, isOpened }: TypedReference,
-	reference: string,
-) {
-	const rest = text.slice(caret);
-	return {
-		before: `${text.slice(0, start)}${reference}`,
-		after: isOpened ? rest.replace(/^[^{}\n]*\}\}/, "") : rest,
-	};
 }

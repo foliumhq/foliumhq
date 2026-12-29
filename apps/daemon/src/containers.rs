@@ -4,7 +4,7 @@ use bollard::{
     Docker,
     models::{
         ContainerCreateBody, ContainerInspectResponse, EndpointSettings, HostConfig,
-        NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
+        HostConfigLogConfig, NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
     },
     query_parameters::{
         CreateContainerOptionsBuilder, CreateImageOptionsBuilder, InspectImageOptions,
@@ -22,6 +22,7 @@ use tokio::{
 
 use crate::{
     Result,
+    app_logs::cut,
     folium::Folium,
     protocol::{
         ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step, Report, Workload,
@@ -277,6 +278,13 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
         ])),
         host_config: Some(HostConfig {
             binds: volume.map(|path| vec![format!("folium-{}:{path}", workload.service_id)]),
+            log_config: Some(HostConfigLogConfig {
+                typ: Some("json-file".into()),
+                config: Some(HashMap::from([
+                    ("max-size".into(), "10m".into()),
+                    ("max-file".into(), "3".into()),
+                ])),
+            }),
             restart_policy: Some(RestartPolicy {
                 name: Some(RestartPolicyNameEnum::UNLESS_STOPPED),
                 ..Default::default()
@@ -399,7 +407,7 @@ async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {
     let logs = docker.logs(name, Some(options));
     Ok(logs
         .filter_map(|line| async { line.ok() })
-        .map(|line| line.to_string().trim_end().to_string())
+        .map(|line| cut(line.to_string().trim_end()))
         .collect()
         .await)
 }

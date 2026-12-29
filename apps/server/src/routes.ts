@@ -19,6 +19,7 @@ import {
 } from "./daemon/daemon-http";
 import { DashboardHttp } from "./dashboard-http";
 import { Database } from "./db/database";
+import { AppLogs } from "./deployments/app-logs";
 import {
 	DeploymentLogsLive,
 	DeploymentsLive,
@@ -93,7 +94,7 @@ export const Routes = Layer.mergeAll(
 	Rpc,
 ).pipe(
 	Layer.provide([BuildImageLive, PublishDomainLive]),
-	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer]),
+	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer, AppLogs.layer]),
 	Layer.provide(GitHubClient.layer),
 	Layer.provide(BetterAuth.layer),
 	Layer.provide(GitHubApp.layer),

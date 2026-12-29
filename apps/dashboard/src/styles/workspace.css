@@ -1487,6 +1487,10 @@ button.dialog-row:disabled {
 		row-gap: 4px;
 		padding-block: 7px;
 	}
+	.drawer-actions {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+	}
 	.drawer-tabs {
 		order: 1;
 		width: 100%;

@@ -8,7 +8,6 @@ import { WatchReferences } from "../queries/watch-references";
 import {
 	findTypedReference,
 	findVariableName,
-	insertReference,
 	suggestReferences,
 } from "./suggest-references";
 
@@ -115,9 +114,10 @@ const ValueEditorNoDeps = Html.component({
 		const pick = (picked: Reference | undefined) =>
 			picked === undefined || typed === null
 				? undefined
-				: ValueEditorMessage.PickedReference(
-						insertReference(value, caret, typed, picked.reference),
-					);
+				: ValueEditorMessage.PickedReference({
+						before: `${value.slice(0, typed.start)}${picked.reference}`,
+						after: value.slice(typed.end),
+					});
 		const keys: Partial<Record<string, () => Message | undefined>> = {
 			ArrowDown: () => highlight(suggestions[index + 1] ?? suggestions[0]),
 			ArrowUp: () => highlight(suggestions.at(index < 1 ? -1 : index - 1)),
