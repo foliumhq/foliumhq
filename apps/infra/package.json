@@ -3,8 +3,8 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"plan": "alchemy plan",
-		"deploy": "alchemy deploy",
+		"plan": "alchemy plan --stage prod",
+		"deploy": "alchemy deploy --stage prod",
 		"check-types": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {

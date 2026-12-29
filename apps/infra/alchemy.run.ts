@@ -3,16 +3,16 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Planetscale from "@alchemy.run/planetscale";
 import * as ec2 from "@distilled.cloud/aws/ec2";
 import * as Alchemy from "alchemy";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schedule } from "effect";
 
 const UBUNTU_24_04 = "ami-0bc61800db4b2b4d5";
-const DISK_IN_GB = 40;
 
 const FinishServer = Alchemy.Action(
 	"FinishServer",
 	Effect.fnUntraced(function* (server: {
 		readonly instanceId: string;
 		readonly allocationId: string;
+		readonly diskInGB: number;
 	}) {
 		yield* ec2.associateAddress({
 			InstanceId: server.instanceId,
@@ -23,10 +23,21 @@ const FinishServer = Alchemy.Action(
 				{ Name: "attachment.instance-id", Values: [server.instanceId] },
 			],
 		});
-		yield* Effect.forEach(
-			Volumes.filter(({ Size = 0 }) => Size < DISK_IN_GB),
-			({ VolumeId = "" }) => ec2.modifyVolume({ VolumeId, Size: DISK_IN_GB }),
-		);
+		for (const { VolumeId = "", Size = 0 } of Volumes) {
+			if (Size >= server.diskInGB) continue;
+			yield* ec2.modifyVolume({ VolumeId, Size: server.diskInGB });
+			yield* ec2.describeVolumesModifications({ VolumeIds: [VolumeId] }).pipe(
+				Effect.repeat({
+					until: ({ VolumesModifications = [] }) =>
+						VolumesModifications.every(
+							({ ModificationState }) => ModificationState !== "modifying",
+						),
+					schedule: Schedule.spaced("2 seconds"),
+				}),
+				Effect.timeout("5 minutes"),
+			);
+			yield* ec2.rebootInstances({ InstanceIds: [server.instanceId] });
+		}
 	}),
 );
 
@@ -84,6 +95,7 @@ export default Alchemy.Stack(
 		yield* FinishServer({
 			instanceId: server.instanceId,
 			allocationId: address.allocationId,
+			diskInGB: 40,
 		});
 
 		const database = yield* Planetscale.PostgresDatabase("Database", {
