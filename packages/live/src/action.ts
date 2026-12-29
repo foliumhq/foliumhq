@@ -1,6 +1,18 @@
 import { PgClient } from "@effect/sql-pg";
-import { Cause, Context, Data, Effect, Layer, Schema } from "effect";
-import { PersistedQueue } from "effect/persistence";
+import {
+	Cause,
+	Context,
+	Data,
+	Effect,
+	Exit,
+	Layer,
+	Schedule,
+	Schema,
+	Semaphore,
+} from "effect";
+import { Entity, MessageRetention } from "effect/cluster";
+import { SecureRandom } from "effect/crypto";
+import { Activity, Workflow, WorkflowEngine } from "effect/workflow";
 import {
 	type DatabaseError,
 	Live,
@@ -23,12 +35,35 @@ export class ActionFailed extends Data.TaggedError("ActionFailed")<{
 }> {}
 
 const getMessage = (cause: Cause.Cause<unknown>) => {
-	if (Cause.hasInterruptsOnly(cause))
-		return "Interrupted by a restart. Try again";
 	const error = Cause.squash(cause);
 	const source = Cause.isUnknownError(error) ? error.cause : error;
 	return source instanceof Error ? source.message : String(source);
 };
+
+class StepFailed extends Schema.TaggedError<
+	StepFailed,
+	{ readonly brand: unique symbol }
+>()("StepFailed", { message: Schema.String }) {}
+
+export const step = <Success extends Schema.Top, E, R>(
+	name: string,
+	{
+		success,
+		run,
+	}: {
+		readonly success: Success;
+		readonly run: Effect.Effect<Success["Type"], E, R>;
+	},
+) =>
+	Activity.make({
+		name,
+		success,
+		error: StepFailed,
+		execute: Effect.mapError(
+			run,
+			(error) => new StepFailed({ message: getMessage(Cause.fail(error)) }),
+		),
+	});
 
 export const make = <
 	const Name extends string,
@@ -38,17 +73,26 @@ export const make = <
 	name: Name,
 	{ payload }: { readonly payload: Payload; readonly success?: Success },
 ) => {
-	const options = { name, schema: Schema.Struct(payload) };
-	type Input = (typeof options.schema)["Type"];
+	const schema = Schema.Struct(payload);
+	type Input = (typeof schema)["Type"];
 	type Result = Success["Type"];
 	const handler = Context.Service<Handler<Name>, true>(`live/Action/${name}`);
+	const workflow = Workflow.make(name, {
+		payload: { id: Schema.String, input: schema },
+		idempotencyKey: ({ id }) => id,
+	});
 
 	return {
-		schedule: Effect.fn(`${name}.schedule`)(function* (input: Input) {
+		schedule: Effect.fn(`${name}.schedule`)(function* (
+			input: (typeof schema)["~type.make.in"],
+		) {
 			yield* handler;
-			const scheduler = yield* Scheduler;
-			const queue = yield* scheduler.make(options);
-			yield* queue.offer(input);
+			const { engine, sql } = yield* Scheduler;
+			const id = SecureRandom.randomHexUnsafe(16);
+			yield* sql`insert into live_actions ${sql.insert({ id })}`;
+			yield* workflow
+				.execute({ id, input }, { discard: true, detached: true })
+				.pipe(Effect.provideService(WorkflowEngine.WorkflowEngine, engine));
 		}, Effect.orDie),
 		toLayer: <
 			E,
@@ -66,61 +110,65 @@ export const make = <
 				input: Input,
 				error: ActionFailed,
 			) => Mutation<FailureR>;
-		}) =>
-			Layer.effect(
-				handler,
-				Effect.gen(function* () {
+		}) => {
+			const slots = Semaphore.makeUnsafe(10);
+			const Run = workflow.toLayer(
+				Effect.fnUntraced(function* ({ id, input }) {
 					const live = yield* Live;
 					const sql = yield* PgClient.PgClient;
-					const queue = yield* PersistedQueue.make(options);
 
-					const settle = <R>(id: string, outcome: Mutation<R>) =>
-						live.mutation(
-							Effect.gen(function* () {
-								const settled = yield* sql`
-									update effect_queue set state = 'completed', updated_at = now()
-									where queue_name = ${name} and id = ${id} and state = 'pending'
-									returning id`;
-								if (settled.length === 0) return;
-								yield* outcome;
-							}).pipe(Effect.provideService(handler, true)),
-						);
+					const settle = <R>(outcome: Mutation<R>) =>
+						live
+							.mutation(
+								Effect.gen(function* () {
+									const settled = yield* sql`
+										delete from live_actions where id = ${id} returning id`;
+									if (settled.length === 0) return;
+									yield* outcome;
+								}).pipe(Effect.provideService(handler, true)),
+							)
+							.pipe(Effect.sandbox);
 
-					const worker = queue
-						.take((input, { id, attempts }) => {
-							const fail = (cause: Cause.Cause<unknown>) => {
-								const error = new ActionFailed({
-									message: getMessage(cause),
-									cause,
-								});
-								return Effect.logError(`${name} failed`, cause).pipe(
-									Effect.andThen(settle(id, onFailure(input, error))),
-								);
-							};
-							if (attempts > 1) return fail(Cause.interrupt());
+					const pending = yield* sql`
+						select id from live_actions where id = ${id}`.pipe(
+						Effect.retry(Schedule.spaced("1 second")),
+					);
+					if (pending.length === 0) return;
 
-							return Effect.uninterruptibleMask((restore) =>
-								restore(Effect.suspend(() => run(input))).pipe(
-									Effect.flatMap((result) =>
-										settle(id, onSuccess(input, result)),
-									),
-									Effect.catchCause(fail),
-								),
-							);
-						})
-						.pipe(
-							Effect.tapCause((cause) =>
-								Effect.logError(`${name} could not save its result`, cause),
+					const saved = yield* Effect.suspend(() => run(input)).pipe(
+						slots.withPermit,
+						Effect.flatMap((result) =>
+							settle(onSuccess(input, result)).pipe(
+								Effect.retry({
+									times: 5,
+									schedule: Schedule.exponential("200 millis"),
+								}),
+								Effect.catch(Effect.failCause),
 							),
-							Effect.ignoreCause,
-							Effect.forever,
-						);
-					yield* Effect.all(
-						Array.from({ length: 10 }, () => worker),
-						{ concurrency: "unbounded", discard: true },
-					).pipe(Effect.forkScoped);
-					return true as const;
+						),
+						Effect.exit,
+					);
+					if (Exit.isSuccess(saved)) return;
+
+					yield* Effect.logError(`${name} failed`, saved.cause);
+					const { cause } = saved;
+					const error = new ActionFailed({ message: getMessage(cause), cause });
+					yield* settle(onFailure(input, error)).pipe(
+						Effect.tapError((unsaved) =>
+							Effect.logError(`${name} could not save its failure`, unsaved),
+						),
+						Effect.retry(Schedule.spaced("10 seconds")),
+					);
 				}),
-			),
+			);
+			const Cleanup = MessageRetention.make({
+				entity: Entity.make(`Workflow/${name}`, []),
+				retention: "1 day",
+			});
+			return Layer.succeed(handler, true).pipe(
+				Layer.merge(Run),
+				Layer.merge(Cleanup),
+			);
+		},
 	};
 };
