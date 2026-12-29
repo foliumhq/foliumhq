@@ -65,6 +65,47 @@ test("a monorepo becomes one service per app, and tools and libraries are left o
 	]);
 });
 
+test("a framework that renders on the server isn't served as static files", () => {
+	const nuxt: Package = {
+		directory: "",
+		json: { scripts: { build: "nuxt build" }, dependencies: { nuxt: "4" } },
+	};
+	const svelte: Package = {
+		directory: "apps/shop",
+		json: {
+			name: "shop",
+			scripts: { build: "vite build" },
+			devDependencies: {
+				vite: "8",
+				"@sveltejs/kit": "2",
+				"@sveltejs/adapter-auto": "10",
+			},
+		},
+	};
+	const getPlan = (app: Package) =>
+		findApps("ana/shop", ["pnpm-lock.yaml"], [app], null)[0]?.plan;
+
+	expect(getPlan(nuxt)).toEqual({
+		buildCommand: null,
+		startCommand: "node ./.output/server/index.mjs",
+		outputDirectory: null,
+	});
+	const devDependencies = { "@sveltejs/adapter-static": "4" };
+	const prerendered = {
+		...svelte,
+		json: {
+			...svelte.json,
+			devDependencies: { ...svelte.json.devDependencies, ...devDependencies },
+		},
+	};
+	expect(getPlan(prerendered)?.outputDirectory).toBe("apps/shop/build");
+	expect(getPlan(svelte)).toEqual({
+		buildCommand: "GCP_BUILDPACKS=1 pnpm --filter shop run build",
+		startCommand: "node apps/shop/build/index.js",
+		outputDirectory: null,
+	});
+});
+
 test("a folder's address deploys only its app, even when the repo has a Dockerfile", () => {
 	const parsed = parseRepo(
 		"https://github.com/foliumhq/foliumhq/tree/main/apps/dashboard",

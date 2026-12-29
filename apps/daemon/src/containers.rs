@@ -16,6 +16,7 @@ use futures_util::{StreamExt, TryStreamExt};
 use tokio::{
     net::TcpStream,
     sync::{mpsc::UnboundedSender, watch::Receiver},
+    task::spawn_blocking,
     time::{sleep, timeout},
 };
 
@@ -30,7 +31,10 @@ use crate::{
 
 const DEPLOYMENT_LABEL: &str = "folium.deployment";
 const SERVICE_LABEL: &str = "folium.service";
-const START_ATTEMPTS: u32 = 60;
+const START_TIMEOUT: Duration = Duration::from_secs(60);
+const HEALTHY_CHECKS: u32 = 3;
+const RUN_COMMAND: &str =
+    r#"if [ -x /bin/bash ]; then exec /bin/bash -c "$0"; else exec /bin/sh -c "$0"; fi"#;
 
 type Reports = UnboundedSender<Report>;
 
@@ -254,9 +258,14 @@ async fn create(docker: &Docker, workload: &Workload, name: &str) -> Result<()> 
     };
     let environment = workload.environment.iter();
     let volume = workload.volume_path.as_ref();
+    let start_command = workload.start_command.as_ref();
     let body = ContainerCreateBody {
         image: Some(workload.image.clone()),
-        cmd: workload.command.clone(),
+        entrypoint: start_command
+            .map(|_| ["/bin/sh", "-c", RUN_COMMAND].map(String::from).to_vec()),
+        cmd: start_command
+            .map(|command| vec![command.clone()])
+            .or(workload.command.clone()),
         env: Some(
             environment
                 .map(|(key, value)| format!("{key}={value}"))
@@ -304,21 +313,81 @@ async fn wait_until_healthy(
     name: &str,
     earlier_restarts: i64,
 ) -> Result<()> {
-    for attempt in 0..START_ATTEMPTS {
-        sleep(Duration::from_secs(1)).await;
-        let container = docker.inspect_container(name, None).await?;
-        let restarts = container.restart_count.unwrap_or(0);
-        let state = container.state.clone().unwrap_or_default();
-        if restarts > earlier_restarts || state.running != Some(true) {
-            return Err("It stopped right after starting. The logs say why.".into());
+    let mut healthy_checks = 0;
+    let mut problem = String::from("It started, but never answered on its port.");
+    let checks = async {
+        while healthy_checks < HEALTHY_CHECKS {
+            sleep(Duration::from_secs(1)).await;
+            let container = docker.inspect_container(name, None).await?;
+            let restarts = container.restart_count.unwrap_or(0);
+            let state = container.state.clone().unwrap_or_default();
+            if restarts > earlier_restarts || state.running != Some(true) {
+                return Err("It stopped right after starting. The logs say why.".into());
+            }
+            match check(workload, &container).await {
+                Ok(()) => healthy_checks += 1,
+                Err(error) => {
+                    healthy_checks = 0;
+                    problem = error.to_string();
+                }
+            }
         }
-        match get_address(workload, &container) {
-            Some(address) if TcpStream::connect(address).await.is_ok() => return Ok(()),
-            None if attempt >= 3 => return Ok(()),
-            _ => {}
-        }
+        Ok(())
+    };
+    match timeout(START_TIMEOUT, checks).await {
+        Ok(result) => result,
+        Err(_) => Err(problem.into()),
     }
-    Err("It started, but never answered on its port.".into())
+}
+
+async fn check(workload: &Workload, container: &ContainerInspectResponse) -> Result<()> {
+    let check = workload.health_check.as_ref();
+    match get_address(workload, container) {
+        Some(address) => check_address(workload, address).await,
+        None if check.is_some_and(|check| check.must_succeed) => {
+            Err("Its image doesn’t say which port it uses, so the health check can’t run. Add EXPOSE to it.".into())
+        }
+        None => Ok(()),
+    }
+}
+
+async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
+    if TcpStream::connect(address).await.is_err() {
+        return Err("It started, but never answered on its port.".into());
+    }
+    let Some(check) = workload.health_check.clone() else {
+        return Ok(());
+    };
+    if !check.path.starts_with('/') {
+        return Err("Its health check isn’t a path, like /health.".into());
+    }
+    let (path, host) = (check.path.clone(), check.host.clone());
+    let answer = spawn_blocking(move || {
+        ureq::get(format!("http://{address}{path}"))
+            .config()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .timeout_global(Some(Duration::from_secs(5)))
+            .build()
+            .header("host", host)
+            .call()
+            .map(|response| response.status().as_u16())
+    })
+    .await?;
+    let is_healthy = match answer {
+        Ok(status) if check.must_succeed => status < 400,
+        Ok(status) => status < 500,
+        Err(ureq::Error::Timeout(_)) => !check.must_answer,
+        Err(_) => !check.must_succeed,
+    };
+    if is_healthy {
+        return Ok(());
+    }
+    let path = check.path;
+    Err(match answer {
+        Ok(status) => format!("It started, but {path} answers with a {status}.").into(),
+        Err(_) => format!("It started, but {path} doesn’t answer.").into(),
+    })
 }
 
 async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {

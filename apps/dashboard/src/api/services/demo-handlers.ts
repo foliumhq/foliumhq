@@ -359,6 +359,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								importId: null,
 								position: { column: slot % 3, row: Math.floor(slot / 3) },
 								placement: { isAutomatic: true, serverIds: [] },
+								settings: { startCommand: null, healthPath: null },
 								domains: [],
 								deployment: null,
 								isServing: false,
@@ -623,6 +624,17 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						...service,
 						placement,
 					})),
+				);
+				return { hasChanged: true };
+			}),
+			SetSettings: Effect.fnUntraced(function* ({ serviceId, settings }) {
+				const { service } = yield* findService(serviceId);
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (found) => ({ ...found, settings })),
+				);
+				yield* startDeployment(
+					serviceId,
+					service.deployment === null ? null : service.deployment.commit,
 				);
 				return { hasChanged: true };
 			}),

@@ -29,6 +29,7 @@ type Build<E, R> = {
 	readonly sha: string;
 	readonly tag: string;
 	readonly plan: BuildPlan;
+	readonly startCommand: string | null;
 	readonly imagePath: string;
 	readonly onOutput: (text: string) => Effect.Effect<void, E, R>;
 };
@@ -80,6 +81,7 @@ const make = Effect.gen(function* () {
 			sha,
 			tag,
 			plan,
+			startCommand,
 			imagePath,
 			onOutput,
 		}: Build<E, R>) {
@@ -95,6 +97,7 @@ const make = Effect.gen(function* () {
 					BUILD_COMMAND: plan.buildCommand ?? "",
 					START_COMMAND: plan.startCommand ?? "",
 					OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
+					CUSTOM_START_COMMAND: startCommand ?? "",
 				},
 			});
 			if (!("processId" in started)) {

@@ -26,6 +26,12 @@ const frameworks: ReadonlyArray<{
 }> = [
 	{ dependency: "next", label: "Next.js", kind: "site" },
 	{ dependency: "nuxt", label: "Nuxt", kind: "site" },
+	{ dependency: "@sveltejs/kit", label: "SvelteKit", kind: "site" },
+	{
+		dependency: "@tanstack/react-start",
+		label: "TanStack Start",
+		kind: "site",
+	},
 	{ dependency: "astro", label: "Astro", kind: "site" },
 	{ dependency: "vite", label: "Vite", kind: "site" },
 	{ dependency: "hono", label: "Hono", kind: "api" },
@@ -52,9 +58,39 @@ const lockfiles: Record<string, PackageManager> = {
 	"yarn.lock": "yarn",
 };
 
-const findFramework = ({ dependencies, devDependencies }: Package["json"]) => {
-	const installed = { ...devDependencies, ...dependencies };
-	return frameworks.find(({ dependency }) => installed[dependency]);
+const getServerCommand = (
+	folder: string,
+	installed: Record<string, string>,
+	isBun: boolean,
+) => {
+	const runtime = isBun ? "bun" : "node";
+	const hasTanStack = installed["@tanstack/react-start"] !== undefined;
+	if (installed.nuxt || (hasTanStack && installed.nitro)) {
+		return `${runtime} ${folder}/.output/server/index.mjs`;
+	}
+	if (hasTanStack) {
+		const runPackage = isBun ? "bunx" : "npx -y";
+		return `cd ${folder} && ${runPackage} srvx --prod -s ../client dist/server/server.js`;
+	}
+	if (
+		installed["@sveltejs/adapter-auto"] ||
+		installed["@sveltejs/adapter-node"]
+	) {
+		return `${runtime} ${folder}/build/index.js`;
+	}
+	if (installed["@astrojs/node"]) {
+		return `HOST=0.0.0.0 ${runtime} ${folder}/dist/server/entry.mjs`;
+	}
+	return null;
+};
+
+const getStaticOutput = (
+	installed: Record<string, string>,
+	buildScript = "",
+) => {
+	if (installed["@sveltejs/adapter-static"]) return "build";
+	if (/\bnux[it] generate/.test(buildScript)) return ".output/public";
+	return null;
 };
 
 const getLastPart = (path: string) => path.split("/").at(-1) ?? path;
@@ -83,27 +119,43 @@ export const findApps = (
 	const manager = lockfiles[lockfile] ?? "npm";
 	const runtime = manager === "bun" ? "Bun" : "Node";
 
-	const apps = packages.flatMap(({ directory, json }) => {
+	const apps = packages.flatMap(({ directory, json }): ReadonlyArray<App> => {
 		const { name = "", scripts = {} } = json;
-		const framework = findFramework({ ...json });
-		const isStatic = framework?.kind === "site" && !scripts.start;
-		const isApp = scripts.start !== undefined || (isStatic && scripts.build);
-		if (!isApp) return [];
+		const installed = { ...json.devDependencies, ...json.dependencies };
+		const framework = frameworks.find(
+			({ dependency }) => installed[dependency],
+		);
+		const hasStart = scripts.start !== undefined;
+		const isBuiltSite = framework?.kind === "site" && scripts.build;
+		if (!hasStart && !isBuiltSite) return [];
 
+		const isRoot = directory === "";
+		const folder = isRoot ? "." : directory;
 		const run = (script: string) =>
-			directory === "" || scripts[script] === undefined
+			isRoot || scripts[script] === undefined
 				? null
 				: runScript[manager](name, script);
+		const staticOutput = getStaticOutput(installed, scripts.build);
+		const serverCommand =
+			hasStart || staticOutput !== null
+				? null
+				: getServerCommand(folder, installed, manager === "bun");
+		const isStatic = !hasStart && serverCommand === null;
+		const build = run("build");
+		const usesAdapterAuto = installed["@sveltejs/adapter-auto"] !== undefined;
 		const app: App = {
 			name: getLastPart(directory) || repoName,
 			kind: framework?.kind ?? "api",
 			directory,
 			summary: `${framework?.label ?? "JavaScript"} on ${runtime}`,
 			plan: {
-				buildCommand: run("build"),
-				startCommand: run("start"),
+				buildCommand:
+					build !== null && usesAdapterAuto
+						? `GCP_BUILDPACKS=1 ${build}`
+						: build,
+				startCommand: run("start") ?? serverCommand,
 				outputDirectory: isStatic
-					? [directory, "dist"].filter(Boolean).join("/")
+					? [directory, staticOutput ?? "dist"].filter(Boolean).join("/")
 					: null,
 			},
 		};

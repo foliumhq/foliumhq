@@ -66,27 +66,38 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		...project,
 		services: rows
 			.filter(({ projectId }) => projectId === project.id)
-			.map(({ column, row, isPlacementAutomatic, serverIds, ...service }) => ({
-				...service,
-				position: { column, row },
-				placement: { isAutomatic: isPlacementAutomatic, serverIds },
-				domains: addresses
-					.filter(({ serviceId }) => serviceId === service.id)
-					.map(({ address, ...domain }) => ({
-						...domain,
-						dnsHost: null,
-						records:
-							domain.isFolium || address === null
-								? []
-								: [{ type: "A" as const, name: domain.name, value: address }],
-					})),
-				deployment:
-					latest.find(({ serviceId }) => serviceId === service.id) ?? null,
-				isServing: serving.some(({ serviceId }) => serviceId === service.id),
-				previewUrl:
-					pictures.find(({ serviceId }) => serviceId === service.id)?.url ??
-					null,
-			})),
+			.map(
+				({
+					column,
+					row,
+					isPlacementAutomatic,
+					serverIds,
+					startCommand,
+					healthPath,
+					...service
+				}) => ({
+					...service,
+					settings: { startCommand, healthPath },
+					position: { column, row },
+					placement: { isAutomatic: isPlacementAutomatic, serverIds },
+					domains: addresses
+						.filter(({ serviceId }) => serviceId === service.id)
+						.map(({ address, ...domain }) => ({
+							...domain,
+							dnsHost: null,
+							records:
+								domain.isFolium || address === null
+									? []
+									: [{ type: "A" as const, name: domain.name, value: address }],
+						})),
+					deployment:
+						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
+					isServing: serving.some(({ serviceId }) => serviceId === service.id),
+					previewUrl:
+						pictures.find(({ serviceId }) => serviceId === service.id)?.url ??
+						null,
+				}),
+			),
 		connections: links.filter(({ projectId }) => projectId === project.id),
 		imports: reading.filter(({ projectId }) => projectId === project.id),
 	}));
