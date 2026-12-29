@@ -10,7 +10,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import { Effect } from "effect";
-import { imports, servers } from "../db/deploy-tables";
+import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { previews } from "../db/preview-tables";
 import { connections, type projects, services } from "../db/project-tables";
@@ -51,6 +51,11 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.innerJoin(services, eq(services.id, previews.serviceId))
 		.where(and(isWanted, isNotNull(previews.image)));
 	const latest = yield* findLatestDeployments(projectIds);
+	const serving = yield* db
+		.select({ serviceId: deployments.serviceId })
+		.from(deployments)
+		.innerJoin(services, eq(services.id, deployments.serviceId))
+		.where(and(isWanted, eq(deployments.status, "live")));
 	const reading = yield* db
 		.select()
 		.from(imports)
@@ -77,6 +82,7 @@ export const readProjects = Effect.fn("readProjects")(function* (
 					})),
 				deployment:
 					latest.find(({ serviceId }) => serviceId === service.id) ?? null,
+				isServing: serving.some(({ serviceId }) => serviceId === service.id),
 				previewUrl:
 					pictures.find(({ serviceId }) => serviceId === service.id)?.url ??
 					null,

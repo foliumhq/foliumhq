@@ -69,6 +69,7 @@ function liveService(
 			error: null,
 			createdAt: deployedAt,
 		},
+		isServing: true,
 		previewUrl: null,
 	};
 }
@@ -77,6 +78,7 @@ function withFailedStart(service: Service): Service {
 	if (service.deployment === null) return service;
 	return {
 		...service,
+		isServing: false,
 		deployment: {
 			...service.deployment,
 			status: "failed",
