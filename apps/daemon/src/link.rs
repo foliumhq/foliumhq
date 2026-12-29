@@ -1,5 +1,5 @@
 use std::{
-    fs::File,
+    fs::{self, File},
     net::IpAddr,
     path::Path,
     process::Command,
@@ -19,6 +19,7 @@ const NAMESPACE: &str = "folium";
 const LINK: &str = "folium";
 const LISTEN_PORT: u16 = 51_840;
 const EVERYONE: &str = "00:00:00:00:00:00";
+const SKIPS_BRIDGE: &str = "01:80:c2:00:00:00/ff:ff:ff:ff:ff:f0";
 pub const MTU: &str = "1300";
 
 pub fn get_bridge(number: i64) -> String {
@@ -95,9 +96,22 @@ pub fn apply(mesh: &Mesh, key: &Key) -> Result<()> {
     Ok(())
 }
 
+fn get_config(peer: &Peer) -> Result<PeerConfigBuilder> {
+    let config = PeerConfigBuilder::new(&Key::from_base64(&peer.public_key)?)
+        .replace_allowed_ips()
+        .add_allowed_ip(peer.address.parse()?, 32)
+        .set_persistent_keepalive_interval(25);
+    let Some(endpoint) = &peer.endpoint else {
+        return Ok(config);
+    };
+    let endpoint: IpAddr = endpoint.parse()?;
+    Ok(config.set_endpoint((endpoint, LISTEN_PORT).into()))
+}
+
 fn connect(key: &Key, peers: &[Peer]) -> Result<()> {
     let namespace = File::open(Path::new("/run/netns").join(NAMESPACE))?;
     setns(namespace, CloneFlags::CLONE_NEWNET)?;
+    fs::write("/proc/sys/net/ipv4/ip_forward", "0")?;
     let link: InterfaceName = LINK.parse()?;
     let device = Device::get(&link, Backend::Kernel)?;
 
@@ -127,17 +141,25 @@ fn connect(key: &Key, peers: &[Peer]) -> Result<()> {
         if is_connected {
             continue;
         }
-        let public_key = Key::from_base64(&peer.public_key)?;
-        let mut config = PeerConfigBuilder::new(&public_key)
-            .replace_allowed_ips()
-            .add_allowed_ip(peer.address.parse()?, 32)
-            .set_persistent_keepalive_interval(25);
-        if let Some(endpoint) = &peer.endpoint {
-            config = config.set_endpoint((endpoint.parse::<IpAddr>()?, LISTEN_PORT).into());
+        match get_config(peer) {
+            Ok(config) => update = update.add_peer(config),
+            Err(error) => eprintln!("Couldn’t connect to {}: {error}", peer.address),
         }
-        update = update.add_peer(config);
     }
     update.apply(&link, Backend::Kernel)?;
+    Ok(())
+}
+
+fn drop_incoming(interface: &str, frames: &str) -> Result<()> {
+    let filters = run("tc", &format!("filter show dev {interface} ingress"));
+    if filters.is_ok_and(|filters| filters.contains("action drop")) {
+        return Ok(());
+    }
+    run("tc", &format!("qdisc replace dev {interface} clsact"))?;
+    run(
+        "tc",
+        &format!("filter replace dev {interface} ingress pref 1 handle 1 {frames} action drop"),
+    )?;
     Ok(())
 }
 
@@ -145,6 +167,7 @@ fn ensure_tunnel(mesh: &Mesh, network: &PrivateNetwork) -> Result<()> {
     let number = network.number;
     let bridge = get_bridge(number);
     let tunnel = get_tunnel(number);
+    drop_incoming(&bridge, "matchall")?;
     if !has_interface(&tunnel) {
         let address = &mesh.address;
         if ip(&format!("-n {NAMESPACE} link show {tunnel}")).is_err() {
@@ -154,6 +177,7 @@ fn ensure_tunnel(mesh: &Mesh, network: &PrivateNetwork) -> Result<()> {
         }
         ip(&format!("-n {NAMESPACE} link set {tunnel} netns 1"))?;
     }
+    drop_incoming(&tunnel, &format!("flower dst_mac {SKIPS_BRIDGE}"))?;
     ip(&format!("link set {tunnel} master {bridge} up"))?;
 
     let table = run("bridge", &format!("fdb show dev {tunnel}"))?;
@@ -161,11 +185,7 @@ fn ensure_tunnel(mesh: &Mesh, network: &PrivateNetwork) -> Result<()> {
         .lines()
         .filter_map(|line| line.strip_prefix(EVERYONE)?.split_whitespace().nth(1))
         .collect();
-    let wanted: Vec<&str> = mesh
-        .peers
-        .iter()
-        .map(|peer| peer.address.as_str())
-        .collect();
+    let wanted: Vec<&str> = network.peers.iter().map(String::as_str).collect();
     for address in known.iter().filter(|address| !wanted.contains(address)) {
         run(
             "bridge",

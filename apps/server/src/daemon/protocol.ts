@@ -1,4 +1,9 @@
+import { isIPv4 } from "node:net";
 import { Schema } from "effect";
+
+const Address = Schema.String.check(
+	Schema.makeFilter((address) => isIPv4(address)),
+);
 
 export const Workload = Schema.Struct({
 	deploymentId: Schema.String,
@@ -52,6 +57,7 @@ const Mesh = Schema.Struct({
 			projectId: Schema.String,
 			number: Schema.Int,
 			subnet: Schema.String,
+			peers: Schema.Array(Schema.String),
 			hosts: Schema.Record(Schema.String, Schema.String),
 		}),
 	),
@@ -68,10 +74,12 @@ export const Desired = Schema.Struct({
 
 export const Report = Schema.Union([
 	Schema.TaggedStruct("Load", { freePercent: Schema.Int }),
-	Schema.TaggedStruct("Address", { address: Schema.String }),
+	Schema.TaggedStruct("Address", { address: Address }),
 	Schema.TaggedStruct("Mesh", {
-		publicKey: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9+/]{43}=$/)),
-		localAddress: Schema.String.check(Schema.isPattern(/^\d+(\.\d+){3}$/)),
+		publicKey: Schema.String.check(
+			Schema.isPattern(/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/),
+		),
+		localAddress: Address,
 	}),
 	Schema.TaggedStruct("PortsTaken", {}),
 	Schema.TaggedStruct("VolumeRemoved", { serviceId: Schema.String }),

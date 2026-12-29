@@ -11,7 +11,7 @@ description: Machine requirements, connecting a Linux server, what Folium instal
 - **Outbound network**: HTTPS and WebSocket access to your Folium control plane, HTTPS to `https://get.docker.com` if Docker is not already installed, Docker registry access for images, and HTTPS to `https://1.1.1.1/cdn-cgi/trace` so `foliumd` can detect the server's public IPv4 address. Free Folium addresses also need outbound port `7844` (TCP and UDP) for the Cloudflare Tunnel.
 - **Inbound ports**: None required for connecting a server or serving free Folium addresses. If you attach [your own domain](/domains) to a service on that server, ports `80/tcp`, `443/tcp`, and `443/udp` must be open and unused by other software.
 
-- **For the private network between servers**: Linux 5.6 or newer, the `ip` and `bridge` commands (the `iproute2` package), and outbound UDP to your other servers on port `51840`.
+- **For the private network between servers**: Linux 5.6 or newer, the `ip`, `bridge` and `tc` commands (the `iproute2` package). On Fedora and Rocky Linux the install script adds `tc`. Servers also need outbound UDP to each other on port `51840`.
 
 ## Connecting a server
 
@@ -77,8 +77,8 @@ When a project has services on more than one server, Folium connects those serve
 
 - Traffic goes straight from one server to the other, encrypted, and never through Folium.
 - Each server makes its own private key and never sends it. Folium only passes along the public ones.
-- Only services in the same project reach each other. The network doesn't open anything else on your servers.
-- Keeping projects apart relies on trusting your servers: someone with root on a connected server could reach other projects on the servers it's connected to.
+- Only services in the same project reach each other. They can't use it to reach the servers themselves, like SSH or a database that runs outside Folium.
+- Keeping projects apart relies on trusting your servers: someone with root on a connected server could reach the services of other projects on the servers it's connected to, but not those servers themselves.
 - Folium decides which servers are in the network, so whoever controls your Folium controls that too.
 
 Both servers can keep every port closed, but each has to find the other. That works when they have a public address, share a local network, or sit behind a router that keeps port `51840` as it is. If both are behind stricter routers, they can't connect yet. To check a server, run `journalctl -u foliumd` and `ip netns exec folium wg` on it (`wg` is in the `wireguard-tools` package).

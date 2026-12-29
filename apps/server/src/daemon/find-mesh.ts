@@ -73,11 +73,13 @@ export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 	);
 	const networks = new Map(
 		remote.map(({ projectId, network }) => {
-			const hosts = remote.filter(
-				(other) =>
-					other.projectId === projectId &&
-					other.status === "live" &&
-					!localNames.includes(`${projectId}/${other.name}`),
+			const others = remote.filter((other) => other.projectId === projectId);
+			const addresses = others.map(({ server }) =>
+				toAddress(server.meshNumber),
+			);
+			const hosts = others.filter(
+				({ name, status }) =>
+					status === "live" && !localNames.includes(`${projectId}/${name}`),
 			);
 			return [
 				projectId,
@@ -85,6 +87,7 @@ export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 					projectId,
 					number: network,
 					subnet: `${toPrivateAddress(network, 0)}/20`,
+					peers: [...new Set(addresses)],
 					hosts: Object.fromEntries(
 						hosts.map(({ name, host }) => [
 							name,

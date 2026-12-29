@@ -117,9 +117,15 @@ test(
 			expect(home.mesh.networks.map(({ hosts }) => hosts)).toEqual([
 				{ api: getAddress("api") },
 			]);
-			expect(cloud.mesh.networks.map(({ projectId }) => projectId)).toEqual([
-				"shop",
-				"secret",
+			const addresses = cloud.mesh.peers.map(({ address }) => address);
+			expect(
+				cloud.mesh.networks.map(({ projectId, peers }) => [
+					projectId,
+					...peers,
+				]),
+			).toEqual([
+				["shop", ...addresses.slice(0, 1)],
+				["secret", ...addresses.slice(1)],
 			]);
 			expect(cloud.mesh.networks[0]?.hosts).toEqual({ web: getAddress("web") });
 			expect(getAddress("api")).toStartWith("10.");

@@ -157,12 +157,13 @@
 										"maximum": 9007199254740991
 									},
 									"subnet": { "type": "string" },
+									"peers": { "type": "array", "items": { "type": "string" } },
 									"hosts": {
 										"type": "object",
 										"additionalProperties": { "type": "string" }
 									}
 								},
-								"required": ["projectId", "number", "subnet", "hosts"],
+								"required": ["projectId", "number", "subnet", "peers", "hosts"],
 								"additionalProperties": true
 							}
 						}
