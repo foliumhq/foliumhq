@@ -149,4 +149,4 @@ folium logs api
 
 `folium logs` follows a deployment until it's live or failed, then prints the app's most recent lines and exits. Add `--follow` to keep printing what a live app logs. The **Deployments** tab on the canvas follows it by itself.
 
-An app's logs stay on its server, up to 30 MB. Folium passes them on while someone is looking and doesn't store them. Servers connected before December 29, 2026 need the install command run on them again.
+An app's logs stay on its server, up to 30 MB. For an app that was already running, the limit starts with its next deploy. Folium passes them on while someone is looking and doesn't store them. Servers connected before December 29, 2026 need the install command run on them again.
