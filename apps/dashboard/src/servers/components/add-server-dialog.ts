@@ -22,7 +22,6 @@ import { CopyText } from "#components/copy-text";
 import { OpenUrl } from "#components/open-url";
 import { CreateInstallCommand } from "../commands/create-install-command";
 import { CreateServer } from "../commands/create-server";
-import { RenameServer } from "../commands/rename-server";
 import { ListServerOffers } from "../queries/list-server-offers";
 import { WatchServers } from "../queries/watch-servers";
 
@@ -73,11 +72,15 @@ const AddServerDialogMessage = UiSchema.TaggedEnum({
 
 const AddServerDialogEvents = UiSchema.TaggedEnum({
 	RequestedClose: {},
+	RequestedRename: { serverId: Schema.String, name: Schema.String },
 });
 
 const AddServerDialogNoDeps = Html.component({
 	name: "AddServerDialog",
-	props: Schema.Struct({ organizationId: Schema.String }),
+	props: Schema.Struct({
+		organizationId: Schema.String,
+		renameError: Schema.NullOr(Schema.String),
+	}),
 	model: Schema.Struct({
 		command: Schema.NullOr(Schema.String),
 		isCopied: Schema.Boolean,
@@ -159,23 +162,11 @@ const AddServerDialogNoDeps = Html.component({
 			const left = $.evolve({ renaming: null }).run(leaveServerName(serverId));
 			return renaming === null || renaming.name.trim() === ""
 				? left
-				: left.run(
-						RenameServer.make({
-							organizationId: $.props.organizationId,
+				: left.emit(
+						AddServerDialogEvents.RequestedRename({
 							serverId: renaming.serverId,
 							name: renaming.name.trim(),
-						}).pipe(
-							Command.match({
-								onSuccess: () => Component.noop,
-								onFailure: (error) =>
-									AddServerDialogMessage.FailedRequest({
-										reason:
-											error._tag === "Unavailable"
-												? error.message
-												: UNREACHABLE,
-									}),
-							}),
-						),
+						}),
 					);
 		},
 		PressedEscapeInServerName: ($, { serverId }) =>
@@ -313,10 +304,11 @@ const AddServerDialogNoDeps = Html.component({
 					.class("dialog-status")
 					.attr("role", "status")
 					.children(
-						error ?? [
-							StatusDot(h, { status: "pending" }),
-							"Waiting for a server to connect",
-						],
+						error ??
+							h.props.renameError ?? [
+								StatusDot(h, { status: "pending" }),
+								"Waiting for a server to connect",
+							],
 					),
 			],
 		});
@@ -328,7 +320,6 @@ export const AddServerDialog = AddServerDialogNoDeps.pipe(
 		ListServerOffers.layer,
 		WatchServers.layer,
 		CreateServer.layer,
-		RenameServer.layer,
 		CreateInstallCommand.layer,
 	]),
 );
