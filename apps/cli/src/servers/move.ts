@@ -1,11 +1,10 @@
 import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/cli";
-import { CliFailure } from "../cli-failure";
 import { finishDeploy, waitFlag } from "../deployments/wait-for-services";
-import { findOne } from "../find-one";
 import { Folium, readNow } from "../folium";
 import { findService, serviceArgument } from "../projects/find-service";
 import { openProject, projectFlag } from "../projects/open-project";
+import { findServer } from "./find-server";
 
 export const move = Command.make(
 	"move",
@@ -28,15 +27,7 @@ export const move = Command.make(
 		const servers = yield* readNow(folium.Servers({ organizationId }));
 		const target = Option.isNone(server)
 			? null
-			: yield* findOne(
-					servers,
-					server.value,
-					new CliFailure({
-						code: "not_found",
-						message: `There is no server called ${server.value}`,
-						next: ["folium servers list"],
-					}),
-				);
+			: yield* findServer(servers, server.value);
 		const { hasChanged } = yield* folium.SetPlacement({
 			serviceId,
 			placement: {

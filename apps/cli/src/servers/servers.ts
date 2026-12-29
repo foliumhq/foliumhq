@@ -1,10 +1,12 @@
 import type { Server } from "@foliumhq/api/server";
 import { Effect } from "effect";
-import { Command } from "effect/cli";
+import { Argument, Command } from "effect/cli";
 import { Folium, readNow } from "../folium";
 import { formatTable } from "../format-table";
 import { Output } from "../output";
-import { openProject, projectFlag } from "../projects/open-project";
+import { findOrganization } from "../projects/find-organization";
+import { projectFlag } from "../projects/open-project";
+import { findServer } from "./find-server";
 
 const labels: Record<Server["status"], string> = {
 	creating: "Creating",
@@ -20,7 +22,7 @@ const list = Command.make(
 	Effect.fn("servers.list")(function* ({ project: wanted }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { organizationId } = yield* openProject(wanted);
+		const organizationId = yield* findOrganization(wanted);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
 		yield* output.print(
 			{ servers },
@@ -47,7 +49,7 @@ const add = Command.make(
 	Effect.fn("servers.add")(function* ({ project: wanted }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { organizationId } = yield* openProject(wanted);
+		const organizationId = yield* findOrganization(wanted);
 		const { command } = yield* folium.CreateInstallCommand({ organizationId });
 		yield* output.print(
 			{
@@ -65,7 +67,36 @@ const add = Command.make(
 	Command.provide(Folium.layer),
 );
 
+const rename = Command.make(
+	"rename",
+	{
+		server: Argument.String("server").pipe(
+			Argument.withDescription("Server name or id"),
+		),
+		name: Argument.String("name").pipe(
+			Argument.withDescription("Its new name"),
+		),
+		project: projectFlag,
+	},
+	Effect.fn("servers.rename")(function* ({ server, name, project: wanted }) {
+		const folium = yield* Folium;
+		const output = yield* Output;
+		const organizationId = yield* findOrganization(wanted);
+		const servers = yield* readNow(folium.Servers({ organizationId }));
+		const found = yield* findServer(servers, server);
+		yield* folium.RenameServer({ serverId: found.id, name });
+		yield* output.print(
+			{ status: "renamed", id: found.id, name: name.trim() },
+			`${found.name} is now ${name.trim()}`,
+		);
+	}),
+).pipe(
+	Command.withDescription("Rename a server"),
+	Command.withExamples([{ command: "folium servers rename aws tokyo-1" }]),
+	Command.provide(Folium.layer),
+);
+
 export const servers = Command.make("servers").pipe(
-	Command.withDescription("See and connect servers"),
-	Command.withSubcommands([list, add]),
+	Command.withDescription("See, connect and rename servers"),
+	Command.withSubcommands([list, add, rename]),
 );

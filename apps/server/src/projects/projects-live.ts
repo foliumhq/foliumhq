@@ -1,111 +1,70 @@
 import { NotFound } from "@foliumhq/api/not-found";
-import { parseRepo } from "@foliumhq/api/parse-repo";
 import { ProjectsRpc } from "@foliumhq/api/project";
+import { summarizeProject } from "@foliumhq/api/summarize-project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { asc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { Effect } from "effect";
-import { SecureRandom } from "effect/crypto";
-import { imports, servers } from "../db/deploy-tables";
-import { domains } from "../db/domain-tables";
-import { connections, services } from "../db/project-tables";
-import { findLatestDeployments } from "../deployments/find-latest";
+import { imports } from "../db/deploy-tables";
+import { projects, services } from "../db/project-tables";
 import { startDeployment } from "../deployments/start-deployment";
-import { checkCanBuild } from "../repos/check-can-build";
-import { readRepo } from "../repos/read-repo";
+import { addDatabase } from "./add-database";
 import { addService } from "./add-service";
+import { createProject } from "./create-project";
+import { deployRepo } from "./deploy-repo";
 import { editVariables } from "./edit-variables";
-import { findProject, findService } from "./find-owned";
+import { checkMember, findProject, findService } from "./find-owned";
+import { readProjects } from "./read-projects";
 import { saveVariables } from "./save-variables";
-
-const databases = {
-	postgres: {
-		version: "18",
-		port: 5432,
-		volumePath: "/var/lib/postgresql",
-		passwordVariable: "POSTGRES_PASSWORD",
-	},
-	redis: {
-		version: "8",
-		port: 6379,
-		volumePath: "/data",
-		passwordVariable: "REDIS_PASSWORD",
-	},
-};
 
 export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	Project: Effect.fn("Project")(function* ({ projectId }) {
-		const db = yield* Reader;
-		const project = yield* findProject(projectId);
-		const rows = yield* db
-			.select()
-			.from(services)
-			.where(eq(services.projectId, projectId))
-			.orderBy(asc(services.createdAt));
-		const links = yield* db
-			.select(getTableColumns(connections))
-			.from(connections)
-			.innerJoin(services, eq(services.id, connections.from))
-			.where(eq(services.projectId, projectId));
-		const addresses = yield* db
-			.select({ ...getTableColumns(domains), address: servers.address })
-			.from(domains)
-			.innerJoin(services, eq(services.id, domains.serviceId))
-			.leftJoin(servers, eq(servers.id, domains.serverId))
-			.where(eq(services.projectId, projectId))
-			.orderBy(asc(domains.createdAt));
-		const latest = yield* findLatestDeployments(projectId);
-		const reading = yield* db
-			.select()
-			.from(imports)
-			.where(eq(imports.projectId, projectId))
-			.orderBy(asc(imports.createdAt));
-
-		return {
-			...project,
-			services: rows.map(
-				({ column, row, isPlacementAutomatic, serverIds, ...service }) => ({
-					...service,
-					position: { column, row },
-					placement: { isAutomatic: isPlacementAutomatic, serverIds },
-					domains: addresses
-						.filter(({ serviceId }) => serviceId === service.id)
-						.map(({ address, ...domain }) => ({
-							...domain,
-							dnsHost: null,
-							records:
-								domain.isFolium || address === null
-									? []
-									: [{ type: "A" as const, name: domain.name, value: address }],
-						})),
-					deployment:
-						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
-				}),
-			),
-			connections: links,
-			imports: reading,
-		};
+		const [project] = yield* readProjects([yield* findProject(projectId)]);
+		if (project === undefined) return yield* Effect.die("No project was read");
+		return project;
 	}),
-	DeployRepo: Effect.fn("DeployRepo")(function* ({ projectId, repo: input }) {
+	Projects: Effect.fn("Projects")(function* ({ organizationId }) {
+		const db = yield* Reader;
+		yield* checkMember(organizationId);
+		const found = yield* db
+			.select()
+			.from(projects)
+			.where(eq(projects.organizationId, organizationId))
+			.orderBy(asc(projects.createdAt));
+		const read = yield* readProjects(found);
+		return read.map(summarizeProject);
+	}),
+	CreateProject: ({ organizationId, start }) =>
+		createProject(organizationId, start),
+	RenameProject: Effect.fn("RenameProject")(function* ({ projectId, name }) {
 		const db = yield* Writer;
-		yield* findProject(projectId);
-		yield* checkCanBuild();
-		const parsed = parseRepo(input);
-		if (parsed === undefined) {
+		const { organizationId } = yield* findProject(projectId);
+		const [sameName] = yield* db
+			.select()
+			.from(projects)
+			.where(
+				and(
+					eq(projects.organizationId, organizationId),
+					eq(projects.name, name),
+					ne(projects.id, projectId),
+				),
+			);
+		if (sameName !== undefined) {
 			return yield* new Unavailable({
-				message: "Type a repo as owner/name, or paste its GitHub address",
+				message: `You already have a project called ${name}`,
 			});
 		}
-		const { repo, directory } = parsed;
-		const [started] = yield* db
-			.insert(imports)
-			.values({ projectId, repo })
-			.returning({ importId: imports.id });
-		if (started === undefined) return yield* Effect.die("No import was saved");
-		const { importId } = started;
-		yield* readRepo.schedule({ importId, projectId, repo, directory });
-		return { importId };
+		yield* db.update(projects).set({ name }).where(eq(projects.id, projectId));
+	}),
+	DeleteProject: Effect.fn("DeleteProject")(function* ({ projectId }) {
+		const db = yield* Writer;
+		yield* findProject(projectId);
+		yield* db.delete(projects).where(eq(projects.id, projectId));
+	}),
+	DeployRepo: Effect.fn("DeployRepo")(function* ({ projectId, repo }) {
+		yield* findProject(projectId);
+		return yield* deployRepo(projectId, repo);
 	}),
 	RemoveImport: Effect.fn("RemoveImport")(function* ({ importId: id }) {
 		const db = yield* Writer;
@@ -118,19 +77,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		);
 		yield* db.delete(imports).where(eq(imports.id, id));
 	}),
-	AddDatabase: Effect.fn("AddDatabase")(function* ({ projectId, engine }) {
-		const { version, port, volumePath, passwordVariable } = databases[engine];
-		const password = SecureRandom.randomHexUnsafe(24);
-		return yield* addService({
-			projectId,
-			name: engine,
-			kind: "database",
-			source: { _tag: "Database", engine, version },
-			port,
-			volumePath,
-			environment: { [passwordVariable]: password },
-		});
-	}),
+	AddDatabase: ({ projectId, engine }) => addDatabase(projectId, engine),
 	AddImage: Effect.fn("AddImage")(function* ({ projectId, image }) {
 		const [name = image] = image.split("/").slice(-1).join().split(/[:@]/);
 		return yield* addService({

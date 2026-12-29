@@ -1,0 +1,147 @@
+---
+title: CLI reference
+description: Install the Folium CLI and look up every command and error code.
+---
+
+## Install
+
+On Linux and macOS (`x86_64` and `arm64`, non-Alpine), install the standalone binary with nothing else required:
+
+```bash
+curl -fsSL https://foliumhq.com/cli.sh | sh
+```
+
+The script verifies the SHA-256 checksum, installs `folium` into `~/.local/bin` (or `/usr/local/bin` when run as root), and adds it to your shell `PATH`.
+
+Anywhere with Node.js 22 or later (including Alpine Linux and Windows):
+
+```bash
+npm install -g @foliumhq/cli
+```
+
+Run the same install command again to update.
+
+## Global flags and output
+
+| Flag                    | Description                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--help`, `-h`          | Show help for `folium` or any subcommand.                                                               |
+| `--version`, `-v`       | Show CLI version.                                                                                       |
+| `--completions <shell>` | Print shell completions for `bash`, `zsh`, `fish`, `powershell`, `sh`, or `pwsh`.                       |
+| `--json` / `--no-json`  | Print single-line JSON. Enabled automatically when stdout is not a terminal; pass `--no-json` for text. |
+
+Common flags shared across project commands:
+
+- `--project <name-or-id>`, `-p <name-or-id>`: Select a project. Only needed when your account has more than one project.
+- `--wait` / `--no-wait`: Commands that start a deployment (`deploy`, `add`, `redeploy`, `move`, `env set`, `env remove`, `env push`) wait until all affected services are live or failed by default. Pass `--no-wait` to return immediately.
+
+Credentials are stored with mode `0600` at `$XDG_CONFIG_HOME/folium/credentials.json` (default `~/.config/folium/credentials.json`).
+
+## Account
+
+| Command         | What it does                                                           |
+| --------------- | ---------------------------------------------------------------------- |
+| `folium login`  | Log in through your browser. Pass `--url` if you host your own Folium. |
+| `folium logout` | Sign out and delete the saved login.                                   |
+| `folium whoami` | Show who is logged in and their projects.                              |
+
+In JSON mode, `folium login` prints a link and a second command with `--device-code` instead of waiting. See [Logging in from an agent](/agents#logging-in-from-an-agent).
+
+## Deploy
+
+| Command                     | What it does                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| `folium deploy [<repo>]`    | Deploy a public GitHub repo, or deploy it again if it's already in the project. |
+| `folium add <what>`         | Add `postgres`, `redis` or a Docker image.                                      |
+| `folium list`               | List services with their status and address. Alias: `ls`.                       |
+| `folium logs <service>`     | Print the build and start logs of the latest deployment, and follow it.         |
+| `folium redeploy <service>` | Deploy one service again.                                                       |
+| `folium cancel <service>`   | Stop a deployment that is running.                                              |
+
+`folium deploy` takes `owner/name`, a repo URL or a folder URL, and defaults to the `origin` of the folder you're in. It deploys what is on GitHub, not your local files.
+
+```bash
+folium deploy
+folium deploy https://github.com/acme/shop/tree/main/apps/web
+folium add ghcr.io/acme/worker:2
+folium logs api
+```
+
+## Configure
+
+| Command                                    | What it does                                                                  |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `folium env list <service>`                | List variable names, without their values. Alias: `ls`.                       |
+| `folium env set <service> <NAME=value...>` | Set one or more variables, and redeploy.                                      |
+| `folium env remove <service> <name...>`    | Remove one or more variables, and redeploy. Alias: `rm`.                      |
+| `folium env pull <service> [<file>]`       | Save the variables to a file, `.env` by default. `--force` replaces the file. |
+| `folium env push <service> <file>`         | Replace all variables with a file, and redeploy.                              |
+| `folium domains list`                      | List domains with their status and DNS records. Alias: `ls`.                  |
+| `folium domains add <service> <domain>`    | Put your own domain on a service, and print its DNS record.                   |
+| `folium domains remove <domain>`           | Take a domain off its service. Alias: `rm`.                                   |
+| `folium servers list`                      | List servers with their status and free memory. Alias: `ls`.                  |
+| `folium servers add`                       | Print the command that connects a server. It works once, for a day.           |
+| `folium servers rename <server> <name>`    | Rename a server.                                                              |
+| `folium move <service> [<server>]`         | Pin a service to a server. Leave the server out to go back to automatic.      |
+
+```bash
+folium env set api LOG_LEVEL=debug WORKERS=4
+folium domains add web example.com
+folium move api tokyo-1
+```
+
+## Projects
+
+| Command                                   | What it does                                                                 |
+| ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `folium projects list`                    | List projects with their status. Alias: `ls`.                                |
+| `folium projects create <name>`           | Create an empty project.                                                     |
+| `folium projects rename <project> <name>` | Rename a project.                                                            |
+| `folium projects delete <project>`        | Delete a project and stop its services. Database files stay on your servers. |
+
+```bash
+folium projects create blog
+folium deploy acme/blog --project blog
+```
+
+## Agents and API
+
+| Command                         | What it does                                           |
+| ------------------------------- | ------------------------------------------------------ |
+| `folium agent install`          | Install the Folium skill for [coding agents](/agents). |
+| `folium api`                    | List every call the canvas makes.                      |
+| `folium api <call> --schema`    | Print the JSON Schema of a call.                       |
+| `folium api <call> [<payload>]` | Make a call, with its payload as JSON.                 |
+
+```bash
+folium api Repos '{"search":"vercel/"}'
+```
+
+## Error format and codes
+
+Failed commands exit with status `1`. In JSON mode, stderr receives a single-line JSON object (formatted here for readability):
+
+```json
+{
+	"error": {
+		"code": "no_server",
+		"message": "No server is online for api. It deploys by itself once one is",
+		"next": ["folium servers list", "folium servers add"]
+	}
+}
+```
+
+Possible `error.code` values:
+
+| Code            | Meaning                                                                                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `bad_usage`     | Invalid arguments, flags, or ambiguous project selection.                                                                           |
+| `not_logged_in` | No local credentials or expired session.                                                                                            |
+| `login_failed`  | Device code expired or already used.                                                                                                |
+| `unreachable`   | Control plane could not be reached or disconnected while waiting.                                                                   |
+| `not_found`     | Project, service, server, domain, or deployment was not found.                                                                      |
+| `unavailable`   | Operation is rejected or not supported (for example moving a database, domain already in use, or builds disabled for your account). |
+| `deploy_failed` | Repo import, build, startup check, or free address setup failed.                                                                    |
+| `no_server`     | No eligible server is online to place the deployment.                                                                               |
+| `file_exists`   | `folium env pull` target file already exists without `--force`.                                                                     |
+| `unexpected`    | Unhandled client or server error.                                                                                                   |

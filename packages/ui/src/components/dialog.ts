@@ -48,26 +48,31 @@ export function Dialog<M, C extends View.Children<M>>(
 									),
 								)
 								.children(
-									h.div.class("-mr-2.5 flex h-[60px] items-center").children(
-										dialog
-											.title(
-												h.h2.class(
-													"text-[17px] font-[560] tracking-[-0.024em]",
-												),
-											)
-											.children(title),
-										dialog
-											.close(
-												h.button.class(
-													cn(
-														buttonVariants({ variant: "ghost", size: "icon" }),
-														"ml-auto",
+									h.div
+										.class("-mr-2.5 flex min-h-[60px] items-center py-3")
+										.children(
+											dialog
+												.title(
+													h.h2.class(
+														"text-[17px] font-[560] tracking-[-0.024em]",
 													),
-												),
-											)
-											.attr("aria-label", "Close")
-											.children(Icon(h, { icon: X })),
-									),
+												)
+												.children(title),
+											dialog
+												.close(
+													h.button.class(
+														cn(
+															buttonVariants({
+																variant: "ghost",
+																size: "icon",
+															}),
+															"ml-auto shrink-0",
+														),
+													),
+												)
+												.attr("aria-label", "Close")
+												.children(Icon(h, { icon: X })),
+										),
 									children,
 								),
 						),

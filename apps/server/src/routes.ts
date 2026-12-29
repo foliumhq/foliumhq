@@ -31,10 +31,13 @@ import { PublishDomainLive } from "./domains/publish-domain";
 import { MovedDeployments } from "./domains/retire-moved";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
+import { PreviewHttp } from "./previews/preview-http";
+import { Previews } from "./previews/take-next-preview";
 import { ProjectsLive } from "./projects/projects-live";
 import { GitHub } from "./repos/github";
 import { ReadRepoLive } from "./repos/read-repo";
 import { ReposLive } from "./repos/repos-live";
+import { CheckHostnameLive } from "./servers/check-hostname";
 import { ServerOffersLive, ServersLive } from "./servers/servers-live";
 import { SessionLive } from "./session/session-live";
 
@@ -61,6 +64,7 @@ const Rpc = RpcServer.layerHttp({
 
 const Http = HttpApiBuilder.layer(Api).pipe(
 	Layer.provide([HealthHttp, RegisterHttp]),
+	HttpRouter.provideRequest(CheckHostnameLive),
 );
 
 export const Routes = Layer.mergeAll(
@@ -76,6 +80,8 @@ export const Routes = Layer.mergeAll(
 	StrandedDeployments,
 	StuckDeployments,
 	DomainChecks,
+	PreviewHttp,
+	Previews,
 	Rpc,
 ).pipe(
 	Layer.provide([
