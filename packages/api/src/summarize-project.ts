@@ -1,0 +1,49 @@
+import type { Project, ProjectStatus, ProjectSummary } from "./project";
+import {
+	getServiceDomain,
+	getServiceStatus,
+	type ServiceStatus,
+} from "./service-status";
+
+const statuses: Record<ServiceStatus, ProjectStatus> = {
+	idle: "idle",
+	build: "deploying",
+	deploy: "deploying",
+	start: "deploying",
+	live: "live",
+	failed: "failed",
+};
+
+export function summarizeProject(project: Project): ProjectSummary {
+	const services = project.services.map((service) => ({
+		id: service.id,
+		name: service.name,
+		kind: service.kind,
+		position: service.position,
+		status: statuses[getServiceStatus(service)],
+	}));
+	const summary = {
+		id: project.id,
+		name: project.name,
+		services,
+		connections: project.connections,
+	};
+
+	const failed = services.find(({ status }) => status === "failed");
+	if (failed !== undefined) {
+		return { ...summary, status: "failed", detail: `${failed.name} failed` };
+	}
+	const isReading = project.imports.some(({ status }) => status === "reading");
+	if (isReading || services.some(({ status }) => status === "deploying")) {
+		return { ...summary, status: "deploying", detail: "Deploying" };
+	}
+	const isLive = services.some(({ status }) => status === "live");
+	const domains = project.services.flatMap(
+		(service) => getServiceDomain(service) ?? [],
+	);
+	return {
+		...summary,
+		status: isLive ? "live" : "idle",
+		detail: domains[0] ?? "",
+	};
+}

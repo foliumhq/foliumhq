@@ -1,5 +1,4 @@
 import { DatabaseEngine } from "@foliumhq/api/project";
-import { Button } from "@foliumhq/ui/components/button";
 import { FitFlow, ZoomFlow } from "@foliumhq/ui/flow/flow-commands";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -8,6 +7,7 @@ import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import { Redeploy } from "#deployments/commands/redeploy";
 import { DeploymentsDrawer } from "#deployments/components/deployments-drawer";
 import { AddDomainDialog } from "#domains/components/add-domain-dialog";
+import { getReposError } from "#repos/queries/get-repos-error";
 import { SearchRepos } from "#repos/queries/search-repos";
 import { RenameServer } from "#servers/commands/rename-server";
 import { AddServerDialog } from "#servers/components/add-server-dialog";
@@ -19,7 +19,9 @@ import { MoveService } from "../../commands/move-service";
 import { RemoveImport } from "../../commands/remove-import";
 import { SetPlacement } from "../../commands/set-placement";
 import { WatchProject } from "../../queries/watch-project";
+import { ProjectMenu } from "../project-menu";
 import { VariablesDialog } from "../variables-dialog";
+import { WorkspaceNotice } from "../workspace-notice";
 import { CanvasBar, ExpandRef } from "./canvas-bar";
 import {
 	CanvasCard,
@@ -51,6 +53,7 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	ChangedServers: {},
 	ClickedAddDomain: {},
 	RequestedCloseDomainDialog: {},
+	ChangedProjectMenu: { isActive: Schema.Boolean },
 	ClickedVariables: {},
 	RequestedCloseVariables: {},
 	ClickedRedeploy: {},
@@ -122,6 +125,7 @@ const ProjectCanvasNoDeps = Html.component({
 		hasOfferedServer: Schema.Boolean,
 		domainServiceId: Schema.NullOr(Schema.String),
 		variablesServiceId: Schema.NullOr(Schema.String),
+		isProjectMenuActive: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 		isPointerCoarse: Schema.Boolean,
 		screen: Schema.NullOr(Screen),
@@ -165,6 +169,7 @@ const ProjectCanvasNoDeps = Html.component({
 		hasOfferedServer: false,
 		domainServiceId: null,
 		variablesServiceId: null,
+		isProjectMenuActive: false,
 		error: null,
 		isPointerCoarse: false,
 		screen: null,
@@ -289,6 +294,8 @@ const ProjectCanvasNoDeps = Html.component({
 			ClickedAddDomain: () =>
 				$.evolve({ domainServiceId: model.selectedServiceId }),
 			RequestedCloseDomainDialog: () => $.evolve({ domainServiceId: null }),
+			ChangedProjectMenu: ({ isActive }) =>
+				$.evolve({ isProjectMenuActive: isActive }),
 			ClickedVariables: () =>
 				$.evolve({ variablesServiceId: model.selectedServiceId }),
 			RequestedCloseVariables: () => $.evolve({ variablesServiceId: null }),
@@ -370,6 +377,7 @@ const ProjectCanvasNoDeps = Html.component({
 			model.serverDialog === "closed" &&
 			model.domainServiceId === null &&
 			model.variablesServiceId === null &&
+			!model.isProjectMenuActive &&
 			HtmlSubscription.shortcuts([
 				{ key: "Escape", message: ProjectCanvasMessage.PressedEscape() },
 			]),
@@ -411,8 +419,25 @@ const ProjectCanvasNoDeps = Html.component({
 
 				return canvas.children(
 					CanvasBar(h, {
-						organization: organization?.name ?? "",
-						project: project.name,
+						organization: organization ?? null,
+						title: isPreview
+							? [h.span(project.name)]
+							: [
+									ProjectMenu(h, {
+										key: "project-menu",
+										props: { project },
+										onEmit: {
+											ChangedMode: ({ mode }) =>
+												ProjectCanvasMessage.ChangedProjectMenu({
+													isActive: mode !== "closed",
+												}),
+											FailedRename: () =>
+												ProjectCanvasMessage.FailedRequest({
+													reason: UNREACHABLE,
+												}),
+										},
+									}),
+								],
 						serverCount: servers.length,
 						canAdd: !isEmpty && !isPreview,
 						isExpanded: !isPreview,
@@ -421,77 +446,66 @@ const ProjectCanvasNoDeps = Html.component({
 						onPressServers: ProjectCanvasMessage.ClickedAddServer(),
 						onToggleExpanded: ProjectCanvasMessage.ClickedExpand(),
 					}),
-					h.div.class("workspace-body").children(
-						notice !== null &&
-							h.p
-								.key("notice")
-								.class("canvas-notice")
-								.attr("role", "alert")
-								.children(
+					h.div
+						.class("workspace-body")
+						.style({ viewTransitionName: `project-${project.id}` })
+						.children(
+							notice !== null &&
+								WorkspaceNotice(h, {
 									notice,
-									Button(h, {
-										variant: "ghost",
-										size: "none",
-										onPress: ProjectCanvasMessage.ClickedDismissNotice(),
-									}).children("Dismiss"),
-								),
-						isEmpty || model.isPaletteOpen
-							? RepoPalette(h, {
-									search: model.search,
-									repos: AsyncResult.isSuccess(h.queries.repos)
-										? h.queries.repos.value
-										: null,
-									reposError: AsyncResult.builder(h.queries.repos)
-										.onErrorTag("ReposUnavailable", ({ message }) => message)
-										.orElse(() =>
-											AsyncResult.isFailure(h.queries.repos)
-												? "Couldn’t load your repos."
-												: null,
-										),
-									reading: reading === undefined ? null : reading.repo,
-									onUpdateSearch: (search) =>
-										ProjectCanvasMessage.UpdatedSearch({ search }),
-									onSubmitSearch: ProjectCanvasMessage.SubmittedSearch(),
-									onPressRepo: (repo) =>
-										ProjectCanvasMessage.ClickedRepo({ repo }),
-									onPressDatabase: (engine) =>
-										ProjectCanvasMessage.ClickedDatabase({ engine }),
-								})
-							: ServiceCanvas(h, {
-									project,
-									servers,
-									cards: getCards(
-										project.services,
-										model.screen ?? "desktop",
-										model.draggedCard,
-									),
-									screen: model.screen,
-									interaction: getInteraction(stage, model.isPointerCoarse),
-									selectedServiceId: model.selectedServiceId,
-									menuServiceId: model.menuServiceId,
-									onResize: (width) =>
-										ProjectCanvasMessage.ResizedCanvas({ width }),
-									onDragCard: (card) =>
-										ProjectCanvasMessage.DraggedServiceCard({ card }),
-									onDropCard: (card) =>
-										ProjectCanvasMessage.DroppedServiceCard({ card }),
-									onPressCard: (serviceId) =>
-										ProjectCanvasMessage.ClickedServiceCard({ serviceId }),
-									onPressServers: (serviceId) =>
-										ProjectCanvasMessage.ClickedServers({ serviceId }),
-									onPressAutomatic: ProjectCanvasMessage.ClickedAutomatic(),
-									onPressServer: (serverId) =>
-										ProjectCanvasMessage.ClickedServer({ serverId }),
-									onPressAddServer: ProjectCanvasMessage.ClickedAddServer(),
-									onPressAddDomain: ProjectCanvasMessage.ClickedAddDomain(),
-									onPressVariables: ProjectCanvasMessage.ClickedVariables(),
-									onPressRedeploy: ProjectCanvasMessage.ClickedRedeploy(),
-									onPressBackground: ProjectCanvasMessage.ClickedBackground(),
-									onZoomIn: ProjectCanvasMessage.ClickedZoomIn(),
-									onZoomOut: ProjectCanvasMessage.ClickedZoomOut(),
-									onFit: ProjectCanvasMessage.ClickedFit(),
+									onDismiss: ProjectCanvasMessage.ClickedDismissNotice(),
 								}),
-					),
+							isEmpty || model.isPaletteOpen
+								? RepoPalette(h, {
+										search: model.search,
+										repos: AsyncResult.isSuccess(h.queries.repos)
+											? h.queries.repos.value
+											: null,
+										reposError: getReposError(h.queries.repos),
+										reading: reading === undefined ? null : reading.repo,
+										onUpdateSearch: (search) =>
+											ProjectCanvasMessage.UpdatedSearch({ search }),
+										onSubmitSearch: ProjectCanvasMessage.SubmittedSearch(),
+										onPressRepo: (repo) =>
+											ProjectCanvasMessage.ClickedRepo({ repo }),
+										onPressDatabase: (engine) =>
+											ProjectCanvasMessage.ClickedDatabase({ engine }),
+									})
+								: ServiceCanvas(h, {
+										project,
+										servers,
+										cards: getCards(
+											project.services,
+											model.screen ?? "desktop",
+											model.draggedCard,
+										),
+										screen: model.screen,
+										interaction: getInteraction(stage, model.isPointerCoarse),
+										selectedServiceId: model.selectedServiceId,
+										menuServiceId: model.menuServiceId,
+										onResize: (width) =>
+											ProjectCanvasMessage.ResizedCanvas({ width }),
+										onDragCard: (card) =>
+											ProjectCanvasMessage.DraggedServiceCard({ card }),
+										onDropCard: (card) =>
+											ProjectCanvasMessage.DroppedServiceCard({ card }),
+										onPressCard: (serviceId) =>
+											ProjectCanvasMessage.ClickedServiceCard({ serviceId }),
+										onPressServers: (serviceId) =>
+											ProjectCanvasMessage.ClickedServers({ serviceId }),
+										onPressAutomatic: ProjectCanvasMessage.ClickedAutomatic(),
+										onPressServer: (serverId) =>
+											ProjectCanvasMessage.ClickedServer({ serverId }),
+										onPressAddServer: ProjectCanvasMessage.ClickedAddServer(),
+										onPressAddDomain: ProjectCanvasMessage.ClickedAddDomain(),
+										onPressVariables: ProjectCanvasMessage.ClickedVariables(),
+										onPressRedeploy: ProjectCanvasMessage.ClickedRedeploy(),
+										onPressBackground: ProjectCanvasMessage.ClickedBackground(),
+										onZoomIn: ProjectCanvasMessage.ClickedZoomIn(),
+										onZoomOut: ProjectCanvasMessage.ClickedZoomOut(),
+										onFit: ProjectCanvasMessage.ClickedFit(),
+									}),
+						),
 					!isEmpty &&
 						DeploymentsDrawer(h, {
 							key: "deployments",

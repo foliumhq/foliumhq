@@ -34,3 +34,15 @@ export const findService = Effect.fn("findService")(function* (id: string) {
 	}
 	return service;
 });
+
+export const checkMember = Effect.fn("checkMember")(function* (id: string) {
+	const db = yield* Reader;
+	const user = yield* CurrentUser;
+	const [member] = yield* db
+		.select()
+		.from(members)
+		.where(and(eq(members.organizationId, id), eq(members.userId, user.id)));
+	if (member === undefined) {
+		return yield* new NotFound({ entity: "organization", id });
+	}
+});
