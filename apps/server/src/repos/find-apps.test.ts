@@ -87,9 +87,18 @@ test("a framework that renders on the server isn't served as static files", () =
 
 	expect(getPlan(nuxt)).toEqual({
 		buildCommand: null,
-		startCommand: null,
+		startCommand: "node ./.output/server/index.mjs",
 		outputDirectory: null,
 	});
+	const devDependencies = { "@sveltejs/adapter-static": "4" };
+	const prerendered = {
+		...svelte,
+		json: {
+			...svelte.json,
+			devDependencies: { ...svelte.json.devDependencies, ...devDependencies },
+		},
+	};
+	expect(getPlan(prerendered)?.outputDirectory).toBe("apps/shop/build");
 	expect(getPlan(svelte)).toEqual({
 		buildCommand: "GCP_BUILDPACKS=1 pnpm --filter shop run build",
 		startCommand: "node apps/shop/build/index.js",

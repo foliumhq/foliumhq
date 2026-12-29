@@ -74,9 +74,11 @@
 										"type": "object",
 										"properties": {
 											"path": { "type": "string" },
-											"mustSucceed": { "type": "boolean" }
+											"host": { "type": "string" },
+											"mustSucceed": { "type": "boolean" },
+											"mustAnswer": { "type": "boolean" }
 										},
-										"required": ["path", "mustSucceed"],
+										"required": ["path", "host", "mustSucceed", "mustAnswer"],
 										"additionalProperties": true
 									},
 									{ "type": "null" }

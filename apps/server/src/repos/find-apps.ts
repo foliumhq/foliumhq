@@ -59,35 +59,38 @@ const lockfiles: Record<string, PackageManager> = {
 };
 
 const getServerCommand = (
-	directory: string,
+	folder: string,
 	installed: Record<string, string>,
 	isBun: boolean,
 ) => {
 	const runtime = isBun ? "bun" : "node";
 	const hasTanStack = installed["@tanstack/react-start"] !== undefined;
 	if (installed.nuxt || (hasTanStack && installed.nitro)) {
-		return `${runtime} ${directory}/.output/server/index.mjs`;
+		return `${runtime} ${folder}/.output/server/index.mjs`;
 	}
 	if (hasTanStack) {
 		const runPackage = isBun ? "bunx" : "npx -y";
-		return `cd ${directory} && ${runPackage} srvx --prod -s ../client dist/server/server.js`;
+		return `cd ${folder} && ${runPackage} srvx --prod -s ../client dist/server/server.js`;
 	}
 	if (
 		installed["@sveltejs/adapter-auto"] ||
 		installed["@sveltejs/adapter-node"]
 	) {
-		return `${runtime} ${directory}/build/index.js`;
+		return `${runtime} ${folder}/build/index.js`;
 	}
 	if (installed["@astrojs/node"]) {
-		return `HOST=0.0.0.0 ${runtime} ${directory}/dist/server/entry.mjs`;
+		return `HOST=0.0.0.0 ${runtime} ${folder}/dist/server/entry.mjs`;
 	}
 	return null;
 };
 
-const railpackDecides = {
-	buildCommand: null,
-	startCommand: null,
-	outputDirectory: null,
+const getStaticOutput = (
+	installed: Record<string, string>,
+	buildScript = "",
+) => {
+	if (installed["@sveltejs/adapter-static"]) return "build";
+	if (buildScript.includes("nuxt generate")) return ".output/public";
+	return null;
 };
 
 const getLastPart = (path: string) => path.split("/").at(-1) ?? path;
@@ -103,7 +106,7 @@ export const findApps = (
 		name: repoName,
 		kind: "api",
 		directory: "",
-		plan: railpackDecides,
+		plan: { buildCommand: null, startCommand: null, outputDirectory: null },
 	} as const;
 	if (folder === null && files.includes("Dockerfile")) {
 		return [{ ...wholeRepo, summary: "Dockerfile" }];
@@ -126,28 +129,37 @@ export const findApps = (
 		const isBuiltSite = framework?.kind === "site" && scripts.build;
 		if (!hasStart && !isBuiltSite) return [];
 
-		const app = {
+		const isRoot = directory === "";
+		const folder = isRoot ? "." : directory;
+		const run = (script: string) =>
+			isRoot || scripts[script] === undefined
+				? null
+				: runScript[manager](name, script);
+		const staticOutput = getStaticOutput(installed, scripts.build);
+		const serverCommand =
+			hasStart || staticOutput !== null
+				? null
+				: getServerCommand(folder, installed, manager === "bun");
+		const isStatic = !hasStart && serverCommand === null;
+		const build = run("build");
+		const usesAdapterAuto = installed["@sveltejs/adapter-auto"] !== undefined;
+		const app: App = {
 			name: getLastPart(directory) || repoName,
 			kind: framework?.kind ?? "api",
 			directory,
 			summary: `${framework?.label ?? "JavaScript"} on ${runtime}`,
+			plan: {
+				buildCommand:
+					build !== null && usesAdapterAuto
+						? `GCP_BUILDPACKS=1 ${build}`
+						: build,
+				startCommand: run("start") ?? serverCommand,
+				outputDirectory: isStatic
+					? [directory, staticOutput ?? "dist"].filter(Boolean).join("/")
+					: null,
+			},
 		};
-		if (directory === "") return [{ ...app, plan: railpackDecides }];
-
-		const run = (script: string) =>
-			scripts[script] === undefined ? null : runScript[manager](name, script);
-		const startCommand =
-			run("start") ?? getServerCommand(directory, installed, manager === "bun");
-		const build = run("build");
-		const usesAdapterAuto = installed["@sveltejs/adapter-auto"] !== undefined;
-		const output = installed["@sveltejs/adapter-static"] ? "build" : "dist";
-		const plan = {
-			buildCommand:
-				build !== null && usesAdapterAuto ? `GCP_BUILDPACKS=1 ${build}` : build,
-			startCommand,
-			outputDirectory: startCommand === null ? `${directory}/${output}` : null,
-		};
-		return [{ ...app, plan }];
+		return [app];
 	});
 	const members = apps.filter(({ directory }) => directory !== "");
 	const found = members.length === 0 ? apps : members;
