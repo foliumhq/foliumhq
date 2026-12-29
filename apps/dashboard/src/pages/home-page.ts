@@ -249,6 +249,15 @@ export const HomePage = Html.component({
 							],
 						}),
 						AccordionItem(h, {
+							title: "Can I use it from my terminal, or with an agent?",
+							children: [
+								"Yes. The CLI does what the canvas does, and answers coding agents in JSON. Install it with:",
+								h.code
+									.class("mt-3 block text-foreground text-sm")
+									.children("curl -fsSL https://foliumhq.com/cli.sh | sh"),
+							],
+						}),
+						AccordionItem(h, {
 							title: "Do I need to move my servers?",
 							children: [
 								"No. Folium is designed to manage the machines you already rent or own. You keep your provider account and pay your host directly.",

@@ -1,0 +1,75 @@
+name: Release CLI
+
+on:
+  push:
+    tags: ["cli-v*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/cli
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: The tag matches the version in package.json
+        run: test "$GITHUB_REF_NAME" = "cli-v$(bun -p 'require("./package.json").version')"
+      - name: Build every binary
+        run: |
+          mkdir -p dist/release
+          for name in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
+            target=bun-${name/x64/x64-baseline}
+            bun build src/main.ts --compile --minify --target "$target" --outfile dist/folium \
+              --no-compile-autoload-dotenv --no-compile-autoload-bunfig
+            case $name in darwin-*) codesign --force --sign - dist/folium ;; esac
+            tar -czf "dist/release/folium-$name.tar.gz" -C dist folium
+          done
+          cd dist/release && shasum -a 256 *.tar.gz > checksums.txt
+      - name: The Mac binaries run
+        run: |
+          softwareupdate --install-rosetta --agree-to-license
+          for name in darwin-x64 darwin-arm64; do
+            tar -xzf "dist/release/folium-$name.tar.gz" -C dist
+            codesign --verify dist/folium
+            dist/folium --version
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: apps/cli/dist/release
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          name: release
+          path: apps/cli/dist/release
+      - name: The Linux binary runs
+        run: tar -xzOf dist/release/folium-linux-x64.tar.gz folium > /tmp/folium && chmod +x /tmp/folium && /tmp/folium --version
+      - name: Publish on npm
+        run: |
+          version=${GITHUB_REF_NAME#cli-v}
+          npm view "@foliumhq/cli@$version" version 2>/dev/null | grep -q . || npm publish
+      - name: Publish on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/release/* --title "folium ${GITHUB_REF_NAME#cli-v}" --generate-notes
