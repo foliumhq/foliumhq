@@ -72,7 +72,9 @@ Once connected, `foliumd` manages these Docker resources on the machine:
 
 `foliumd` sends the server's available memory percentage every 10 seconds over its WebSocket connection and checks its public IPv4 address every 10 minutes.
 
-If Folium receives no heartbeat from a server for 30 seconds, the server status changes to **Offline**. Losing the connection to Folium doesn't stop the services on that machine, and Folium doesn't move live services to another server by itself. If a deployment is still in progress when its server goes offline, after 5 minutes Folium moves it to another online server (for services with automatic placement and no volume) or leaves it waiting for an eligible server to come **Online**.
+If Folium receives no heartbeat from a server for 30 seconds, the server status changes to **Offline**, and the services whose only copy runs there show **Offline** instead of **Live**. Losing the connection to Folium doesn't stop the services on that machine.
+
+After 5 minutes offline, Folium deploys the server's live services again on another online server, from the same commit. It does this once for each time the server goes away, and only for services with automatic placement and no volume. Services pinned to the server and databases wait for it to come back. A deployment still in progress moves the same way, or waits for an eligible server to come **Online**.
 
 ## Placement and moving a service
 

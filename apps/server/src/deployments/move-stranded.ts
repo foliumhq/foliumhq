@@ -1,10 +1,34 @@
 import { Live, Writer } from "@foliumhq/live/live";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import {
+	aliasedTable,
+	and,
+	eq,
+	exists,
+	gt,
+	inArray,
+	isNull,
+	lt,
+	ne,
+	notExists,
+	or,
+	sql,
+} from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
+import { services } from "../db/project-tables";
 import { repeatEvery } from "../repeat-every";
 import { pending, waiting } from "./phase";
 import { placeDeployments } from "./place-deployments";
+import { startDeployment } from "./start-deployment";
+
+const lastSeen = sql`coalesce(${serverHeartbeats.seenAt}, ${servers.createdAt})`;
+const isGone = and(
+	eq(servers.status, "offline"),
+	lt(lastSeen, sql`now() - interval '5 minutes'`),
+);
+
+const other = aliasedTable(deployments, "other");
+const spare = aliasedTable(servers, "spare");
 
 export const moveStranded = Effect.fn("moveStranded")(function* () {
 	const db = yield* Writer;
@@ -13,16 +37,7 @@ export const moveStranded = Effect.fn("moveStranded")(function* () {
 		.from(deployments)
 		.innerJoin(servers, eq(servers.id, deployments.serverId))
 		.leftJoin(serverHeartbeats, eq(serverHeartbeats.serverId, servers.id))
-		.where(
-			and(
-				eq(deployments.status, "running"),
-				eq(servers.status, "offline"),
-				lt(
-					sql`coalesce(${serverHeartbeats.seenAt}, ${servers.createdAt})`,
-					sql`now() - interval '5 minutes'`,
-				),
-			),
-		);
+		.where(and(eq(deployments.status, "running"), isGone));
 	if (stranded.length === 0) return;
 	yield* db
 		.update(deployments)
@@ -37,8 +52,60 @@ export const moveStranded = Effect.fn("moveStranded")(function* () {
 	for (const id of new Set(organizationIds)) yield* placeDeployments(id);
 });
 
+export const moveLive = Effect.fn("moveLive")(function* () {
+	const db = yield* Writer;
+	const spares = db
+		.select()
+		.from(spare)
+		.where(
+			and(
+				eq(spare.organizationId, servers.organizationId),
+				eq(spare.status, "online"),
+			),
+		);
+	const replacements = db
+		.select()
+		.from(other)
+		.leftJoin(spare, eq(spare.id, other.serverId))
+		.where(
+			and(
+				eq(other.serviceId, deployments.serviceId),
+				ne(other.id, deployments.id),
+				or(
+					eq(other.status, "running"),
+					and(eq(other.status, "live"), eq(spare.status, "online")),
+					gt(other.createdAt, lastSeen),
+				),
+			),
+		);
+	const lost = yield* db
+		.select({ serviceId: services.id, commit: deployments.commit })
+		.from(deployments)
+		.innerJoin(services, eq(services.id, deployments.serviceId))
+		.innerJoin(servers, eq(servers.id, deployments.serverId))
+		.leftJoin(serverHeartbeats, eq(serverHeartbeats.serverId, servers.id))
+		.where(
+			and(
+				eq(deployments.status, "live"),
+				eq(services.isPlacementAutomatic, true),
+				isNull(services.volumePath),
+				isGone,
+				exists(spares),
+				notExists(replacements),
+			),
+		);
+	const commits = new Map(
+		lost.map(({ serviceId, commit }) => [serviceId, commit]),
+	);
+	for (const [serviceId, commit] of commits) {
+		yield* startDeployment(serviceId, commit);
+	}
+});
+
 export const StrandedDeployments = repeatEvery(
 	"1 minute",
 	"StrandedDeployments",
-	Effect.flatMap(Live, (live) => live.mutation(moveStranded())),
+	Effect.flatMap(Live, (live) =>
+		Effect.andThen(live.mutation(moveStranded()), live.mutation(moveLive())),
+	),
 );

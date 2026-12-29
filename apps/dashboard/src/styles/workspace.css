@@ -587,7 +587,11 @@ a.organization:hover {
 	i:is([data-status="running"], [data-status="waiting"]) {
 	background: var(--warning);
 }
-.service-card:not([data-status="live"], [data-status="idle"])
+.service-card:not(
+		[data-status="live"],
+		[data-status="offline"],
+		[data-status="idle"]
+	)
 	.card-steps
 	i[data-status="done"] {
 	background: var(--success);

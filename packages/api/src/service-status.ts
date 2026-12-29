@@ -8,6 +8,7 @@ export type ServiceStatus =
 	| "deploy"
 	| "start"
 	| "live"
+	| "offline"
 	| "failed";
 
 export const phaseNames = ["build", "deploy", "start"] as const;
@@ -23,9 +24,9 @@ export function getServiceStatus({ deployment }: Service): ServiceStatus {
 }
 
 export function getShownStatus(service: Service): ServiceStatus {
-	return service.isServing && !isDeploying(service)
-		? "live"
-		: getServiceStatus(service);
+	if (isDeploying(service)) return getServiceStatus(service);
+	if (service.isServerOffline) return "offline";
+	return service.isServing ? "live" : getServiceStatus(service);
 }
 
 export function isDeploying(service: Service) {
@@ -71,6 +72,7 @@ export function getServiceDomain({ domains }: Service) {
 }
 
 export function getServiceDetail(service: Service) {
+	if (getShownStatus(service) === "offline") return "Its server is offline";
 	const progress =
 		service.deployment === null
 			? null
