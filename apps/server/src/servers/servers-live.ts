@@ -26,6 +26,7 @@ import { installTokens, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { checkPerson } from "../deletion/check-person";
 import { deleteServer } from "../deletion/delete-server";
+import { isOnServer } from "../deletion/is-on-server";
 import { restoreServer } from "../deletion/restore-server";
 
 const checkMember = Effect.fn("checkMember")(function* (id: string) {
@@ -112,12 +113,7 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 			})
 			.from(services)
 			.innerJoin(projects, eq(projects.id, services.projectId))
-			.where(
-				and(
-					arrayContains(services.serverIds, [serverId]),
-					isNull(services.purgeAt),
-				),
-			)
+			.where(and(yield* isOnServer(serverId), isNull(services.purgeAt)))
 			.orderBy(asc(services.createdAt));
 		return rows.map(({ volumePath, ...service }) => ({
 			...service,

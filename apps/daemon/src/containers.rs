@@ -2,6 +2,7 @@ use std::{collections::HashMap, net::SocketAddr, time::Duration};
 
 use bollard::{
     Docker,
+    errors::Error,
     models::{
         ContainerCreateBody, ContainerInspectResponse, EndpointSettings, HostConfig,
         NetworkingConfig, RestartPolicy, RestartPolicyNameEnum,
@@ -52,6 +53,31 @@ pub async fn remove_container(docker: &Docker, id: &str) -> Result<()> {
     Ok(())
 }
 
+fn has_status(error: &Error, expected: u16) -> bool {
+    matches!(error, Error::DockerResponseServerError { status_code, .. } if *status_code == expected)
+}
+
+async fn stop_and_remove(docker: &Docker, id: &str) -> Result<()> {
+    match docker.stop_container(id, None).await {
+        Err(error) if !has_status(&error, 404) => return Err(error.into()),
+        _ => {}
+    }
+    let options = RemoveContainerOptionsBuilder::new().force(true).build();
+    match docker.remove_container(id, Some(options)).await {
+        Err(error) if !has_status(&error, 404) && !has_status(&error, 409) => {
+            return Err(error.into());
+        }
+        _ => {}
+    }
+    for _ in 0..30 {
+        match docker.inspect_container(id, None).await {
+            Err(error) if has_status(&error, 404) => return Ok(()),
+            _ => sleep(Duration::from_secs(1)).await,
+        }
+    }
+    Err("The previous container didn’t go away.".into())
+}
+
 async fn list_labels(docker: &Docker) -> Result<Vec<(String, HashMap<String, String>)>> {
     let filters = HashMap::from([("label", vec![DEPLOYMENT_LABEL])]);
     let options = ListContainersOptionsBuilder::new()
@@ -94,8 +120,7 @@ async fn remove_unwanted(
         images.retain(|image| !wanted.iter().any(|workload| workload.image == *image));
     }
     for (id, _) in containers {
-        docker.stop_container(&id, None).await?;
-        remove_container(docker, &id).await?;
+        stop_and_remove(docker, &id).await?;
     }
     for image in images {
         docker
@@ -267,8 +292,7 @@ pub async fn pull(docker: &Docker, image: &str) -> Result<()> {
 async fn remove_previous(docker: &Docker, workload: &Workload) -> Result<()> {
     for (id, labels) in list_labels(docker).await? {
         if labels.get(SERVICE_LABEL) == Some(&workload.service_id) {
-            docker.stop_container(&id, None).await?;
-            remove_container(docker, &id).await?;
+            stop_and_remove(docker, &id).await?;
         }
     }
     Ok(())

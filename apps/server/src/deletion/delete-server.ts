@@ -10,17 +10,17 @@ import {
 	inSevenDays,
 	stopDeployments,
 } from "./delete-services";
+import { isOnServer } from "./is-on-server";
 
 export const deleteServer = Effect.fn("deleteServer")(function* ({
 	id: serverId,
 	organizationId,
 }: typeof servers.$inferSelect) {
 	const db = yield* Writer;
-	const isHere = arrayContains(services.serverIds, [serverId]);
 	const hosted = yield* db
 		.select()
 		.from(services)
-		.where(and(isHere, isNull(services.purgeAt)));
+		.where(and(yield* isOnServer(serverId), isNull(services.purgeAt)));
 	const databases = hosted.filter(({ volumePath }) => volumePath !== null);
 	const apps = hosted.filter(({ volumePath }) => volumePath === null);
 	const active = yield* db
@@ -46,7 +46,12 @@ export const deleteServer = Effect.fn("deleteServer")(function* ({
 	yield* db
 		.update(services)
 		.set({ serverIds: [], isPlacementAutomatic: true })
-		.where(and(isHere, isNull(services.volumePath)));
+		.where(
+			and(
+				arrayContains(services.serverIds, [serverId]),
+				isNull(services.volumePath),
+			),
+		);
 
 	for (const { id } of apps) {
 		const last = active.findLast(({ serviceId }) => serviceId === id);

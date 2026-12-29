@@ -2,7 +2,7 @@
 	"type": "diff",
 	"version": "10",
 	"dialect": "postgres",
-	"id": "18e6cc5e-0444-4729-96d1-874b2a99fdba",
+	"id": "bdb4167a-bfdd-465a-968d-56975ab1df41",
 	"prevIds": ["0279e64b-e4bd-4dae-a6e0-60512e6305aa"],
 	"footprints": [
 		{
@@ -35,6 +35,16 @@
 				"e|col|public.services.name"
 			],
 			"sharedWrites": ["e|uniqueness|public.services.name.project_id"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "sessions", "is_cli"],
+			"writes": [
+				"s|col|public.sessions.is_cli",
+				"n|col|public.sessions.is_cli",
+				"e|col|public.sessions.is_cli"
+			],
+			"reads": ["n|tbl|public.sessions", "n|sch|public"]
 		},
 		{
 			"statementType": "add_column",
@@ -105,6 +115,22 @@
 				"name": "volume_removals",
 				"isRlsEnabled": false,
 				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "sessions",
+				"name": "is_cli",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "false",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
 			}
 		},
 		{

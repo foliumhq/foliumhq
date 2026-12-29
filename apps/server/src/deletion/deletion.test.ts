@@ -19,9 +19,9 @@ import { hashToken } from "../daemon/hash-token";
 import { registerServer } from "../daemon/register-server";
 import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
-import { installTokens, servers } from "../db/deploy-tables";
+import { deployments, installTokens, servers } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
-import { projects } from "../db/project-tables";
+import { projects, services } from "../db/project-tables";
 import { Cloudflare } from "../domains/cloudflare";
 import { ProjectsLive } from "../projects/projects-live";
 import { readRepo } from "../repos/read-repo";
@@ -262,8 +262,31 @@ test(
 				found.map(({ id, placement: { serverIds } }) => [id, ...serverIds]),
 			);
 
+			const failMove = Effect.gen(function* () {
+				const db = yield* Writer;
+				yield* db
+					.update(deployments)
+					.set({ status: "live" })
+					.where(eq(deployments.serviceId, app.serviceId));
+				yield* db
+					.update(services)
+					.set({ serverIds: [second] })
+					.where(eq(services.id, app.serviceId));
+			});
+			yield* live.mutation(failMove);
+			const [listed] = yield* person
+				.ServerServices({ serverId: first })
+				.pipe(Stream.take(1), Stream.runCollect);
+			expect(listed).toMatchObject([
+				{ id: database.serviceId, outcome: "deleted" },
+				{ id: app.serviceId, outcome: "moves" },
+			]);
+
 			yield* person.DeleteServer({ serverId: first });
 			expect(yield* listPlaces).toEqual([[app.serviceId, second]]);
+			expect(yield* live.read(findDesired(second))).toMatchObject({
+				workloads: [{ serviceId: app.serviceId }],
+			});
 			expect(yield* live.read(findDesired(first))).toEqual({
 				serverId: first,
 				workloads: [],

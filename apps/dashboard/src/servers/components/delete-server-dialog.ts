@@ -84,13 +84,14 @@ const DeleteServerDialogNoDeps = Html.component({
 			onRequestClose: DeleteServerDialogMessage.RequestedCloseDialog(),
 			children: [
 				h.ul.class("dialog-list").children(
-					services.map(({ id, name, kind, outcome }) =>
+					services.map(({ id, name, kind, project, outcome }) =>
 						h.li
 							.key(id)
 							.class("dialog-row")
 							.children(
 								Icon(h, { icon: serviceIcons[kind] }),
 								name,
+								h.small(project),
 								h.span
 									.class("dialog-row-end")
 									.attr("data-outcome", outcome)

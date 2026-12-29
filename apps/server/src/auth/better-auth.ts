@@ -36,6 +36,11 @@ const make = Effect.gen(function* () {
 				github: { clientId, clientSecret: Redacted.value(clientSecret) },
 			}),
 		}),
+		session: {
+			additionalFields: {
+				isCli: { type: "boolean", defaultValue: false, input: false },
+			},
+		},
 		plugins: [
 			organization(),
 			bearer(),
@@ -48,6 +53,10 @@ const make = Effect.gen(function* () {
 		databaseHooks: {
 			session: {
 				create: {
+					before: (session, context) =>
+						Promise.resolve({
+							data: { ...session, isCli: context?.path === "/device/token" },
+						}),
 					after: ({ userId }) =>
 						runPromise(live.mutation(createWorkspace(userId))),
 				},
