@@ -90,18 +90,19 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		const db = yield* Writer;
 		yield* findProject(projectId);
 		yield* checkCanBuild();
-		const repo = parseRepo(input);
-		if (repo === undefined) {
+		const parsed = parseRepo(input);
+		if (parsed === undefined) {
 			return yield* new Unavailable({
 				message: "Type a repo as owner/name, or paste its GitHub address",
 			});
 		}
+		const { repo, directory } = parsed;
 		const started = yield* db
 			.insert(imports)
 			.values({ projectId, repo })
 			.returning({ importId: imports.id });
 		for (const { importId } of started) {
-			yield* readRepo.schedule({ importId, projectId, repo });
+			yield* readRepo.schedule({ importId, projectId, repo, directory });
 		}
 	}),
 	RemoveImport: Effect.fn("RemoveImport")(function* ({ importId: id }) {

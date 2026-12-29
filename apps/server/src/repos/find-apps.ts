@@ -63,6 +63,7 @@ export const findApps = (
 	repo: string,
 	files: ReadonlyArray<string>,
 	packages: ReadonlyArray<Package>,
+	folder: string | null,
 ): ReadonlyArray<App> => {
 	const repoName = getLastPart(repo).toLowerCase();
 	const wholeRepo = {
@@ -71,10 +72,10 @@ export const findApps = (
 		directory: "",
 		plan: { buildCommand: null, startCommand: null, outputDirectory: null },
 	} as const;
-	if (files.includes("Dockerfile")) {
+	if (folder === null && files.includes("Dockerfile")) {
 		return [{ ...wholeRepo, summary: "Dockerfile" }];
 	}
-	if (packages.length === 0) {
+	if (folder === null && packages.length === 0) {
 		return [{ ...wholeRepo, summary: "Detected when it builds" }];
 	}
 
@@ -108,6 +109,9 @@ export const findApps = (
 		};
 		return [app];
 	});
+	if (folder !== null) {
+		return apps.filter(({ directory }) => directory === folder);
+	}
 	const members = apps.filter(({ directory }) => directory !== "");
 	const found = members.length === 0 ? apps : members;
 	if (found.length < 2) return found;

@@ -101,7 +101,10 @@ const make = Effect.gen(function* () {
 			),
 		);
 
-	const readRepo = Effect.fn("GitHub.readRepo")(function* (repo: string) {
+	const readRepo = Effect.fn("GitHub.readRepo")(function* (
+		repo: string,
+		folder: string | null,
+	) {
 		const { full_name, default_branch: branch } = yield* get(
 			api(`/repos/${repo}`),
 			RepoRow,
@@ -141,7 +144,7 @@ const make = Effect.gen(function* () {
 				repo: full_name,
 				branch,
 				commit,
-				apps: findApps(full_name, files, packages),
+				apps: findApps(full_name, files, packages, folder),
 			};
 		}).pipe(
 			Effect.mapError(
