@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Effect, Fiber, Stream } from "effect";
+import { Effect, Fiber, Option, Stream } from "effect";
 import { AppLogs } from "./app-logs";
 
 const toLines = (...seconds: ReadonlyArray<number>) =>
@@ -38,6 +38,31 @@ test("every viewer gets each line once, also when they join late or the daemon r
 		]);
 		const watched = yield* appLogs.watchedOn("server").pipe(Stream.runHead);
 		expect(watched).toMatchObject({ value: [] });
+	}).pipe(
+		Effect.provide(AppLogs.layer),
+		Effect.timeout("3 seconds"),
+		Effect.runPromise,
+	));
+
+test("a crash that nobody watched is still in the logs after the app restarts", () =>
+	Effect.gen(function* () {
+		const appLogs = yield* AppLogs;
+		const texts = [
+			...Array.from({ length: 197 }, (_, index) => `GET /${index}`),
+			"TypeError: boom",
+			"Listening on 3000",
+			"GET /after",
+		];
+		const lines = texts.map((text, index) => ({
+			at: `2026-12-29T08:00:00.${1_000 + index}Z`,
+			text,
+		}));
+		const first = yield* appLogs
+			.watch("server", "app", ["Listening on 3000"])
+			.pipe(Stream.runHead, Effect.forkChild({ startImmediately: true }));
+		yield* appLogs.add("server", "app", lines);
+		const shown = yield* Fiber.join(first);
+		expect(Option.getOrThrow(shown).map(({ text }) => text)).toEqual(texts);
 	}).pipe(
 		Effect.provide(AppLogs.layer),
 		Effect.timeout("3 seconds"),
