@@ -3,7 +3,11 @@ import { plugin as effectUi } from "effect/ui/html/HtmlServerVite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-	plugins: [tailwindcss(), effectUi({ entry: "/src/entry.server.ts" })],
+	plugins: [
+		tailwindcss(),
+		effectUi({ entry: "/src/entry.server.ts", serverOutDir: "dist-server" }),
+	],
+	ssr: { noExternal: true },
 	server: {
 		port: Number(process.env.PORT ?? 3002),
 		strictPort: true,

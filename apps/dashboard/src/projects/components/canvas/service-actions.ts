@@ -9,12 +9,20 @@ export type ServiceActionsProps<M> = {
 	node: FlowNode;
 	isAbove: boolean;
 	onAddDomain: M;
+	onOpenVariables: M;
 	onRedeploy: M;
 };
 
 export function ServiceActions<M>(
 	h: Html.H<M>,
-	{ service, node, isAbove, onAddDomain, onRedeploy }: ServiceActionsProps<M>,
+	{
+		service,
+		node,
+		isAbove,
+		onAddDomain,
+		onOpenVariables,
+		onRedeploy,
+	}: ServiceActionsProps<M>,
 ) {
 	const domain = service.domains.find(({ status }) => status === "live");
 	const hasOwnDomain = service.domains.some(({ isFolium }) => !isFolium);
@@ -40,6 +48,12 @@ export function ServiceActions<M>(
 				size: "sm",
 				onPress: onRedeploy,
 			}).children("Redeploy"),
+			service.kind !== "database" &&
+				Button(h, {
+					variant: "outline",
+					size: "sm",
+					onPress: onOpenVariables,
+				}).children("Variables"),
 			service.port !== null &&
 				service.kind !== "database" &&
 				Button(h, {

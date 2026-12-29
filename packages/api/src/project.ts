@@ -104,6 +104,15 @@ export class ProjectsRpc extends RpcGroup.make(
 		payload: { serviceId: Schema.String, placement: Placement },
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
+	LiveRpc.query("Variables", {
+		payload: { serviceId: Schema.String },
+		success: Schema.String,
+		error: NotFound,
+	}),
+	Rpc.make("SetVariables", {
+		payload: { serviceId: Schema.String, variables: Schema.String },
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
 	Rpc.make("MoveService", {
 		payload: { serviceId: Schema.String, position: CanvasPosition },
 		error: NotFound,

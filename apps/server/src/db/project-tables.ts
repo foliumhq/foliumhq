@@ -49,6 +49,7 @@ export const services = snakeCase.table(
 		isPlacementAutomatic: boolean().notNull().default(true),
 		serverIds: text().array().notNull().default([]),
 		environment: jsonb().$type<Record<string, string>>().notNull().default({}),
+		variables: text().notNull().default(""),
 		volumePath: text(),
 		plan: jsonb().$type<BuildPlan>(),
 		createdAt,

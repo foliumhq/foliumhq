@@ -18,6 +18,7 @@ import { MoveService } from "../../commands/move-service";
 import { RemoveImport } from "../../commands/remove-import";
 import { SetPlacement } from "../../commands/set-placement";
 import { WatchProject } from "../../queries/watch-project";
+import { VariablesDialog } from "../variables-dialog";
 import { CanvasBar, ExpandRef } from "./canvas-bar";
 import {
 	CanvasCard,
@@ -47,6 +48,8 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	ChangedServers: {},
 	ClickedAddDomain: {},
 	RequestedCloseDomainDialog: {},
+	ClickedVariables: {},
+	RequestedCloseVariables: {},
 	ClickedRedeploy: {},
 	RequestedDeploy: {},
 	SelectedDeployment: { serviceId: Schema.String },
@@ -115,6 +118,7 @@ const ProjectCanvasNoDeps = Html.component({
 		serverDialog: Schema.Literals(["closed", "first", "another"]),
 		hasOfferedServer: Schema.Boolean,
 		domainServiceId: Schema.NullOr(Schema.String),
+		variablesServiceId: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 		isPointerCoarse: Schema.Boolean,
 		screen: Schema.NullOr(Screen),
@@ -157,6 +161,7 @@ const ProjectCanvasNoDeps = Html.component({
 		serverDialog: "closed" as const,
 		hasOfferedServer: false,
 		domainServiceId: null,
+		variablesServiceId: null,
 		error: null,
 		isPointerCoarse: false,
 		screen: null,
@@ -269,6 +274,9 @@ const ProjectCanvasNoDeps = Html.component({
 			ClickedAddDomain: () =>
 				$.evolve({ domainServiceId: model.selectedServiceId }),
 			RequestedCloseDomainDialog: () => $.evolve({ domainServiceId: null }),
+			ClickedVariables: () =>
+				$.evolve({ variablesServiceId: model.selectedServiceId }),
+			RequestedCloseVariables: () => $.evolve({ variablesServiceId: null }),
 			ClickedRedeploy: () =>
 				model.selectedServiceId === null
 					? model
@@ -346,6 +354,7 @@ const ProjectCanvasNoDeps = Html.component({
 			props.stage !== "preview") &&
 			model.serverDialog === "closed" &&
 			model.domainServiceId === null &&
+			model.variablesServiceId === null &&
 			HtmlSubscription.shortcuts([
 				{ key: "Escape", message: ProjectCanvasMessage.PressedEscape() },
 			]),
@@ -460,6 +469,7 @@ const ProjectCanvasNoDeps = Html.component({
 										ProjectCanvasMessage.ClickedServer({ serverId }),
 									onPressAddServer: ProjectCanvasMessage.ClickedAddServer(),
 									onPressAddDomain: ProjectCanvasMessage.ClickedAddDomain(),
+									onPressVariables: ProjectCanvasMessage.ClickedVariables(),
 									onPressRedeploy: ProjectCanvasMessage.ClickedRedeploy(),
 									onPressBackground: ProjectCanvasMessage.ClickedBackground(),
 									onZoomIn: ProjectCanvasMessage.ClickedZoomIn(),
@@ -496,6 +506,15 @@ const ProjectCanvasNoDeps = Html.component({
 							onEmit: {
 								RequestedClose: () =>
 									ProjectCanvasMessage.RequestedCloseDomainDialog(),
+							},
+						}),
+					model.variablesServiceId !== null &&
+						VariablesDialog(h, {
+							key: `variables-${model.variablesServiceId}`,
+							props: { serviceId: model.variablesServiceId },
+							onEmit: {
+								RequestedClose: () =>
+									ProjectCanvasMessage.RequestedCloseVariables(),
 							},
 						}),
 				);

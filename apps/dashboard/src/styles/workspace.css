@@ -756,7 +756,8 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 .dialog-command,
 .dialog-host,
 .dialog-records,
-.dialog-form input {
+.dialog-form input,
+.dialog-variables textarea {
 	border: 1px solid var(--border);
 	border-radius: 10px;
 }
@@ -871,6 +872,29 @@ button.dialog-row:disabled {
 }
 .dialog-form button {
 	height: 46px;
+}
+.dialog-variables textarea {
+	display: block;
+	width: 100%;
+	height: 240px;
+	padding: 12px 15px;
+	outline: 0;
+	resize: vertical;
+	background: var(--surface);
+	font: 13px / 1.8 var(--font-mono);
+	white-space: pre;
+}
+.dialog-variables textarea:focus {
+	border-color: #ffffff66;
+}
+.dialog-variables textarea::placeholder {
+	color: #7b7b78;
+}
+.dialog-variables button {
+	margin-top: 14px;
+}
+.dialog-variables button:disabled {
+	opacity: 0.5;
 }
 .dialog-domains {
 	margin-top: 14px;

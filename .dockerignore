@@ -1,0 +1,7 @@
+.git
+**/.env.local
+**/.turbo
+**/dist
+**/dist-server
+**/node_modules
+**/target

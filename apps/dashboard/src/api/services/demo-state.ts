@@ -209,6 +209,7 @@ export const demoState: DemoState = {
 			error: null,
 		},
 	],
+	variables: new Map(),
 	logs: new Map(),
 	deploymentCount: 0,
 };

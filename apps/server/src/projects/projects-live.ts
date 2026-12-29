@@ -16,6 +16,7 @@ import { parseRepo } from "../repos/parse-repo";
 import { readRepo } from "../repos/read-repo";
 import { addService } from "./add-service";
 import { findProject, findService } from "./find-owned";
+import { findBadLine } from "./parse-variables";
 
 const databases = {
 	postgres: {
@@ -166,6 +167,26 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 				isPlacementAutomatic: isAutomatic,
 				serverIds: hasData && isLeaving ? service.serverIds : [...serverIds],
 			})
+			.where(eq(services.id, serviceId));
+		yield* startDeployment(serviceId);
+	}),
+	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
+		const { variables } = yield* findService(serviceId);
+		return variables;
+	}),
+	SetVariables: Effect.fn("SetVariables")(function* ({ serviceId, variables }) {
+		const db = yield* Writer;
+		const service = yield* findService(serviceId);
+		if (variables === service.variables) return;
+		const badLine = findBadLine(variables);
+		if (badLine !== undefined) {
+			return yield* new Unavailable({
+				message: `“${badLine}” has no value. Write it like NAME=value`,
+			});
+		}
+		yield* db
+			.update(services)
+			.set({ variables })
 			.where(eq(services.id, serviceId));
 		yield* startDeployment(serviceId);
 	}),

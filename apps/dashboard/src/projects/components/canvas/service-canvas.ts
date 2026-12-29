@@ -32,6 +32,7 @@ export type ServiceCanvasProps<M> = {
 	onPressServer: (serverId: string) => M;
 	onPressAddServer: M;
 	onPressAddDomain: M;
+	onPressVariables: M;
 	onPressRedeploy: M;
 	onPressBackground: M;
 	onZoomIn: M;
@@ -68,6 +69,7 @@ export function ServiceCanvas<M>(
 		onPressServer,
 		onPressAddServer,
 		onPressAddDomain,
+		onPressVariables,
 		onPressRedeploy,
 		onPressBackground,
 		onZoomIn,
@@ -132,6 +134,7 @@ export function ServiceCanvas<M>(
 				node: selectedNode,
 				isAbove: hasRoomAbove && selectedNode.y === lastRow,
 				onAddDomain: onPressAddDomain,
+				onOpenVariables: onPressVariables,
 				onRedeploy: onPressRedeploy,
 			}),
 	);

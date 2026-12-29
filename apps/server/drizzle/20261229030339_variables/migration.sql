@@ -1,0 +1,1 @@
+ALTER TABLE "services" ADD COLUMN "variables" text DEFAULT '' NOT NULL;
