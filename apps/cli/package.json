@@ -1,0 +1,37 @@
+{
+	"name": "@foliumhq/cli",
+	"version": "0.1.0",
+	"description": "Deploy apps to your own servers",
+	"license": "AGPL-3.0-only",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/foliumhq/foliumhq.git",
+		"directory": "apps/cli"
+	},
+	"bin": {
+		"folium": "dist/folium.js"
+	},
+	"files": [
+		"dist"
+	],
+	"type": "module",
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"dev": "bun src/main.ts",
+		"build": "bun build src/main.ts --target node --minify --outfile dist/folium.js",
+		"prepublishOnly": "bun run build",
+		"check-types": "effect-tsgo tsc --noEmit"
+	},
+	"devDependencies": {
+		"@effect/platform-node": "catalog:",
+		"@foliumhq/api": "workspace:*",
+		"@foliumhq/config": "workspace:*",
+		"@foliumhq/live": "workspace:*",
+		"effect": "catalog:"
+	},
+	"engines": {
+		"node": ">=22"
+	}
+}

@@ -1,6 +1,6 @@
-import type { Deployment, Phase } from "@foliumhq/api/deployment";
-import type { Service } from "@foliumhq/api/project";
 import { DateTime, Duration } from "effect";
+import type { Deployment, Phase } from "./deployment";
+import type { Service } from "./project";
 
 export type ServiceStatus =
 	| "idle"
@@ -58,15 +58,18 @@ export function getProgressLabel(
 	}
 }
 
+export function getServiceDomain({ domains }: Service) {
+	const live = domains.filter(({ status }) => status === "live");
+	const domain = live.find(({ isFolium }) => !isFolium) ?? live[0];
+	return domain?.name ?? null;
+}
+
 export function getServiceDetail(service: Service) {
 	const progress =
 		service.deployment === null
 			? null
 			: getProgressLabel(service.deployment, getServiceStatus(service));
-	if (progress !== null) return progress;
-	const live = service.domains.filter(({ status }) => status === "live");
-	const domain = live.find(({ isFolium }) => !isFolium) ?? live[0];
-	return domain === undefined ? getSourceSummary(service) : domain.name;
+	return progress ?? getServiceDomain(service) ?? getSourceSummary(service);
 }
 
 export function getPhaseStatus(deployment: Deployment, name: PhaseName) {

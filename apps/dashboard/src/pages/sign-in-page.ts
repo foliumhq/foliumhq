@@ -14,5 +14,5 @@ export const SignInPage = Html.component({
 		Head.title("Sign in | Folium"),
 		HtmlHead.meta({ name: "robots", content: "noindex" }),
 	],
-	view: (h) => SignIn(h, { key: "sign-in" }),
+	view: (h) => SignIn(h, { key: "sign-in", props: { callbackUrl: "/app" } }),
 });

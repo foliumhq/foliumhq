@@ -4,6 +4,7 @@ import { Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { Folium, isLive } from "#api/services/folium";
 import { AppPage } from "#pages/app-page";
+import { DevicePage } from "#pages/device-page";
 import { HomePage } from "#pages/home-page";
 import { NotFoundPage } from "#pages/not-found-page";
 import { ProjectPage } from "#pages/p/project-page";
@@ -47,6 +48,11 @@ const AppNoDeps = Html.component({
 			Pricing: () => PricingPage(h, { key: "pricing" }),
 			App: () => AppPage(h, { key: "app" }),
 			SignIn: () => SignInPage(h, { key: "sign-in" }),
+			Device: ({ search }) =>
+				DevicePage(h, {
+					key: search.user_code,
+					props: { userCode: search.user_code },
+				}),
 			Project: ({ params }) =>
 				ProjectPage(h, { key: params.id, props: { id: params.id } }),
 			NotFound: () => NotFoundPage(h, { key: "not-found" }),

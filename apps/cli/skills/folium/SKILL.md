@@ -1,0 +1,53 @@
+---
+name: folium
+description: >
+  Use when the user mentions Folium or the `folium` command, or asks to deploy,
+  redeploy, debug or configure an app, database, domain or server on Folium,
+  which runs apps on servers the user already owns.
+allowed-tools: Bash(folium:*)
+---
+
+# Folium
+
+Folium deploys apps to servers the user owns. A **project** holds **services**:
+apps built from a GitHub repo, Docker images, and databases. Each runs on one of
+the user's **servers**.
+
+The CLI describes itself, so this file lists no flags. Run `folium --help`, and
+`folium <command> --help` before a command you haven't used.
+
+## How it answers you
+
+- stdout is one line of JSON. `folium logs` prints one object per line.
+- A failure exits with 1 and prints `{"error":{"code","message","next"}}` to
+  stderr. `next` has the commands that help. Run one only if it fits the task.
+- Nothing asks questions, and nothing asks for confirmation either. Check with
+  the user before `env push`, `env remove`, `domains remove` or `move`.
+
+## Log in
+
+`folium login` returns a `url`, a `code` and a `next` command. Give the user the
+url and the code, then run `next`: it waits until they approve. Never approve it
+for them.
+
+## Deploy and fix
+
+1. `folium list` shows what is there. Start here.
+2. `folium deploy` deploys the repo of the current folder. It takes what is on
+   GitHub, so commit and push first, with the user's permission.
+3. It waits until the app is live or failed. A build can take minutes: use a
+   long timeout, or `--no-wait` and then `folium list`.
+4. On `deploy_failed`, read `folium logs <service>`, fix the code, push, and
+   deploy again.
+5. On `no_server`, no server can run it. `folium servers add` prints a command
+   the user runs as root on their machine.
+
+## Variables
+
+`folium env list` shows names only. `folium env pull` writes the values to a
+file: don't print them. Changing a variable redeploys the service.
+
+## Everything else
+
+`folium api` lists every call the Folium canvas makes. Read
+`folium api <call> --schema` before you make one.

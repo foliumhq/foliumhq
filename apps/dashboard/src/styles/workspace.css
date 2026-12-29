@@ -1125,6 +1125,21 @@ button.dialog-row:disabled {
 .sign-in input:focus {
 	border-color: #ffffff66;
 }
+.sign-in p {
+	margin: 0;
+	color: var(--muted-foreground);
+	font-size: 14px;
+	line-height: 1.5;
+}
+.device-code {
+	padding: 14px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--surface);
+	font-size: 20px;
+	letter-spacing: 0.12em;
+	text-align: center;
+}
 .sign-in [role="alert"] {
 	color: var(--destructive);
 	font-size: 13px;

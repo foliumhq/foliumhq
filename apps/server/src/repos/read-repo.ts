@@ -42,10 +42,27 @@ export const ReadRepoLive = readRepo.toLayer({
 		return found;
 	}),
 	onSuccess: Effect.fn("ReadRepo.onSuccess")(function* (
-		{ importId, projectId },
+		{ importId, projectId, repo: askedRepo },
 		{ repo, branch, commit, apps },
 	) {
 		const db = yield* Writer;
+		const existing = yield* db
+			.select({ source: services.source })
+			.from(services)
+			.where(eq(services.projectId, projectId));
+		const isHere = existing.some(
+			({ source }) => source._tag === "Repo" && source.repo === repo,
+		);
+		if (isHere && askedRepo.toLowerCase() !== repo.toLowerCase()) {
+			yield* db
+				.update(imports)
+				.set({
+					status: "failed",
+					error: `${askedRepo} is now ${repo}, which is already here`,
+				})
+				.where(eq(imports.id, importId));
+			return;
+		}
 		const removed = yield* db
 			.delete(imports)
 			.where(eq(imports.id, importId))
@@ -64,6 +81,7 @@ export const ReadRepoLive = readRepo.toLayer({
 				.insert(services)
 				.values({
 					projectId,
+					importId,
 					name: yield* getFreeName(projectId, name),
 					kind,
 					source: { _tag: "Repo", repo, branch, directory, summary },

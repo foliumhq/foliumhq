@@ -1,9 +1,9 @@
 import type { Service } from "@foliumhq/api/project";
+import { isDeploying } from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import type { Html } from "effect/ui/html";
-import { isDeploying } from "#domain/projects/service-status";
 
 export type ServiceActionsProps<M> = {
 	service: Service;

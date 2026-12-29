@@ -42,7 +42,9 @@ const ProjectPageNoDeps = Html.component({
 	view: (h) =>
 		AsyncResult.builder(h.queries.project)
 			.onErrorTag("NotFound", () => NotFoundPage(h, { key: "missing" }))
-			.onErrorTag("Unauthorized", () => SignIn(h, { key: "sign-in" }))
+			.onErrorTag("Unauthorized", () =>
+				SignIn(h, { key: "sign-in", props: { callbackUrl: "/app" } }),
+			)
 			.orElse(() =>
 				h.main.children(
 					ProjectCanvas(h, {

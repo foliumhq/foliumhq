@@ -48,6 +48,7 @@ export type Placement = typeof Placement.Type;
 
 export const Service = Schema.Struct({
 	id: Schema.String,
+	importId: Schema.NullOr(Schema.String),
 	name: Schema.String,
 	kind: ServiceKind,
 	source: ServiceSource,
@@ -78,6 +79,8 @@ export const Project = Schema.Struct({
 });
 export type Project = typeof Project.Type;
 
+const Changed = Schema.Struct({ hasChanged: Schema.Boolean });
+
 export class ProjectsRpc extends RpcGroup.make(
 	LiveRpc.query("Project", {
 		payload: { projectId: Schema.String },
@@ -86,6 +89,7 @@ export class ProjectsRpc extends RpcGroup.make(
 	}),
 	Rpc.make("DeployRepo", {
 		payload: { projectId: Schema.String, repo: Schema.String },
+		success: Schema.Struct({ importId: Schema.String }),
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	Rpc.make("RemoveImport", {
@@ -94,14 +98,17 @@ export class ProjectsRpc extends RpcGroup.make(
 	}),
 	Rpc.make("AddDatabase", {
 		payload: { projectId: Schema.String, engine: DatabaseEngine },
+		success: Schema.Struct({ serviceId: Schema.String }),
 		error: NotFound,
 	}),
 	Rpc.make("AddImage", {
 		payload: { projectId: Schema.String, image: Schema.String },
+		success: Schema.Struct({ serviceId: Schema.String }),
 		error: NotFound,
 	}),
 	Rpc.make("SetPlacement", {
 		payload: { serviceId: Schema.String, placement: Placement },
+		success: Changed,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	LiveRpc.query("Variables", {
@@ -111,6 +118,16 @@ export class ProjectsRpc extends RpcGroup.make(
 	}),
 	Rpc.make("SetVariables", {
 		payload: { serviceId: Schema.String, variables: Schema.String },
+		success: Changed,
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	Rpc.make("EditVariables", {
+		payload: {
+			serviceId: Schema.String,
+			set: Schema.Record(Schema.String, Schema.String),
+			remove: Schema.Array(Schema.String),
+		},
+		success: Changed,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	Rpc.make("MoveService", {

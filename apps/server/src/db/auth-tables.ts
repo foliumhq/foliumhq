@@ -1,6 +1,7 @@
 import {
 	boolean,
 	index,
+	integer,
 	snakeCase,
 	text,
 	timestamp,
@@ -115,3 +116,16 @@ export const invitations = snakeCase.table(
 	},
 	(table) => [index().on(table.organizationId)],
 );
+
+export const deviceCodes = snakeCase.table("device_codes", {
+	id: text().primaryKey(),
+	deviceCode: text().notNull().unique(),
+	userCode: text().notNull().unique(),
+	userId: text().references(() => users.id, { onDelete: "cascade" }),
+	expiresAt: timestamp({ withTimezone: true }).notNull(),
+	status: text().notNull(),
+	lastPolledAt: timestamp({ withTimezone: true }),
+	pollingInterval: integer(),
+	clientId: text(),
+	scope: text(),
+});

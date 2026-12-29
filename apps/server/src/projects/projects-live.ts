@@ -1,22 +1,23 @@
 import { NotFound } from "@foliumhq/api/not-found";
+import { parseRepo } from "@foliumhq/api/parse-repo";
 import { ProjectsRpc } from "@foliumhq/api/project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
+import { asc, eq, getTableColumns } from "drizzle-orm";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { deployments, imports, servers } from "../db/deploy-tables";
+import { imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
 import { startDeployment } from "../deployments/start-deployment";
 import { checkCanBuild } from "../repos/check-can-build";
-import { parseRepo } from "../repos/parse-repo";
 import { readRepo } from "../repos/read-repo";
 import { addService } from "./add-service";
+import { editVariables } from "./edit-variables";
 import { findProject, findService } from "./find-owned";
-import { findBadLine } from "./parse-variables";
+import { saveVariables } from "./save-variables";
 
 const databases = {
 	postgres: {
@@ -97,13 +98,14 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			});
 		}
 		const { repo, directory } = parsed;
-		const started = yield* db
+		const [started] = yield* db
 			.insert(imports)
 			.values({ projectId, repo })
 			.returning({ importId: imports.id });
-		for (const { importId } of started) {
-			yield* readRepo.schedule({ importId, projectId, repo, directory });
-		}
+		if (started === undefined) return yield* Effect.die("No import was saved");
+		const { importId } = started;
+		yield* readRepo.schedule({ importId, projectId, repo, directory });
+		return { importId };
 	}),
 	RemoveImport: Effect.fn("RemoveImport")(function* ({ importId: id }) {
 		const db = yield* Writer;
@@ -119,7 +121,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	AddDatabase: Effect.fn("AddDatabase")(function* ({ projectId, engine }) {
 		const { version, port, volumePath, passwordVariable } = databases[engine];
 		const password = SecureRandom.randomHexUnsafe(24);
-		yield* addService({
+		return yield* addService({
 			projectId,
 			name: engine,
 			kind: "database",
@@ -131,7 +133,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	}),
 	AddImage: Effect.fn("AddImage")(function* ({ projectId, image }) {
 		const [name = image] = image.split("/").slice(-1).join().split(/[:@]/);
-		yield* addService({
+		return yield* addService({
 			projectId,
 			name,
 			kind: "api",
@@ -151,7 +153,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		const isUnchanged =
 			isAutomatic === service.isPlacementAutomatic &&
 			(isAutomatic || isSameServer);
-		if (isUnchanged) return;
+		if (isUnchanged) return { hasChanged: false };
 
 		const [current] = service.serverIds;
 		const isLeaving = current !== undefined && !serverIds.includes(current);
@@ -170,37 +172,23 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			})
 			.where(eq(services.id, serviceId));
 		yield* startDeployment(serviceId);
+		return { hasChanged: true };
 	}),
 	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
 		const { variables } = yield* findService(serviceId);
 		return variables;
 	}),
 	SetVariables: Effect.fn("SetVariables")(function* ({ serviceId, variables }) {
-		const db = yield* Writer;
+		return yield* saveVariables(yield* findService(serviceId), variables);
+	}),
+	EditVariables: Effect.fn("EditVariables")(function* ({
+		serviceId,
+		set,
+		remove,
+	}) {
 		const service = yield* findService(serviceId);
-		if (variables === service.variables) return;
-		const badLine = findBadLine(variables);
-		if (badLine !== undefined) {
-			return yield* new Unavailable({
-				message: `“${badLine}” has no value. Write it like NAME=value`,
-			});
-		}
-		yield* db
-			.update(services)
-			.set({ variables })
-			.where(eq(services.id, serviceId));
-		const building = yield* db
-			.select()
-			.from(deployments)
-			.where(
-				and(
-					eq(deployments.serviceId, serviceId),
-					eq(deployments.status, "running"),
-					isNull(deployments.image),
-				),
-			);
-		if (building.length > 0) return;
-		yield* startDeployment(serviceId);
+		const variables = yield* editVariables(service.variables, set, remove);
+		return yield* saveVariables(service, variables);
 	}),
 	MoveService: Effect.fn("MoveService")(function* ({ serviceId, position }) {
 		const db = yield* Writer;

@@ -1,4 +1,12 @@
 import { Service } from "@foliumhq/api/project";
+import {
+	getPhaseDuration,
+	getPhaseStatus,
+	getProgressLabel,
+	getServiceStatus,
+	isDeploying,
+	phaseNames,
+} from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { StatusDot } from "@foliumhq/ui/components/status-dot";
@@ -7,14 +15,6 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ChevronDown, GitCommitHorizontal } from "lucide";
-import {
-	getPhaseDuration,
-	getPhaseStatus,
-	getProgressLabel,
-	getServiceStatus,
-	isDeploying,
-	phaseNames,
-} from "#domain/projects/service-status";
 import { serviceIcons } from "#projects/components/canvas/service-icons";
 import { CancelDeployment } from "../commands/cancel-deployment";
 import { WatchDeploymentLogs } from "../queries/watch-deployment-logs";

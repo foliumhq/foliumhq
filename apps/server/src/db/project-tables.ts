@@ -40,6 +40,7 @@ export const services = snakeCase.table(
 		projectId: text()
 			.notNull()
 			.references(() => projects.id, { onDelete: "cascade" }),
+		importId: text(),
 		name: text().notNull(),
 		kind: text().$type<ServiceKind>().notNull(),
 		source: jsonb().$type<ServiceSource>().notNull(),
