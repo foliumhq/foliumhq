@@ -27,10 +27,10 @@ function liveDomain(name: string): Domain {
 	};
 }
 
-function repo(directory: string, summary: string): ServiceSource {
+function repo(name: string, directory: string, summary: string): ServiceSource {
 	return {
 		_tag: "Repo",
-		repo: "acme/storefront",
+		repo: `acme/${name}`,
 		branch: "main",
 		directory,
 		summary,
@@ -38,6 +38,7 @@ function repo(directory: string, summary: string): ServiceSource {
 }
 
 function liveService(
+	projectId: string,
 	service: Pick<Service, "name" | "kind" | "source" | "port" | "position"> & {
 		serverIds: ReadonlyArray<string>;
 		domains: ReadonlyArray<string>;
@@ -45,7 +46,7 @@ function liveService(
 		message: string;
 	},
 ): Service {
-	const id = `storefront-${service.name}`;
+	const id = `${projectId}-${service.name}`;
 	const where = service.serverIds.join(" · ");
 	return {
 		id,
@@ -71,6 +72,19 @@ function liveService(
 		},
 		isServing: true,
 		previewUrl: null,
+	};
+}
+
+function withFailedStart(service: Service): Service {
+	if (service.deployment === null) return service;
+	return {
+		...service,
+		deployment: {
+			...service.deployment,
+			status: "failed",
+			start: { ...service.deployment.start, status: "failed" },
+			error: "It stopped before opening port 8080",
+		},
 	};
 }
 
@@ -100,10 +114,10 @@ export const demoState: DemoState = {
 			name: "Storefront",
 			organizationId: "acme",
 			services: [
-				liveService({
+				liveService("storefront", {
 					name: "web",
 					kind: "site",
-					source: repo("apps/web", "Next.js"),
+					source: repo("storefront", "apps/web", "Next.js"),
 					port: 3000,
 					position: { column: 0, row: 0 },
 					serverIds: ["app-1"],
@@ -111,10 +125,10 @@ export const demoState: DemoState = {
 					sha: "4f1c2ab",
 					message: "Show stock on the product page",
 				}),
-				liveService({
+				liveService("storefront", {
 					name: "api",
 					kind: "api",
-					source: repo("apps/api", "Bun"),
+					source: repo("storefront", "apps/api", "Bun"),
 					port: 8080,
 					position: { column: 0, row: 1 },
 					serverIds: ["app-1", "app-2"],
@@ -122,7 +136,7 @@ export const demoState: DemoState = {
 					sha: "7be2c44",
 					message: "Add order search",
 				}),
-				liveService({
+				liveService("storefront", {
 					name: "postgres",
 					kind: "database",
 					source: { _tag: "Database", engine: "postgres", version: "16.4" },
@@ -133,7 +147,7 @@ export const demoState: DemoState = {
 					sha: "pg16-4",
 					message: "Postgres 16.4",
 				}),
-				liveService({
+				liveService("storefront", {
 					name: "redis",
 					kind: "database",
 					source: { _tag: "Database", engine: "redis", version: "7.4" },
@@ -144,10 +158,10 @@ export const demoState: DemoState = {
 					sha: "redis-74",
 					message: "Redis 7.4",
 				}),
-				liveService({
+				liveService("storefront", {
 					name: "backups",
 					kind: "job",
-					source: repo("apps/backups", "Daily at 02:00"),
+					source: repo("storefront", "apps/backups", "Daily at 02:00"),
 					port: null,
 					position: { column: 2, row: 0 },
 					serverIds: ["home"],
@@ -155,10 +169,10 @@ export const demoState: DemoState = {
 					sha: "e02b6aa",
 					message: "Keep 14 days of backups",
 				}),
-				liveService({
+				liveService("storefront", {
 					name: "worker",
 					kind: "worker",
-					source: repo("apps/worker", "Email queue"),
+					source: repo("storefront", "apps/worker", "Email queue"),
 					port: null,
 					position: { column: 2, row: 1 },
 					serverIds: ["app-2"],
@@ -174,6 +188,104 @@ export const demoState: DemoState = {
 				{ from: "storefront-postgres", to: "storefront-backups" },
 				{ from: "storefront-postgres", to: "storefront-worker" },
 				{ from: "storefront-redis", to: "storefront-worker" },
+			],
+			imports: [],
+		},
+		{
+			id: "docs",
+			name: "Docs",
+			organizationId: "acme",
+			services: [
+				liveService("docs", {
+					name: "docs",
+					kind: "site",
+					source: repo("docs", "", "Astro"),
+					port: 4321,
+					position: { column: 0, row: 0 },
+					serverIds: ["app-2"],
+					domains: ["docs.example.com"],
+					sha: "a90d3e1",
+					message: "Explain backups",
+				}),
+			],
+			connections: [],
+			imports: [],
+		},
+		{
+			id: "blog",
+			name: "Blog",
+			organizationId: "acme",
+			services: [
+				liveService("blog", {
+					name: "blog",
+					kind: "site",
+					source: repo("blog", "", "Next.js"),
+					port: 3000,
+					position: { column: 0, row: 0 },
+					serverIds: ["home"],
+					domains: ["blog.example.com"],
+					sha: "5c07ab9",
+					message: "Post about the new checkout",
+				}),
+				liveService("blog", {
+					name: "postgres",
+					kind: "database",
+					source: { _tag: "Database", engine: "postgres", version: "16.4" },
+					port: 5432,
+					position: { column: 1, row: 0 },
+					serverIds: ["home"],
+					domains: [],
+					sha: "pg16-4",
+					message: "Postgres 16.4",
+				}),
+			],
+			connections: [{ from: "blog-blog", to: "blog-postgres" }],
+			imports: [],
+		},
+		{
+			id: "analytics",
+			name: "Analytics",
+			organizationId: "acme",
+			services: [
+				liveService("analytics", {
+					name: "charts",
+					kind: "site",
+					source: repo("analytics", "apps/charts", "Vite"),
+					port: 5173,
+					position: { column: 0, row: 0 },
+					serverIds: ["app-1"],
+					domains: ["stats.example.com"],
+					sha: "19fe07c",
+					message: "Compare two months",
+				}),
+				withFailedStart(
+					liveService("analytics", {
+						name: "ingest",
+						kind: "api",
+						source: repo("analytics", "apps/ingest", "Bun"),
+						port: 8080,
+						position: { column: 0, row: 1 },
+						serverIds: ["app-1"],
+						domains: [],
+						sha: "e6d14b2",
+						message: "Read events in batches",
+					}),
+				),
+				liveService("analytics", {
+					name: "postgres",
+					kind: "database",
+					source: { _tag: "Database", engine: "postgres", version: "16.4" },
+					port: 5432,
+					position: { column: 1, row: 0 },
+					serverIds: ["app-1"],
+					domains: [],
+					sha: "pg16-4",
+					message: "Postgres 16.4",
+				}),
+			],
+			connections: [
+				{ from: "analytics-charts", to: "analytics-postgres" },
+				{ from: "analytics-ingest", to: "analytics-postgres" },
 			],
 			imports: [],
 		},

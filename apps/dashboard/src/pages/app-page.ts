@@ -31,13 +31,21 @@ const AppPageNoDeps = Html.component({
 				return $.run(Navigation.SignIn.replace().pipe(Command.asNoop));
 			}
 			if (!AsyncResult.isSuccess(session)) return $.model;
-			const { openProjectId } = session.value;
-			return openProjectId === null
+			const { openProjectId, organizations } = session.value;
+			if (openProjectId !== null) {
+				return $.run(
+					Navigation.Project.replace({ params: { id: openProjectId } }).pipe(
+						Command.asNoop,
+					),
+				);
+			}
+			const [organization] = organizations;
+			return organization === undefined
 				? $.model
 				: $.run(
-						Navigation.Project.replace({ params: { id: openProjectId } }).pipe(
-							Command.asNoop,
-						),
+						Navigation.Organization.replace({
+							params: { id: organization.id },
+						}).pipe(Command.asNoop),
 					);
 		},
 	},
