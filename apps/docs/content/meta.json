@@ -1,0 +1,17 @@
+{
+	"title": "Folium docs",
+	"pages": [
+		"index",
+		"quickstart",
+		"---Deploy---",
+		"repos",
+		"databases-and-images",
+		"variables",
+		"domains",
+		"---Operate---",
+		"servers",
+		"cli",
+		"agents",
+		"self-hosting"
+	]
+}

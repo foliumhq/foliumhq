@@ -1,0 +1,28 @@
+{
+	"name": "docs",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "next dev --port ${PORT:-3004}",
+		"build": "next build",
+		"check-types": "next typegen && tsc --noEmit"
+	},
+	"dependencies": {
+		"@foliumhq/ui": "workspace:*",
+		"fumadocs-core": "17.0.7",
+		"fumadocs-mdx": "16.1.7",
+		"fumadocs-ui": "17.0.7",
+		"next": "^16.5.3",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
+	},
+	"devDependencies": {
+		"@foliumhq/config": "workspace:*",
+		"@tailwindcss/postcss": "^4.3.5",
+		"@types/mdx": "^2.0.14",
+		"@types/node": "^26.6.11",
+		"@types/react": "^19.3.3",
+		"@types/react-dom": "^19.3.0",
+		"tailwindcss": "^4.3.5"
+	}
+}

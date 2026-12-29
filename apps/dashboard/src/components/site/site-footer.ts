@@ -16,6 +16,7 @@ export function SiteFooter<M>(
 			Brand(h),
 			h.a.attr("href", "/#how").children("How it works"),
 			h.a.attr("href", "/pricing").children("Pricing"),
+			h.a.attr("href", "https://docs.foliumhq.com").children("Docs"),
 			h.a.attr("href", "/#questions").children("FAQ"),
 			h.a.attr("href", "/#demo").children("Demo"),
 		);

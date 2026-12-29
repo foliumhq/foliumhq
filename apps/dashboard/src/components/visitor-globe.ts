@@ -70,7 +70,7 @@ export const VisitorGlobe = Html.component({
 								variant: "outline",
 								size: "none",
 								class:
-									"mx-auto mt-2.5 gap-2 rounded-md bg-card px-3 py-[7px] text-[13px] font-[450] hover:bg-secondary motion-reduce:hidden max-sm:gap-1.5 max-sm:px-2.5 max-sm:text-xs",
+									"mx-auto mt-2.5 flex gap-2 rounded-md bg-card px-3 py-[7px] text-[13px] font-[450] hover:bg-secondary motion-reduce:hidden max-sm:gap-1.5 max-sm:px-2.5 max-sm:text-xs",
 								onPress: VisitorGlobeMessage.ClickedTrace(),
 							}).children(
 								Icon(h, { icon: Play, class: "w-[11px] fill-current" }),

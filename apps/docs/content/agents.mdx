@@ -1,0 +1,98 @@
+---
+title: Using Folium with coding agents
+description: Install the Folium agent skill, read docs as Markdown, and automate deploys with JSON output.
+---
+
+## Install the agent skill
+
+Install the [CLI](/cli), then run:
+
+```bash
+folium agent install
+```
+
+This writes `SKILL.md` into `~/.agents/skills/folium/SKILL.md` (and `~/.claude/skills/folium/SKILL.md` if `~/.claude` exists). Restart your coding agent (Claude Code, Codex, Cursor, or any agent that loads skills from `~/.agents/skills`) to pick it up.
+
+## Reading docs as Markdown
+
+Every page on this site is also served as Markdown for agents and scripts:
+
+- `/llms.txt`: Index of all documentation pages with links to their Markdown files.
+- `/llms-full.txt`: All documentation pages combined into one Markdown file.
+- `/llms.mdx/<path>.md`: Markdown source for a single page (for example `/llms.mdx/cli.md` or `/llms.mdx/index.md`).
+
+## How the CLI behaves for agents
+
+When stdout is not a terminal (or when `--json` is passed):
+
+- Every command prints one line of JSON to stdout. `folium logs` streams one JSON object per line (`{"phase","at","text"}`).
+- No command prompts for input or confirmation.
+- Progress messages are suppressed so stdout stays valid JSON.
+- On failure, the command exits with `1` and prints `{"error":{"code","message","next"}}` to stderr. The `next` array lists commands that can diagnose or recover from the error.
+
+Run `folium --help` to see the built-in `AGENT HINTS` section, or `folium <command> --help` for any subcommand's exact arguments and flags.
+
+## Logging in from an agent
+
+Running `folium login` in JSON mode does not block or open a browser. It prints a single-line JSON object with a verification URL, a short user code, and a follow-up command (formatted here for readability):
+
+```json
+{
+	"status": "waiting_for_person",
+	"message": "Ask the person to open url and approve this code, then run next. It waits until they do",
+	"url": "https://app.foliumhq.com/device?user_code=XXXXXXXX",
+	"code": "XXXXXXXX",
+	"next": [
+		"folium login --url https://app.foliumhq.com --device-code <device_code>"
+	]
+}
+```
+
+Give the `url` and `code` to the user so they can approve it in their browser, then run the `next` command. It polls until the user approves and saves credentials to `~/.config/folium/credentials.json`.
+
+## Typical deploy and debug loop
+
+1. Check what is already in the project:
+
+```bash
+folium list
+```
+
+2. Commit and push changes to GitHub, then deploy. Builds can take several minutes, so either use a generous command timeout or pass `--no-wait` and check `folium list`:
+
+```bash
+folium deploy
+```
+
+3. If `deploy` fails with `deploy_failed`, inspect the deployment logs, fix the code, push, and deploy again:
+
+```bash
+folium logs <service>
+```
+
+4. If `deploy` fails with `no_server`, generate an install command and hand it to the user to run as root on their server:
+
+```bash
+folium servers add
+```
+
+## Secrets and destructive commands
+
+- Use `folium env list <service>` to check which variable names are set without reading secret values.
+- If you run `folium env pull <service>`, keep the file on disk and do not print its contents into chat logs.
+- Confirm with the user before running `folium env push`, `folium env remove`, `folium domains remove`, or `folium move`, since none of them ask for confirmation.
+
+## Calling the API directly
+
+Any action the Folium canvas can perform is exposed through `folium api`. List all available RPC calls:
+
+```bash
+folium api
+```
+
+Inspect the JSON Schema for a call's payload and return value before calling it:
+
+```bash
+folium api Repos --schema
+folium api Repos '{"search":"foliumhq/"}'
+```
