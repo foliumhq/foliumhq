@@ -270,6 +270,16 @@ a.organization:hover {
 .projects-empty {
 	color: var(--muted-foreground);
 }
+.projects-none {
+	display: grid;
+	justify-items: center;
+	gap: 14px;
+	padding: 72px 16px;
+	border: 1px solid var(--input);
+	border-radius: 12px;
+	color: var(--secondary-foreground);
+	background: var(--panel);
+}
 .project-tile {
 	overflow: hidden;
 	border: 1px solid var(--input);

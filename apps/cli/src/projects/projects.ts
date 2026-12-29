@@ -2,10 +2,10 @@ import type { ProjectStatus } from "@foliumhq/api/project";
 import { ProjectName } from "@foliumhq/api/project";
 import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/cli";
-import { CliFailure } from "../cli-failure";
 import { Folium, readNow } from "../folium";
 import { formatTable } from "../format-table";
 import { Output } from "../output";
+import { findOrganization } from "./find-organization";
 import { openProject } from "./open-project";
 
 const labels: Record<ProjectStatus, string> = {
@@ -61,17 +61,9 @@ const create = Command.make(
 	Effect.fn("projects.create")(function* ({ name }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { organizations } = yield* readNow(folium.Session({}));
-		const [organization] = organizations;
-		if (organization === undefined) {
-			return yield* new CliFailure({
-				code: "not_found",
-				message: "Your account has no organization",
-				next: [],
-			});
-		}
+		const organizationId = yield* findOrganization(Option.none());
 		const { projectId } = yield* folium.CreateProject({
-			organizationId: organization.id,
+			organizationId,
 			start: { _tag: "Empty", name },
 		});
 		const project = yield* readNow(folium.Project({ projectId }));

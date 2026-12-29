@@ -138,7 +138,7 @@ export class ProjectsRpc extends RpcGroup.make(
 	}),
 	Rpc.make("RenameProject", {
 		payload: { projectId: Schema.String, name: ProjectName },
-		error: NotFound,
+		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	Rpc.make("DeleteProject", {
 		payload: { projectId: Schema.String },

@@ -2,7 +2,7 @@ import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, Head, Router, UiSchema } from "effect/ui";
+import { Component, Head, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
 import { Plus, Search } from "lucide";
@@ -18,10 +18,7 @@ import { SignIn } from "#session/components/sign-in";
 import { WatchSession } from "#session/queries/watch-session";
 import { NotFoundPage } from "../not-found-page";
 
-const Navigation = Router.navigable(AppRoute);
-
 const OrganizationPageMessage = UiSchema.TaggedEnum({
-	ChangedProjects: {},
 	UpdatedSearch: { search: Schema.String },
 	ClickedServers: {},
 	RequestedCloseServers: {},
@@ -40,7 +37,6 @@ const OrganizationPageNoDeps = Html.component({
 		projects: {
 			query: WatchProjects,
 			args: ({ props }) => ({ organizationId: props.id }),
-			onChange: () => OrganizationPageMessage.ChangedProjects(),
 		},
 		servers: {
 			query: WatchServers,
@@ -50,18 +46,6 @@ const OrganizationPageNoDeps = Html.component({
 }).make({
 	init: () => ({ search: "", isServersOpen: false }),
 	update: {
-		ChangedProjects: ($) => {
-			const { projects } = $.queries;
-			const isEmpty =
-				AsyncResult.isSuccess(projects) && projects.value.length === 0;
-			return isEmpty
-				? $.run(
-						Navigation.NewProject.replace({
-							params: { id: $.props.id },
-						}).pipe(Command.asNoop),
-					)
-				: $.model;
-		},
 		UpdatedSearch: ($, { search }) => $.evolve({ search }),
 		ClickedServers: ($) => $.evolve({ isServersOpen: true }),
 		RequestedCloseServers: ($) => $.evolve({ isServersOpen: false }),
@@ -152,7 +136,18 @@ const OrganizationPageNoDeps = Html.component({
 										.children(
 											matches.map((project) => ProjectTile(h, { project })),
 										),
-									matches.length === 0 &&
+									projects.length === 0 &&
+										h.div.class("projects-none").children(
+											"No projects yet",
+											ButtonLink(h, {
+												size: "sm",
+												href: AppRoute.NewProject.href({
+													params: { id: organizationId },
+												}),
+											}).children("Deploy a repo"),
+										),
+									projects.length > 0 &&
+										matches.length === 0 &&
 										h.p.class("projects-empty").children("No project matches."),
 								),
 						),

@@ -4,7 +4,7 @@ import { summarizeProject } from "@foliumhq/api/summarize-project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { Effect } from "effect";
 import { imports } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
@@ -39,7 +39,22 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		createProject(organizationId, start),
 	RenameProject: Effect.fn("RenameProject")(function* ({ projectId, name }) {
 		const db = yield* Writer;
-		yield* findProject(projectId);
+		const { organizationId } = yield* findProject(projectId);
+		const [sameName] = yield* db
+			.select()
+			.from(projects)
+			.where(
+				and(
+					eq(projects.organizationId, organizationId),
+					eq(projects.name, name),
+					ne(projects.id, projectId),
+				),
+			);
+		if (sameName !== undefined) {
+			return yield* new Unavailable({
+				message: `You already have a project called ${name}`,
+			});
+		}
 		yield* db.update(projects).set({ name }).where(eq(projects.id, projectId));
 	}),
 	DeleteProject: Effect.fn("DeleteProject")(function* ({ projectId }) {

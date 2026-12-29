@@ -35,7 +35,7 @@ const ProjectMenuMessage = UiSchema.TaggedEnum({
 	SubmittedName: {},
 	CancelledRename: {},
 	SucceededRenameProject: {},
-	FailedRenameProject: {},
+	FailedRenameProject: { reason: Schema.String },
 	ClickedDelete: {},
 	RequestedCloseDialog: {},
 	DeletedProject: {},
@@ -46,7 +46,7 @@ type Mode = typeof Mode.Type;
 
 const ProjectMenuEvents = UiSchema.TaggedEnum({
 	ChangedMode: { mode: Mode },
-	FailedRename: {},
+	FailedRename: { reason: Schema.String },
 });
 
 const ProjectMenuNoDeps = Html.component({
@@ -108,14 +108,21 @@ const ProjectMenuNoDeps = Html.component({
 					RenameProject.make({ projectId: project.id, name: name.value }).pipe(
 						Command.match({
 							onSuccess: () => ProjectMenuMessage.SucceededRenameProject(),
-							onFailure: () => ProjectMenuMessage.FailedRenameProject(),
+							onFailure: (error) =>
+								ProjectMenuMessage.FailedRenameProject({
+									reason:
+										error._tag === "Unavailable"
+											? error.message
+											: "Couldn’t reach Folium. Try again.",
+								}),
 						}),
 					),
 				);
 			},
 			CancelledRename: () => setMode("closed"),
 			SucceededRenameProject: () => model,
-			FailedRenameProject: () => $.emit(ProjectMenuEvents.FailedRename()),
+			FailedRenameProject: ({ reason }) =>
+				$.emit(ProjectMenuEvents.FailedRename({ reason })),
 			ClickedDelete: () => setMode("delete"),
 			RequestedCloseDialog: () => setMode("closed"),
 			DeletedProject: () =>

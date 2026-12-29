@@ -431,10 +431,8 @@ const ProjectCanvasNoDeps = Html.component({
 												ProjectCanvasMessage.ChangedProjectMenu({
 													isActive: mode !== "closed",
 												}),
-											FailedRename: () =>
-												ProjectCanvasMessage.FailedRequest({
-													reason: UNREACHABLE,
-												}),
+											FailedRename: ({ reason }) =>
+												ProjectCanvasMessage.FailedRequest({ reason }),
 										},
 									}),
 								],

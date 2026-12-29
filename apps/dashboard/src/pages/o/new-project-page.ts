@@ -31,6 +31,7 @@ const NewProjectPageNoDeps = Html.component({
 	model: Schema.Struct({
 		search: Schema.String,
 		error: Schema.NullOr(Schema.String),
+		isCreating: Schema.Boolean,
 	}),
 	message: NewProjectPageMessage,
 	queries: {
@@ -42,11 +43,12 @@ const NewProjectPageNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ search: "", error: null }),
+	init: () => ({ search: "", error: null, isCreating: false }),
 	update: ($, message) => {
 		const { model, props } = $;
-		const create = (start: ProjectStart) =>
-			$.evolve({ error: null }).run(
+		const create = (start: ProjectStart) => {
+			if (model.isCreating) return model;
+			return $.evolve({ error: null, isCreating: true }).run(
 				CreateProject.make({ organizationId: props.id, start }).pipe(
 					Command.match({
 						onSuccess: ({ projectId }) =>
@@ -61,6 +63,7 @@ const NewProjectPageNoDeps = Html.component({
 					}),
 				),
 			);
+		};
 
 		return NewProjectPageMessage.match(message, {
 			UpdatedSearch: ({ search }) => $.evolve({ search }),
@@ -75,7 +78,8 @@ const NewProjectPageNoDeps = Html.component({
 						Command.asNoop,
 					),
 				),
-			FailedCreateProject: ({ reason }) => $.evolve({ error: reason }),
+			FailedCreateProject: ({ reason }) =>
+				$.evolve({ error: reason, isCreating: false }),
 			ClickedDismissNotice: () => $.evolve({ error: null }),
 		});
 	},
@@ -83,7 +87,7 @@ const NewProjectPageNoDeps = Html.component({
 		Head.title("New project | Folium"),
 		HtmlHead.meta({ name: "robots", content: "noindex" }),
 	],
-	view: (h, { search, error }) => {
+	view: (h, { search, error, isCreating }) => {
 		const organizationId = h.props.id;
 
 		return AsyncResult.builder(h.queries.session)
@@ -118,7 +122,10 @@ const NewProjectPageNoDeps = Html.component({
 						}),
 						h.div
 							.class("workspace-body")
-							.attr("aria-busy", `${h.isRunning(CreateProject)}`)
+							.attrs({
+								"aria-busy": `${isCreating}`,
+								inert: isCreating ? "" : undefined,
+							})
 							.children(
 								error !== null &&
 									WorkspaceNotice(h, {

@@ -33,6 +33,10 @@ export function summarizeProject(project: Project): ProjectSummary {
 	if (failed !== undefined) {
 		return { ...summary, status: "failed", detail: `${failed.name} failed` };
 	}
+	const unread = project.imports.find(({ status }) => status === "failed");
+	if (unread !== undefined) {
+		return { ...summary, status: "failed", detail: `${unread.repo} failed` };
+	}
 	const isReading = project.imports.some(({ status }) => status === "reading");
 	if (isReading || services.some(({ status }) => status === "deploying")) {
 		return { ...summary, status: "deploying", detail: "Deploying" };
