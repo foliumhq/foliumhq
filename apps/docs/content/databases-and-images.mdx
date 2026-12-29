@@ -26,7 +26,7 @@ If a service with that name already exists in the project, Folium appends a numb
 
 ### Storage and redeploys
 
-Each database mounts a named Docker volume (`folium-<serviceId>`) on the server where it first deploys. On redeploy, `foliumd` stops and removes the previous container before starting the new one so the volume is never opened by two containers at once. The database is down for that moment.
+Each database mounts a named Docker volume (`folium-<serviceId>`) on the server where it first deploys. On redeploy, `foliumd` stops and removes the previous container before starting the new one so the volume is never opened by two containers at once. The database is down for that moment. If the redeploy fails or is cancelled, `foliumd` brings the previous container back within a minute (run the install command again on older servers to update `foliumd`).
 
 Databases stay private: Folium never assigns them a free address, and the canvas hides domain controls for them.
 
