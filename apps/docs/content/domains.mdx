@@ -5,7 +5,7 @@ description: How free Folium addresses and custom domains route HTTPS traffic to
 
 ## Free Folium addresses
 
-When the Folium control plane is configured with an apps domain and Cloudflare token, any GitHub repo service detected as a `site` (Next.js, Nuxt, Astro, or Vite) automatically receives a free HTTPS address when it goes live.
+When the Folium control plane is configured with an apps domain and Cloudflare token, any GitHub repo service detected as a `site` (Next.js, Nuxt, SvelteKit, TanStack Start, Astro, or Vite) automatically receives a free HTTPS address when it goes live.
 
 Traffic to a free address flows through a Cloudflare Tunnel opened outbound by `folium-tunnel` (`cloudflared`) on your server to the local `folium-proxy` Caddy container on port `8080`. Your server needs no public IP and no open inbound ports for this to work.
 

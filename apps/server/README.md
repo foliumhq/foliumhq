@@ -34,6 +34,6 @@ The `Dockerfile` at the root of the repo builds one image with the API, the dash
 2. Deploy the Folium repo and give it a domain. Paste the same variables without `API_URL`, and with `PUBLIC_URL` set to that domain
 3. Set `FOLIUM_URL` in `/etc/folium/env` to that domain, restart `foliumd`, and stop the copy you started
 
-From then on, Redeploy updates Folium. The old version serves until the new one opens its port, which it does only after its migrations. Both use the same database for a moment, so a migration can't remove what the old version still reads.
+From then on, Redeploy updates Folium. The old version serves until the new one passes its health check, and it only listens after its migrations. Both use the same database for a moment, so a migration can't remove what the old version still reads.
 
 Keep Folium's own Postgres outside of Folium, and connect to it directly, not through a transaction pooler: live queries use `LISTEN`. If Folium ever breaks itself, step 1 brings it back.
