@@ -1,0 +1,59 @@
+---
+title: What is Folium
+description: Deploy apps, databases, and Docker images to Linux servers you already own.
+---
+
+## How Folium works
+
+Folium has two parts: the control plane (where you manage projects from the canvas or the CLI) and `foliumd`, a small daemon you install on each of your Linux servers.
+
+When you deploy a GitHub repo, the control plane builds a container image in an isolated build VM. Your server downloads that image over an outbound WebSocket and HTTPS connection, starts the container in Docker, checks that it answers on its port, and reloads Caddy to route traffic to it.
+
+For databases and Docker images, `foliumd` pulls the image straight from the registry on your server and starts it locally.
+
+Every project gets its own Docker bridge network on the server (`folium-<projectId>`). Services in the same project on the same server reach each other by service name, while staying private from the internet unless you give them a domain.
+
+## What keeps running if Folium is down
+
+Your apps and databases run in Docker on your own machines with the `unless-stopped` restart policy, so they keep running and serving traffic if the Folium control plane is unreachable or down.
+
+Caddy runs on your server with its last saved configuration (`--resume`). Custom domains keep serving HTTPS directly from ports 80 and 443, and sites with a free Folium address keep serving through the local `cloudflared` tunnel container.
+
+While Folium is unreachable, you cannot trigger new deploys, change variables, or see updated status in the dashboard. Once Folium comes back, `foliumd` reconnects automatically every two seconds.
+
+## Current status
+
+Hosted Folium at `app.foliumhq.com` is in early access. Anyone can try the interactive storefront demo on `foliumhq.com`, and you can email [hello@foliumhq.com](mailto:hello@foliumhq.com) for early access to connect your own servers and build repos.
+
+You can also [self-host Folium](/self-hosting) today.
+
+These don't work yet:
+
+- Deploying on `git push`, and private repos or registries
+- Running a service on more than one server, or moving it by itself when its server goes offline
+- Private traffic between servers
+- Moving or backing up a database
+- Deleting a service, a server or a project
+
+<Cards>
+	<Card
+		title="Quickstart"
+		href="/quickstart"
+		description="Sign in, connect a Linux server, and deploy a GitHub repo."
+	/>
+	<Card
+		title="Deploying a repo"
+		href="/repos"
+		description="Framework detection, monorepos, Dockerfiles, and logs."
+	/>
+	<Card
+		title="Servers"
+		href="/servers"
+		description="Machine requirements, what gets installed, and moving services."
+	/>
+	<Card
+		title="CLI reference"
+		href="/cli"
+		description="Install the CLI and run every action from your terminal."
+	/>
+</Cards>
