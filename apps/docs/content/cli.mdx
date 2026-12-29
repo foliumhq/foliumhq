@@ -71,7 +71,9 @@ folium logs api
 
 | Command                                    | What it does                                                                  |
 | ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `folium connect <service> <database>`      | Give an app a database's address, and redeploy it.                            |
 | `folium env list <service>`                | List variable names, without their values. Alias: `ls`.                       |
+| `folium env references <service>`          | List what a service can use from the others in its project.                   |
 | `folium env set <service> <NAME=value...>` | Set one or more variables, and redeploy.                                      |
 | `folium env remove <service> <name...>`    | Remove one or more variables, and redeploy. Alias: `rm`.                      |
 | `folium env pull <service> [<file>]`       | Save the variables to a file, `.env` by default. `--force` replaces the file. |

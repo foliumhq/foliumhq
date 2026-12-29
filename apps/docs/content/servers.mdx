@@ -69,8 +69,9 @@ Each service runs as one container on one server at a time.
 
 By default, placement is **Automatic**:
 
-- A new service deploys to the online server with the highest percentage of free memory.
-- On redeploy, the service stays on its current server if that server is online. If it is offline and the service has no volume, Folium moves it to the online server with the most free memory.
+- A new service deploys to the online server with the highest percentage of free memory. A new database goes next to the project's other services.
+- An app that uses a database, or another app's private address, runs [on the same server](/variables#servers).
+- On redeploy, the service stays on its current server if that server is online. If it is offline and the service has no volume and uses no database there, Folium moves it to the online server with the most free memory.
 
 To pin a service to a specific server or return it to automatic placement:
 
@@ -87,7 +88,7 @@ Leave out the server name to switch back to automatic placement:
 folium move api
 ```
 
-Moving a service starts a new deployment on the target server. A repo service is built again from the latest commit on its default branch. If the service has a domain, the old server keeps serving traffic until the domain switches over:
+Moving a service starts a new deployment on the target server. A repo service is built again from the commit that is live. Automatic services that use it follow it. If the service has a domain, the old server keeps serving traffic until the domain switches over:
 
 - Free Folium addresses retire the old deployment 6 minutes after the address is live on the new server.
 - Custom domains reset to **Waiting for DNS** with the new server's IP, and retire the old deployment 1 hour after the domain is live on the new server.

@@ -63,12 +63,12 @@ That reads only `<folder>/package.json` and deploys that single app. Folium alwa
 
 ## How builds and ports work
 
-Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine with no runtime secrets attached. The build has a 15-minute timeout, and the VM is deleted as soon as the image is fetched or the build fails.
+Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine, which gets the service's variables. The build has a 15-minute timeout, and the VM is deleted as soon as the image is fetched or the build fails.
 
 - With a root `Dockerfile` (and no generated workspace build/start commands), Folium runs `docker buildx build`.
 - Otherwise, Folium prepares a build plan with Railpack and builds it with BuildKit. Development dependencies are left out of the final image.
 
-Runtime [variables](/variables) are injected when the container starts on your server, not during the build.
+See [Variables in builds](/variables#variables-in-builds) for how a build reads them.
 
 ### Ports and startup checks
 

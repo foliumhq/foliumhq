@@ -37,18 +37,15 @@ Databases stay on the server that holds their volume. Moving a database to anoth
 	backups, for example with `pg_dump`, before you store anything you can't lose.
 </Callout>
 
-### Database passwords
+### Connect an app
 
-When you add a database, Folium generates a random 48-character hex password and passes it to the container (`POSTGRES_PASSWORD` for Postgres, and `redis-server --requirepass <password>` for Redis).
-
-Folium does not show the password in the canvas or CLI yet. To read it, SSH into the server running the database and inspect the container's environment:
+Click the app's card, then **Connect postgres**, or run:
 
 ```bash
-docker ps --filter name=folium-postgres --format '{{.Names}}'
-docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' <container-name>
+folium connect api postgres
 ```
 
-For Postgres, the default user and database are both `postgres`. See [Variables](/variables#reaching-a-database-or-another-service) for how to wire the connection string into your app.
+The app gets a `DATABASE_URL`, or a `REDIS_URL` for Redis, with the random password Folium made for that database. See [Variables](/variables#reaching-a-database-or-another-service) for the other values you can use.
 
 ## Docker images
 

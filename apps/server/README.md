@@ -13,22 +13,6 @@
 
 Sites are served through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) opened by each server, so servers need no public IP and no open ports. A free Cloudflare plan fits 200 sites. A person's own domain points straight at their server instead, which gets the certificate itself and needs ports 80 and 443 open.
 
-## Variables
-
-A variable can use another service's value: `API_URL=${{api.PRIVATE_URL}}`. It can sit inside other text, and it only finds services in the same project. Connecting an app to a database writes one: `DATABASE_URL=${{postgres.DATABASE_URL}}`.
-
-| Service       | Offers                                                              |
-| ------------- | ------------------------------------------------------------------- |
-| Any           | its own variables, `PRIVATE_HOST`, and `PRIVATE_PORT` if it's known |
-| App with port | `PRIVATE_URL`                                                       |
-| Postgres      | `DATABASE_URL`, `USER`, `PASSWORD`, `DATABASE`                      |
-| Redis         | `REDIS_URL`, `USER`, `PASSWORD`                                     |
-
-- References are filled in when a deployment starts, and the deployment keeps the result. When a value changes, every service that uses it redeploys the commit it already runs
-- Services reach each other only on the same server, so an app goes where the database it uses is
-- Variables are there during the build, but private addresses aren't: run migrations when the app starts, not when it builds
-- Builds get variables as [build secrets](https://docs.docker.com/build/building/secrets/), so they stay out of the image. A `Dockerfile` reads one with `RUN --mount=type=secret,id=NAME,env=NAME`. Names that end up in the browser anyway (`NEXT_PUBLIC_`, `NUXT_PUBLIC_`, `PUBLIC_`, `REACT_APP_`, `VITE_`) also work as `ARG`
-
 Servers download the daemon from here, so build it first: `cargo build --release` in `apps/daemon`.
 
 ## Run Folium on Folium
