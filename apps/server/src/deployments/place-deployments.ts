@@ -6,8 +6,9 @@ import { projects, services } from "../db/project-tables";
 import { findCircle } from "../projects/find-circle";
 import {
 	canMove,
+	findServerName,
 	findProjectServices,
-	tryPrepareService,
+	prepareService,
 } from "../projects/prepare-service";
 import type { StoredService } from "../projects/resolve-variables";
 import { beginPhase, endPhase, waiting } from "./phase";
@@ -39,7 +40,7 @@ const findNearby = Effect.fn("findNearby")(function* (
 ) {
 	const others = project.filter((service) => service.id !== id);
 	const users = yield* Effect.filter(others, (other) =>
-		Effect.map(tryPrepareService(other, project), ({ used }) =>
+		Effect.map(prepareService(other, project), ({ used }) =>
 			used.some((service) => service.id === id),
 		),
 	);
@@ -85,7 +86,7 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 				.where(eq(deployments.id, deployment.id));
 
 		const project = yield* findProjectServices(service.projectId);
-		const { used, homeId, error } = yield* tryPrepareService(service, project);
+		const { used, homeId, error } = yield* prepareService(service, project);
 		if (error !== null) {
 			yield* update({
 				status: "failed",
@@ -94,16 +95,21 @@ export const placeDeployments = Effect.fn("placeDeployments")(function* (
 			});
 			continue;
 		}
+		const isHomeOnline = online.some(({ id }) => id === homeId);
+		const { circle, isClosed } = yield* findCircle(service, project);
+		const isFree =
+			homeId === null || (!isHomeOnline && isClosed && circle.every(canMove));
+		if (!isFree && !isHomeOnline) {
+			const where = yield* findServerName(homeId);
+			yield* update({ deploy: { ...waiting, where } });
+			continue;
+		}
 		const deploying = yield* findDeploying(used);
 		if (deploying !== undefined) {
 			yield* update({ deploy: { ...waiting, where: deploying.name } });
 			continue;
 		}
 
-		const isHomeOnline = online.some(({ id }) => id === homeId);
-		const { circle, isClosed } = yield* findCircle(service, project);
-		const isFree =
-			homeId === null || (!isHomeOnline && isClosed && circle.every(canMove));
 		const isMovable = canMove(service);
 		const nearby = isMovable ? yield* findNearby(service, project) : [];
 		const wanted = isFree ? [...service.serverIds, ...nearby] : [homeId];

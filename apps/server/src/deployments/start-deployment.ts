@@ -8,7 +8,7 @@ import { deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import {
 	findProjectServices,
-	tryPrepareService,
+	prepareService,
 } from "../projects/prepare-service";
 import { beginPhase, pending, waiting } from "./phase";
 import { placeDeployments } from "./place-deployments";
@@ -40,7 +40,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 
 	for (const { services: service, projects: project } of found) {
 		const { source, plan } = service;
-		const { variables, error } = yield* tryPrepareService(
+		const { variables, error } = yield* prepareService(
 			service,
 			yield* findProjectServices(service.projectId),
 		);

@@ -22,27 +22,15 @@ export const waitFlag = Flag.Boolean("wait").pipe(
 	Flag.withDefault(true),
 );
 
-const canRunOn = (
-	{ services, connections }: Project,
-	{ id: serviceId, placement, kind }: Service,
-	{ id, status }: Server,
-) => {
-	const isApart = services.some(
-		(other) =>
-			other.kind === "database" &&
-			other.placement.serverIds.length > 0 &&
-			!other.placement.serverIds.includes(id) &&
-			connections.some(({ from, to }) => from === serviceId && to === other.id),
-	);
+const canRunOn = ({ placement, kind }: Service, { id, status }: Server) => {
 	const isPinned =
 		!placement.isAutomatic ||
 		(kind === "database" && placement.serverIds.length > 0);
-	return (
-		status === "online" &&
-		!isApart &&
-		(!isPinned || placement.serverIds.includes(id))
-	);
+	return status === "online" && (!isPinned || placement.serverIds.includes(id));
 };
+
+const isWaitingFor = ({ deployment }: Service, { name, status }: Server) =>
+	status !== "online" && deployment?.deploy.where === name;
 
 const isIssuingAddress = ({ domains }: Service) =>
 	domains.some(({ isFolium, status }) => isFolium && status === "issuing");
@@ -59,7 +47,7 @@ const getProblem = (service: Service) => {
 };
 
 const checkServers = Effect.fn("checkServers")(function* (
-	project: Project,
+	{ organizationId }: Project,
 	services: ReadonlyArray<Service>,
 ) {
 	const waiting = services.filter(
@@ -69,10 +57,11 @@ const checkServers = Effect.fn("checkServers")(function* (
 	);
 	if (waiting.length === 0) return;
 	const folium = yield* Folium;
-	const { organizationId } = project;
 	const servers = yield* readNow(folium.Servers({ organizationId }));
 	const stuck = waiting.filter(
-		(service) => !servers.some((server) => canRunOn(project, service, server)),
+		(service) =>
+			!servers.some((server) => canRunOn(service, server)) ||
+			servers.some((server) => isWaitingFor(service, server)),
 	);
 	if (stuck.length === 0) return;
 	const names = stuck.map(({ name }) => name).join(", ");

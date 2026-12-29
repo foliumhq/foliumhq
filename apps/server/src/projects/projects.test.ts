@@ -343,6 +343,28 @@ test(
 			);
 
 			const serviceId = "frank-api";
+			const { serviceId: webId } = yield* client.AddImage({
+				projectId,
+				image: "web",
+			});
+			yield* client.SetVariables({
+				serviceId: webId,
+				variables: `API=\${{api.PRIVATE_HOST}}`,
+			});
+			const placeWeb = (isAutomatic: boolean) =>
+				client.SetPlacement({
+					serviceId: webId,
+					placement: { isAutomatic, serverIds: ["frank-90"] },
+				});
+			yield* placeWeb(false);
+			const stranded = yield* Effect.flip(
+				client.ConnectDatabase({ serviceId, databaseId }),
+			);
+			expect(stranded).toMatchObject({
+				message:
+					"This would move api to another server. web uses api, which is on frank-10. Services on different servers can’t reach each other yet, so web has to run on frank-10 too",
+			});
+			yield* placeWeb(true);
 			yield* client.ConnectDatabase({ serviceId, databaseId });
 			const api = yield* client.Project({ projectId }).pipe(
 				Stream.map(({ services }) =>

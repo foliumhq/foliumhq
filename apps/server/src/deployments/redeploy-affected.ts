@@ -2,7 +2,7 @@ import { Reader } from "@foliumhq/live/live";
 import { and, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments } from "../db/deploy-tables";
-import { tryPrepareService } from "../projects/prepare-service";
+import { prepareService } from "../projects/prepare-service";
 import type { StoredService } from "../projects/resolve-variables";
 import { redeployCurrent } from "./redeploy-current";
 
@@ -29,8 +29,8 @@ export const redeployAffected = Effect.fn("redeployAffected")(function* (
 	const affected: Array<string> = [];
 	for (const service of after) {
 		if (service.id === changedId) continue;
-		const earlier = yield* tryPrepareService(service, before);
-		const { variables, used } = yield* tryPrepareService(service, after);
+		const earlier = yield* prepareService(service, before);
+		const { variables, used } = yield* prepareService(service, after);
 		const [serverId] = service.serverIds;
 		const isStranded = used.some(
 			({ id, serverIds: [usedServerId] }) =>

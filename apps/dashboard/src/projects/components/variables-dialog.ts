@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
+import { ReadCaret } from "#components/read-caret";
 import { SetVariables } from "../commands/set-variables";
 import { WatchReferences } from "../queries/watch-references";
 import { WatchVariables } from "../queries/watch-variables";
@@ -12,12 +13,14 @@ const EditorRef = Html.ref("VariablesEditor", "textarea");
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
-const UNFINISHED_REFERENCE = /\$\{\{([^{}\n]*)$/m;
+const UNFINISHED_REFERENCE = /\$\{\{([^{}\n]*)$/;
+const REST_OF_REFERENCE = /^[^{}\n]*\}\}/;
 
 const VariablesDialogMessage = UiSchema.TaggedEnum({
 	RequestedCloseDialog: {},
 	UpdatedVariables: { variables: Schema.String },
-	ClickedReference: { variables: Schema.String },
+	MovedCaret: { caret: Schema.Finite },
+	ClickedReference: { before: Schema.String, after: Schema.String },
 	SubmittedVariables: { variables: Schema.String },
 	SucceededSetVariables: {},
 	FailedSetVariables: { reason: Schema.String },
@@ -32,6 +35,7 @@ const VariablesDialogNoDeps = Html.component({
 	props: Schema.Struct({ serviceId: Schema.String }),
 	model: Schema.Struct({
 		edited: Schema.NullOr(Schema.String),
+		caret: Schema.Finite,
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: VariablesDialogMessage,
@@ -47,14 +51,27 @@ const VariablesDialogNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ edited: null, error: null }),
+	init: () => ({ edited: null, caret: 0, error: null }),
 	update: {
 		RequestedCloseDialog: ($) => $.emit(VariablesDialogEvents.RequestedClose()),
 		UpdatedVariables: ($, { variables }) =>
-			$.evolve({ edited: variables, error: null }),
-		ClickedReference: ($, { variables }) =>
 			$.evolve({ edited: variables, error: null }).run(
+				ReadCaret.make({ ref: EditorRef }).pipe(
+					Command.map((caret) => VariablesDialogMessage.MovedCaret({ caret })),
+				),
+			),
+		MovedCaret: ($, { caret }) => $.evolve({ caret }),
+		ClickedReference: ($, { before, after }) =>
+			$.evolve({
+				edited: `${before}${after}`,
+				caret: before.length,
+				error: null,
+			}).run(
 				HtmlCommand.Focus.make({ ref: EditorRef }).pipe(Command.asNoop),
+				HtmlCommand.Select.make({
+					ref: EditorRef,
+					options: { start: before.length },
+				}).pipe(Command.asNoop),
 			),
 		SubmittedVariables: ($, { variables }) =>
 			$.evolve({ error: null }).run(
@@ -76,12 +93,13 @@ const VariablesDialogNoDeps = Html.component({
 			$.emit(VariablesDialogEvents.RequestedClose()),
 		FailedSetVariables: ($, { reason }) => $.evolve({ error: reason }),
 	},
-	view: (h, { edited, error }) => {
+	view: (h, { edited, caret, error }) => {
 		const saved = AsyncResult.isSuccess(h.queries.variables)
 			? h.queries.variables.value
 			: null;
 		const variables = edited ?? saved ?? "";
-		const [, typed] = UNFINISHED_REFERENCE.exec(variables) ?? [];
+		const before = variables.slice(0, caret);
+		const [, typed] = UNFINISHED_REFERENCE.exec(before) ?? [];
 		const suggestions =
 			typed !== undefined && AsyncResult.isSuccess(h.queries.references)
 				? h.queries.references.value.filter(({ service, variable }) =>
@@ -131,10 +149,13 @@ const VariablesDialogNoDeps = Html.component({
 											.on(
 												"click",
 												VariablesDialogMessage.ClickedReference({
-													variables: variables.replace(
+													before: before.replace(
 														UNFINISHED_REFERENCE,
 														() => reference,
 													),
+													after: variables
+														.slice(caret)
+														.replace(REST_OF_REFERENCE, ""),
 												}),
 											)
 											.children(h.span(service), variable),
