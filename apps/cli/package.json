@@ -12,7 +12,7 @@
 		"folium": "dist/folium.js"
 	},
 	"files": [
-		"dist"
+		"dist/folium.js"
 	],
 	"type": "module",
 	"publishConfig": {
