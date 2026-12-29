@@ -11,6 +11,7 @@ export type ServiceActionsProps<M> = {
 	isAbove: boolean;
 	onAddDomain: M;
 	onOpenVariables: M;
+	onOpenSettings: M;
 	onRedeploy: M;
 };
 
@@ -22,6 +23,7 @@ export function ServiceActions<M>(
 		isAbove,
 		onAddDomain,
 		onOpenVariables,
+		onOpenSettings,
 		onRedeploy,
 	}: ServiceActionsProps<M>,
 ) {
@@ -56,6 +58,12 @@ export function ServiceActions<M>(
 					size: "sm",
 					onPress: onOpenVariables,
 				}).children("Variables"),
+			service.kind !== "database" &&
+				Button(h, {
+					variant: "outline",
+					size: "sm",
+					onPress: onOpenSettings,
+				}).children("Settings"),
 			!isDeploying(service) &&
 				service.port !== null &&
 				service.kind !== "database" &&

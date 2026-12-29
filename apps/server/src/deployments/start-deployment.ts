@@ -67,6 +67,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				branch,
 				commit,
 				plan,
+				startCommand: service.startCommand,
 			});
 		}
 	}

@@ -46,6 +46,12 @@ export const Placement = Schema.Struct({
 });
 export type Placement = typeof Placement.Type;
 
+export const ServiceSettings = Schema.Struct({
+	startCommand: Schema.NullOr(Schema.String),
+	healthPath: Schema.NullOr(Schema.String),
+});
+export type ServiceSettings = typeof ServiceSettings.Type;
+
 export const Service = Schema.Struct({
 	id: Schema.String,
 	importId: Schema.NullOr(Schema.String),
@@ -55,6 +61,11 @@ export const Service = Schema.Struct({
 	port: Schema.NullOr(Schema.Int),
 	position: CanvasPosition,
 	placement: Placement,
+	settings: ServiceSettings.pipe(
+		Schema.withDecodingDefaultKey(
+			Effect.succeed({ startCommand: null, healthPath: null }),
+		),
+	),
 	domains: Schema.Array(Domain),
 	deployment: Schema.NullOr(Deployment),
 	isServing: Schema.Boolean.pipe(
@@ -111,6 +122,11 @@ export class ProjectsRpc extends RpcGroup.make(
 	}),
 	Rpc.make("SetPlacement", {
 		payload: { serviceId: Schema.String, placement: Placement },
+		success: Changed,
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	Rpc.make("SetSettings", {
+		payload: { serviceId: Schema.String, settings: ServiceSettings },
 		success: Changed,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),

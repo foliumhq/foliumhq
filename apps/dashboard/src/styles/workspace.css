@@ -757,6 +757,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 .dialog-host,
 .dialog-records,
 .dialog-form input,
+.dialog-settings input,
 .dialog-variables textarea {
 	border: 1px solid var(--border);
 	border-radius: 10px;
@@ -894,6 +895,38 @@ button.dialog-row:disabled {
 	margin-top: 14px;
 }
 .dialog-variables button:disabled {
+	opacity: 0.5;
+}
+.dialog-settings label {
+	display: block;
+	color: var(--muted-foreground);
+	font-size: 12px;
+	font-weight: 450;
+}
+.dialog-settings label + label {
+	margin-top: 16px;
+}
+.dialog-settings input {
+	display: block;
+	width: 100%;
+	height: 42px;
+	margin-top: 8px;
+	padding: 0 15px;
+	outline: 0;
+	background: var(--surface);
+	color: var(--foreground);
+	font: 13px var(--font-mono);
+}
+.dialog-settings input:focus {
+	border-color: #ffffff66;
+}
+.dialog-settings input::placeholder {
+	color: #7b7b78;
+}
+.dialog-settings button {
+	margin-top: 18px;
+}
+.dialog-settings button:disabled {
 	opacity: 0.5;
 }
 .dialog-domains {

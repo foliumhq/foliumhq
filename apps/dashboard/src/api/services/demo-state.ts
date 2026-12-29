@@ -56,6 +56,7 @@ function liveService(
 		port: service.port,
 		position: service.position,
 		placement: { isAutomatic: true, serverIds: service.serverIds },
+		settings: { startCommand: null, healthPath: null },
 		domains: service.domains.map(liveDomain),
 		deployment: {
 			id: `${id}-live`,

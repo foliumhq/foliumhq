@@ -26,6 +26,12 @@ const frameworks: ReadonlyArray<{
 }> = [
 	{ dependency: "next", label: "Next.js", kind: "site" },
 	{ dependency: "nuxt", label: "Nuxt", kind: "site" },
+	{ dependency: "@sveltejs/kit", label: "SvelteKit", kind: "site" },
+	{
+		dependency: "@tanstack/react-start",
+		label: "TanStack Start",
+		kind: "site",
+	},
 	{ dependency: "astro", label: "Astro", kind: "site" },
 	{ dependency: "vite", label: "Vite", kind: "site" },
 	{ dependency: "hono", label: "Hono", kind: "api" },
@@ -52,9 +58,36 @@ const lockfiles: Record<string, PackageManager> = {
 	"yarn.lock": "yarn",
 };
 
-const findFramework = ({ dependencies, devDependencies }: Package["json"]) => {
-	const installed = { ...devDependencies, ...dependencies };
-	return frameworks.find(({ dependency }) => installed[dependency]);
+const getServerCommand = (
+	directory: string,
+	installed: Record<string, string>,
+	isBun: boolean,
+) => {
+	const runtime = isBun ? "bun" : "node";
+	const hasTanStack = installed["@tanstack/react-start"] !== undefined;
+	if (installed.nuxt || (hasTanStack && installed.nitro)) {
+		return `${runtime} ${directory}/.output/server/index.mjs`;
+	}
+	if (hasTanStack) {
+		const runPackage = isBun ? "bunx" : "npx -y";
+		return `cd ${directory} && ${runPackage} srvx --prod -s ../client dist/server/server.js`;
+	}
+	if (
+		installed["@sveltejs/adapter-auto"] ||
+		installed["@sveltejs/adapter-node"]
+	) {
+		return `${runtime} ${directory}/build/index.js`;
+	}
+	if (installed["@astrojs/node"]) {
+		return `HOST=0.0.0.0 ${runtime} ${directory}/dist/server/entry.mjs`;
+	}
+	return null;
+};
+
+const railpackDecides = {
+	buildCommand: null,
+	startCommand: null,
+	outputDirectory: null,
 };
 
 const getLastPart = (path: string) => path.split("/").at(-1) ?? path;
@@ -70,7 +103,7 @@ export const findApps = (
 		name: repoName,
 		kind: "api",
 		directory: "",
-		plan: { buildCommand: null, startCommand: null, outputDirectory: null },
+		plan: railpackDecides,
 	} as const;
 	if (folder === null && files.includes("Dockerfile")) {
 		return [{ ...wholeRepo, summary: "Dockerfile" }];
@@ -83,31 +116,38 @@ export const findApps = (
 	const manager = lockfiles[lockfile] ?? "npm";
 	const runtime = manager === "bun" ? "Bun" : "Node";
 
-	const apps = packages.flatMap(({ directory, json }) => {
+	const apps = packages.flatMap(({ directory, json }): ReadonlyArray<App> => {
 		const { name = "", scripts = {} } = json;
-		const framework = findFramework({ ...json });
-		const isStatic = framework?.kind === "site" && !scripts.start;
-		const isApp = scripts.start !== undefined || (isStatic && scripts.build);
-		if (!isApp) return [];
+		const installed = { ...json.devDependencies, ...json.dependencies };
+		const framework = frameworks.find(
+			({ dependency }) => installed[dependency],
+		);
+		const hasStart = scripts.start !== undefined;
+		const isBuiltSite = framework?.kind === "site" && scripts.build;
+		if (!hasStart && !isBuiltSite) return [];
 
-		const run = (script: string) =>
-			directory === "" || scripts[script] === undefined
-				? null
-				: runScript[manager](name, script);
-		const app: App = {
+		const app = {
 			name: getLastPart(directory) || repoName,
 			kind: framework?.kind ?? "api",
 			directory,
 			summary: `${framework?.label ?? "JavaScript"} on ${runtime}`,
-			plan: {
-				buildCommand: run("build"),
-				startCommand: run("start"),
-				outputDirectory: isStatic
-					? [directory, "dist"].filter(Boolean).join("/")
-					: null,
-			},
 		};
-		return [app];
+		if (directory === "") return [{ ...app, plan: railpackDecides }];
+
+		const run = (script: string) =>
+			scripts[script] === undefined ? null : runScript[manager](name, script);
+		const startCommand =
+			run("start") ?? getServerCommand(directory, installed, manager === "bun");
+		const build = run("build");
+		const usesAdapterAuto = installed["@sveltejs/adapter-auto"] !== undefined;
+		const output = installed["@sveltejs/adapter-static"] ? "build" : "dist";
+		const plan = {
+			buildCommand:
+				build !== null && usesAdapterAuto ? `GCP_BUILDPACKS=1 ${build}` : build,
+			startCommand,
+			outputDirectory: startCommand === null ? `${directory}/${output}` : null,
+		};
+		return [{ ...app, plan }];
 	});
 	const members = apps.filter(({ directory }) => directory !== "");
 	const found = members.length === 0 ? apps : members;

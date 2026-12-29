@@ -17,6 +17,7 @@ import { readRepo } from "../repos/read-repo";
 import { addService } from "./add-service";
 import { editVariables } from "./edit-variables";
 import { findProject, findService } from "./find-owned";
+import { saveSettings } from "./save-settings";
 import { saveVariables } from "./save-variables";
 
 const databases = {
@@ -72,8 +73,17 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		return {
 			...project,
 			services: rows.map(
-				({ column, row, isPlacementAutomatic, serverIds, ...service }) => ({
+				({
+					column,
+					row,
+					isPlacementAutomatic,
+					serverIds,
+					startCommand,
+					healthPath,
+					...service
+				}) => ({
 					...service,
+					settings: { startCommand, healthPath },
 					position: { column, row },
 					placement: { isAutomatic: isPlacementAutomatic, serverIds },
 					domains: addresses
@@ -181,6 +191,9 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.where(eq(services.id, serviceId));
 		yield* startDeployment(serviceId);
 		return { hasChanged: true };
+	}),
+	SetSettings: Effect.fn("SetSettings")(function* ({ serviceId, settings }) {
+		return yield* saveSettings(yield* findService(serviceId), settings);
 	}),
 	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
 		const { variables } = yield* findService(serviceId);

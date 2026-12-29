@@ -31,7 +31,12 @@ else
 		plan+=(--env "$1=$2")
 		secrets+=(--secret "id=$1,env=$1")
 	}
-	if [ -n "$OUTPUT_DIRECTORY" ]; then add RAILPACK_SPA_OUTPUT_DIR "$OUTPUT_DIRECTORY"; fi
+	if [ -n "$CUSTOM_START_COMMAND" ]; then
+		START_COMMAND=$CUSTOM_START_COMMAND
+		add RAILPACK_NO_SPA 1
+	elif [ -n "$OUTPUT_DIRECTORY" ]; then
+		add RAILPACK_SPA_OUTPUT_DIR "$OUTPUT_DIRECTORY"
+	fi
 	if [ -f package.json ]; then add RAILPACK_PRUNE_DEPS 1; fi
 	if [ -n "$BUILD_COMMAND" ]; then plan+=(--build-cmd "$BUILD_COMMAND"); fi
 	if [ -n "$START_COMMAND" ]; then plan+=(--start-cmd "$START_COMMAND"); fi

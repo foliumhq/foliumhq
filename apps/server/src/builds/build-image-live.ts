@@ -49,6 +49,7 @@ export const BuildImageLive = buildImage.toLayer({
 		branch,
 		commit: known,
 		plan,
+		startCommand = null,
 	}) {
 		const live = yield* Live;
 		const gitHub = yield* GitHub;
@@ -71,6 +72,7 @@ export const BuildImageLive = buildImage.toLayer({
 			repo,
 			sha: commit.sha,
 			plan,
+			startCommand,
 			tag: getImageTag(deploymentId),
 			imagePath: getImagePath(imagesPath, deploymentId),
 			onOutput: (output) => live.mutation(saveOutput(deploymentId, output)),

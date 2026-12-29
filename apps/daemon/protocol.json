@@ -65,6 +65,23 @@
 									{ "type": "null" }
 								]
 							},
+							"startCommand": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"healthCheck": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"path": { "type": "string" },
+											"mustSucceed": { "type": "boolean" }
+										},
+										"required": ["path", "mustSucceed"],
+										"additionalProperties": true
+									},
+									{ "type": "null" }
+								]
+							},
 							"environment": {
 								"type": "object",
 								"additionalProperties": { "type": "string" }
