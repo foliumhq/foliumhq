@@ -12,7 +12,11 @@ import { WatchVariableList } from "../queries/watch-variable-list";
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
+const isSame = (draft: Variable | null, saved: Variable) =>
+	draft !== null && draft.name === saved.name && draft.value === saved.value;
+
 const VariablesMessage = UiSchema.TaggedEnum({
+	ChangedVariables: { variables: Schema.Array(Variable) },
 	ClickedVariable: { name: Schema.String },
 	ClickedNew: {},
 	UpdatedDraft: { name: Schema.String, value: Schema.String },
@@ -22,10 +26,7 @@ const VariablesMessage = UiSchema.TaggedEnum({
 		replaces: Schema.NullOr(Schema.String),
 	},
 	ClickedRemove: { name: Schema.String },
-	SucceededEditVariables: {
-		from: Schema.NullOr(Schema.String),
-		selected: Schema.NullOr(Schema.String),
-	},
+	SucceededEditVariables: { saved: Schema.NullOr(Variable) },
 	FailedEditVariables: { reason: Schema.String },
 	ClickedCopy: { value: Schema.String },
 	CompletedCopy: { isCopied: Schema.Boolean },
@@ -45,6 +46,10 @@ const VariablesNoDeps = Html.component({
 		variables: {
 			query: WatchVariableList,
 			args: ({ props }) => ({ serviceId: props.serviceId }),
+			onChange: (result) =>
+				AsyncResult.isSuccess(result)
+					? VariablesMessage.ChangedVariables({ variables: result.value })
+					: undefined,
 		},
 	},
 }).make({
@@ -58,18 +63,16 @@ const VariablesNoDeps = Html.component({
 		const edit = (
 			set: Record<string, string>,
 			remove: ReadonlyArray<string>,
-			selected: string | null,
-		) => {
-			const { selected: from } = $.model;
-			return $.evolve({ error: null }).run(
+			saved: Variable | null,
+		) =>
+			$.evolve({ error: null }).run(
 				EditVariables.make({
 					serviceId: $.props.serviceId,
 					set,
 					remove,
 				}).pipe(
 					Command.match({
-						onSuccess: () =>
-							VariablesMessage.SucceededEditVariables({ from, selected }),
+						onSuccess: () => VariablesMessage.SucceededEditVariables({ saved }),
 						onFailure: (error) =>
 							VariablesMessage.FailedEditVariables({
 								reason:
@@ -78,7 +81,6 @@ const VariablesNoDeps = Html.component({
 					}),
 				),
 			);
-		};
 
 		const select = (selected: string | null) => ({
 			selected,
@@ -88,6 +90,13 @@ const VariablesNoDeps = Html.component({
 		});
 
 		return VariablesMessage.match(message, {
+			ChangedVariables: ({ variables }) => {
+				const { draft } = $.model;
+				return draft !== null &&
+					variables.some((variable) => isSame(draft, variable))
+					? select(draft.name)
+					: $.model;
+			},
 			ClickedVariable: ({ name }) => select(name),
 			ClickedNew: () => select(null),
 			UpdatedDraft: (draft) =>
@@ -96,12 +105,14 @@ const VariablesNoDeps = Html.component({
 				edit(
 					{ [name]: value },
 					replaces === null || replaces === name ? [] : [replaces],
-					name,
+					{ name, value },
 				),
 			ClickedRemove: ({ name }) =>
 				edit({}, [name], null).evolve({ draft: null }),
-			SucceededEditVariables: ({ from, selected }) =>
-				$.model.selected === from ? $.evolve({ selected }) : $.model,
+			SucceededEditVariables: ({ saved }) =>
+				saved !== null && isSame($.model.draft, saved)
+					? $.evolve({ selected: saved.name })
+					: $.model,
 			FailedEditVariables: ({ reason }) => $.evolve({ error: reason }),
 			ClickedCopy: ({ value }) =>
 				$.run(

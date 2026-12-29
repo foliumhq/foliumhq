@@ -9,6 +9,7 @@ import { WatchVariables } from "../queries/watch-variables";
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
 const RawVariablesMessage = UiSchema.TaggedEnum({
+	ChangedVariables: { variables: Schema.String },
 	UpdatedVariables: { variables: Schema.String },
 	SubmittedVariables: { variables: Schema.String },
 	FailedSetVariables: { reason: Schema.String },
@@ -26,11 +27,17 @@ const RawVariablesNoDeps = Html.component({
 		variables: {
 			query: WatchVariables,
 			args: ({ props }) => ({ serviceId: props.serviceId }),
+			onChange: (result) =>
+				AsyncResult.isSuccess(result)
+					? RawVariablesMessage.ChangedVariables({ variables: result.value })
+					: undefined,
 		},
 	},
 }).make({
 	init: () => ({ edited: null, error: null }),
 	update: {
+		ChangedVariables: ($, { variables }) =>
+			$.model.edited === variables ? $.evolve({ edited: null }) : $.model,
 		UpdatedVariables: ($, { variables }) =>
 			$.evolve({ edited: variables, error: null }),
 		SubmittedVariables: ($, { variables }) =>
