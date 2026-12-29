@@ -68,6 +68,7 @@ function liveService(
 			error: null,
 			createdAt: deployedAt,
 		},
+		isServing: true,
 	};
 }
 

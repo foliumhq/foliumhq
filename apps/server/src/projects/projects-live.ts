@@ -4,10 +4,10 @@ import { ProjectsRpc } from "@foliumhq/api/project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { asc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, eq, getTableColumns } from "drizzle-orm";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { imports, servers } from "../db/deploy-tables";
+import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
@@ -56,6 +56,13 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.where(eq(services.projectId, projectId))
 			.orderBy(asc(domains.createdAt));
 		const latest = yield* findLatestDeployments(projectId);
+		const serving = yield* db
+			.select({ serviceId: deployments.serviceId })
+			.from(deployments)
+			.innerJoin(services, eq(services.id, deployments.serviceId))
+			.where(
+				and(eq(services.projectId, projectId), eq(deployments.status, "live")),
+			);
 		const reading = yield* db
 			.select()
 			.from(imports)
@@ -81,6 +88,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 						})),
 					deployment:
 						latest.find(({ serviceId }) => serviceId === service.id) ?? null,
+					isServing: serving.some(({ serviceId }) => serviceId === service.id),
 				}),
 			),
 			connections: links,

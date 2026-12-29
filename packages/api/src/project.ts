@@ -57,6 +57,7 @@ export const Service = Schema.Struct({
 	placement: Placement,
 	domains: Schema.Array(Domain),
 	deployment: Schema.NullOr(Deployment),
+	isServing: Schema.Boolean,
 });
 export type Service = typeof Service.Type;
 
