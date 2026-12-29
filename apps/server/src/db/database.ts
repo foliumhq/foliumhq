@@ -7,7 +7,7 @@ import { ServerConfig } from "../config";
 
 const Postgres = Layer.unwrap(
 	Effect.map(ServerConfig, ({ databaseUrl }) =>
-		PgClient.layer({ url: databaseUrl }),
+		PgClient.layer({ url: databaseUrl, keepAlive: "30 seconds" }),
 	),
 );
 
