@@ -103,7 +103,11 @@ const VariablesDialogNoDeps = Html.component({
 						h.button
 							.class(buttonVariants({ size: "sm" }))
 							.attr("type", "submit")
-							.disabled(variables === saved || h.isRunning(SetVariables))
+							.disabled(
+								saved === null ||
+									variables === saved ||
+									h.isRunning(SetVariables),
+							)
 							.children("Save and redeploy"),
 					),
 			],

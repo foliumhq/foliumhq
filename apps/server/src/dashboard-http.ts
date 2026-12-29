@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Path, Schema } from "effect";
 import {
 	HttpEffect,
 	HttpRouter,
@@ -25,7 +25,7 @@ export const DashboardHttp = HttpRouter.use((router) =>
 	Effect.gen(function* () {
 		const { dashboardPath } = yield* ServerConfig;
 		if (Option.isNone(dashboardPath)) return;
-		const path = dashboardPath.value;
+		const path = (yield* Path.Path).resolve(dashboardPath.value);
 		const files = yield* HttpStaticServer.make({ root: `${path}/dist` });
 		const { handler } = yield* Effect.tryPromise(
 			() => import(`${path}/dist-server/index.js`),
