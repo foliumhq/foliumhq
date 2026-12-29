@@ -13,34 +13,39 @@ const toLine = (name: string, value: string) => {
 	return `${name}=${quote}${value}${quote}\n`;
 };
 
-const removeVariable = (text: string, name: string) =>
-	text.replace(ASSIGNMENT, (line, found) => (found === name ? "" : line));
-
-const setVariable = (text: string, name: string, value: string) => {
-	if (parseVariables(text)[name] === value) return text;
-	const line = toLine(name, value);
-	const replaced = text.replace(ASSIGNMENT, (old, found) =>
-		found === name ? line : old,
-	);
-	if (replaced !== text) return replaced;
-	const separator = text === "" || text.endsWith("\n") ? "" : "\n";
-	return `${text}${separator}${line}`;
-};
-
 export const editVariables = Effect.fnUntraced(function* (
 	text: string,
 	set: Readonly<Record<string, string>>,
 	remove: ReadonlyArray<string>,
 ) {
-	const kept = remove.reduce(removeVariable, text);
-	const edited = Object.entries(set).reduce(
-		(current, [name, value]) => setVariable(current, name, value),
-		kept,
+	const removed = new Set(remove);
+	const kept = text.replace(ASSIGNMENT, (line, name: string) =>
+		removed.has(name) ? "" : line,
 	);
+	const current = parseVariables(kept);
+	const lines = new Map(
+		Object.entries(set)
+			.filter(([name, value]) => current[name] !== value)
+			.map(([name, value]) => [name, toLine(name, value)]),
+	);
+	const found = new Set<string>();
+	const replaced = kept.replace(ASSIGNMENT, (line, name: string) => {
+		const next = lines.get(name);
+		if (next === undefined) return line;
+		found.add(name);
+		return next;
+	});
+	const added = [...lines].flatMap(([name, line]) =>
+		found.has(name) ? [] : [line],
+	);
+	const separator = replaced === "" || replaced.endsWith("\n") ? "" : "\n";
+	const edited =
+		added.length === 0 ? replaced : `${replaced}${separator}${added.join("")}`;
+
 	const expected = { ...parseVariables(text), ...set };
 	const saved = parseVariables(edited);
 	const bad = Object.keys({ ...expected, ...saved }).find((name) =>
-		remove.includes(name) && !Object.hasOwn(set, name)
+		removed.has(name) && !Object.hasOwn(set, name)
 			? Object.hasOwn(saved, name)
 			: saved[name] !== expected[name],
 	);
