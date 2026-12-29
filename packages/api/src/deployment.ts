@@ -11,16 +11,16 @@ export const Phase = Schema.Struct({
 });
 export type Phase = typeof Phase.Type;
 
+export const Commit = Schema.Struct({
+	sha: Schema.String,
+	message: Schema.String,
+	branch: Schema.String,
+});
+
 export const Deployment = Schema.Struct({
 	id: Schema.String,
 	serviceId: Schema.String,
-	commit: Schema.NullOr(
-		Schema.Struct({
-			sha: Schema.String,
-			message: Schema.String,
-			branch: Schema.String,
-		}),
-	),
+	commit: Schema.NullOr(Commit),
 	status: Schema.Literals(["running", "live", "failed", "cancelled"]),
 	build: Phase,
 	deploy: Phase,

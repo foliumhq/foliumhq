@@ -100,6 +100,15 @@ export const deploymentLogs = snakeCase.table(
 	(table) => [index().on(table.deploymentId, table.line)],
 );
 
+export const buildOffsets = snakeCase.table("build_offsets", {
+	deploymentId: text()
+		.primaryKey()
+		.references(() => deployments.id, { onDelete: "cascade" }),
+	sandboxId: text().notNull(),
+	stdoutOffset: integer().notNull(),
+	stderrOffset: integer().notNull(),
+});
+
 export const imports = snakeCase.table(
 	"imports",
 	{

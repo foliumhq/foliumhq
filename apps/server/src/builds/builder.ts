@@ -1,14 +1,19 @@
 import * as boat from "@distilled.cloud/boat-dev/boat";
 import { fromApiKey } from "@distilled.cloud/boat-dev/Credentials";
 import {
+	Clock,
 	Context,
 	Data,
+	Duration,
 	Effect,
+	Exit,
 	FileSystem,
 	Layer,
 	Option,
+	Predicate,
 	Redacted,
 	Schedule,
+	Schema,
 	Stream,
 } from "effect";
 import {
@@ -24,14 +29,45 @@ export class BuildFailed extends Data.TaggedError("BuildFailed")<{
 	readonly message: string;
 }> {}
 
-type Build<E, R> = {
+class MachineLost extends Data.TaggedError("MachineLost")<{
+	readonly message: string;
+}> {}
+
+export const isMachineLost = Predicate.isTagged("MachineLost");
+
+export const RunningBuild = Schema.Struct({
+	sandboxId: Schema.String,
+	processId: Schema.Int,
+	startedAt: Schema.Finite,
+});
+type RunningBuild = typeof RunningBuild.Type;
+
+export type Offsets = {
+	readonly stdoutOffset: number;
+	readonly stderrOffset: number;
+};
+
+type Build = {
+	readonly deploymentId: string;
 	readonly repo: string;
 	readonly sha: string;
 	readonly tag: string;
 	readonly plan: BuildPlan;
-	readonly imagePath: string;
-	readonly onOutput: (text: string) => Effect.Effect<void, E, R>;
 };
+
+type Finish<E, R> = RunningBuild & {
+	readonly offsets: Offsets;
+	readonly imagePath: string;
+	readonly onOutput: (
+		text: string,
+		offsets: Offsets,
+	) => Effect.Effect<void, E, R>;
+};
+
+const TIME_LIMIT = Duration.minutes(15);
+
+const tookTooLong = () =>
+	new BuildFailed({ message: "The build took over 15 minutes" });
 
 const readyStates = ["ready", "idle", "running"];
 
@@ -43,47 +79,43 @@ const make = Effect.gen(function* () {
 	const credentials = yield* Layer.build(fromApiKey({ apiKey }));
 	const context = Context.add(credentials, HttpClient.HttpClient, http);
 
-	const startMachine = Effect.acquireRelease(
+	const deleteMachine = (sandboxId: string) =>
 		boat
+			.deleteSandbox({ sandboxId, xAsciiConfirmDelete: sandboxId })
+			.pipe(Effect.retry({ times: 3 }), Effect.ignore);
+
+	const startMachine = Effect.fnUntraced(function* (deploymentId: string) {
+		const { sandboxes: leftovers } = yield* boat.listSandboxes({
+			label: [`deployment=${deploymentId}`],
+		});
+		yield* Effect.forEach(leftovers, ({ id }) => deleteMachine(id));
+
+		const { sandbox } = yield* boat
 			.createSandbox({
 				noEnv: true,
 				snapshots: false,
 				ttlSeconds: 20 * 60,
-				labels: { app: "folium-build" },
+				labels: { app: "folium-build", deployment: deploymentId },
 			})
 			.pipe(
-				Effect.map(({ sandbox }) => sandbox.id),
 				Effect.retry({
 					while: ({ _tag }) => _tag === "SandboxLimitReached",
 					schedule: Schedule.spaced("5 seconds"),
 				}),
-			),
-		(sandboxId) =>
-			boat
-				.deleteSandbox({ sandboxId, xAsciiConfirmDelete: sandboxId })
-				.pipe(Effect.retry({ times: 3 }), Effect.ignore),
-	).pipe(
-		Effect.tap((sandboxId) =>
-			boat.getSandbox({ sandboxId }).pipe(
-				Effect.repeat({
-					until: ({ sandbox }) => readyStates.includes(sandbox?.state ?? ""),
-					schedule: Schedule.spaced("500 millis"),
-				}),
-				Effect.timeout("1 minute"),
-			),
-		),
-	);
+			);
+		yield* boat.getSandbox({ sandboxId: sandbox.id }).pipe(
+			Effect.repeat({
+				until: ({ sandbox }) => readyStates.includes(sandbox?.state ?? ""),
+				schedule: Schedule.spaced("500 millis"),
+			}),
+			Effect.timeout("1 minute"),
+		);
+		return sandbox.id;
+	});
 
-	const build = Effect.fn("Builder.build")(
-		function* <E, R>({
-			repo,
-			sha,
-			tag,
-			plan,
-			imagePath,
-			onOutput,
-		}: Build<E, R>) {
-			const sandboxId = yield* startMachine;
+	const start = Effect.fn("Builder.start")(
+		function* ({ deploymentId, repo, sha, tag, plan }: Build) {
+			const sandboxId = yield* startMachine(deploymentId);
 			const started = yield* boat.executeSandboxCommand({
 				sandboxId,
 				command: buildScript,
@@ -100,75 +132,110 @@ const make = Effect.gen(function* () {
 			if (!("processId" in started)) {
 				return yield* Effect.die("Boat didn’t start the build");
 			}
-
-			let stdoutOffset = 0;
-			let stderrOffset = 0;
-			const { exitCode } = yield* Effect.gen(function* () {
-				const status = yield* boat.getCommandStatus({
-					sandboxId,
-					processId: started.processId,
-					stdoutOffset,
-					stderrOffset,
-				});
-				stdoutOffset = status.stdoutNextOffset ?? stdoutOffset;
-				stderrOffset = status.stderrNextOffset ?? stderrOffset;
-				yield* onOutput(status.stdout + status.stderr);
-				return status;
-			}).pipe(
-				Effect.repeat({
-					until: ({ running, more }) => !running && more !== true,
-					schedule: Schedule.spaced("1 second"),
-				}),
-			);
-			if (exitCode !== 0) {
-				return yield* new BuildFailed({
-					message: "The build failed. The logs say why.",
-				});
-			}
-
-			const hosted = yield* boat.hostPort({
-				sandboxId,
-				port: IMAGE_PORT,
-				localhost: true,
-			});
-			const token = new URL(hosted.url ?? "").searchParams.get("_token") ?? "";
-			const download = <A, E>(
-				path: string,
-				read: (
-					response: HttpClientResponse.HttpClientResponse,
-				) => Effect.Effect<A, E>,
-			) =>
-				HttpClientRequest.get(new URL(path, hosted.url)).pipe(
-					HttpClientRequest.setHeader("cookie", `_port_auth=${token}`),
-					http.execute,
-					Effect.filterOrFail(({ status }) => status === 200),
-					Effect.flatMap(read),
-					Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }),
-					Effect.mapError(
-						() =>
-							new BuildFailed({ message: "Couldn’t fetch the built image" }),
-					),
-				);
-			yield* download("/image.tar", ({ stream }) =>
-				Stream.run(stream, fs.sink(imagePath)),
-			);
-			const exposed = yield* download("/ports", ({ text }) => text);
-			const ports = exposed
-				.split("\n")
-				.filter((port) => port.endsWith("/tcp"))
-				.map((port) => Number.parseInt(port, 10));
-			return ports.length === 0 ? null : Math.min(...ports);
+			const startedAt = yield* Clock.currentTimeMillis;
+			return { sandboxId, processId: started.processId, startedAt };
 		},
-		Effect.scoped,
-		Effect.timeoutOrElse({
-			duration: "15 minutes",
-			orElse: () =>
-				new BuildFailed({ message: "The build took over 15 minutes" }),
-		}),
+		Effect.timeoutOrElse({ duration: TIME_LIMIT, orElse: tookTooLong }),
 		Effect.provideContext(context),
 	);
 
-	return { build };
+	const download = Effect.fnUntraced(function* <E, R>({
+		sandboxId,
+		processId,
+		offsets,
+		imagePath,
+		onOutput,
+	}: Finish<E, R>) {
+		let { stdoutOffset, stderrOffset } = offsets;
+		const { exitCode } = yield* Effect.gen(function* () {
+			const status = yield* boat
+				.getCommandStatus({
+					sandboxId,
+					processId,
+					stdoutOffset,
+					stderrOffset,
+				})
+				.pipe(
+					Effect.catchTag(["NotFound", "SandboxNotRunning"], () =>
+						Effect.fail(
+							new MachineLost({ message: "The build machine stopped" }),
+						),
+					),
+				);
+			stdoutOffset = status.stdoutNextOffset ?? stdoutOffset;
+			stderrOffset = status.stderrNextOffset ?? stderrOffset;
+			yield* onOutput(status.stdout + status.stderr, {
+				stdoutOffset,
+				stderrOffset,
+			});
+			return status;
+		}).pipe(
+			Effect.repeat({
+				until: ({ running, more }) => !running && more !== true,
+				schedule: Schedule.spaced("1 second"),
+			}),
+		);
+		if (exitCode !== 0) {
+			return yield* new BuildFailed({
+				message: "The build failed. The logs say why.",
+			});
+		}
+
+		const hosted = yield* boat.hostPort({
+			sandboxId,
+			port: IMAGE_PORT,
+			localhost: true,
+		});
+		const token = new URL(hosted.url ?? "").searchParams.get("_token") ?? "";
+		const get = <A, E>(
+			path: string,
+			read: (
+				response: HttpClientResponse.HttpClientResponse,
+			) => Effect.Effect<A, E>,
+		) =>
+			HttpClientRequest.get(new URL(path, hosted.url)).pipe(
+				HttpClientRequest.setHeader("cookie", `_port_auth=${token}`),
+				http.execute,
+				Effect.filterOrFail(({ status }) => status === 200),
+				Effect.flatMap(read),
+				Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }),
+				Effect.mapError(
+					() => new BuildFailed({ message: "Couldn’t fetch the built image" }),
+				),
+			);
+		yield* get("/image.tar", ({ stream }) =>
+			Stream.run(stream, fs.sink(imagePath)),
+		);
+		const exposed = yield* get("/ports", ({ text }) => text);
+		const ports = exposed
+			.split("\n")
+			.filter((port) => port.endsWith("/tcp"))
+			.map((port) => Number.parseInt(port, 10));
+		return ports.length === 0 ? null : Math.min(...ports);
+	}, Effect.provideContext(context));
+
+	const finish = Effect.fn("Builder.finish")(function* <E, R>(
+		build: Finish<E, R>,
+	) {
+		const now = yield* Clock.currentTimeMillis;
+		const left = Duration.subtract(
+			TIME_LIMIT,
+			Duration.millis(now - build.startedAt),
+		);
+		return yield* download(build).pipe(
+			Effect.timeoutOrElse({
+				duration: Duration.max(left, Duration.minutes(1)),
+				orElse: tookTooLong,
+			}),
+			Effect.onExit((exit) =>
+				Exit.hasInterrupts(exit)
+					? Effect.void
+					: Effect.provideContext(deleteMachine(build.sandboxId), context),
+			),
+		);
+	});
+
+	return { start, finish };
 });
 
 export class Builder extends Context.Service<

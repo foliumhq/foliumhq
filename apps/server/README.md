@@ -25,4 +25,6 @@ The `Dockerfile` at the root of the repo builds one image with the API, the dash
 
 From then on, Redeploy updates Folium. The old version serves until the new one opens its port, which it does only after its migrations. Both use the same database for a moment, so a migration can't remove what the old version still reads.
 
+Builds, imports and domains that were running continue on the new version. Built images live in `IMAGES_PATH` until a server has them. An update loses the ones on the old copy's disk, so Folium builds the same commit again when a server asks for one.
+
 Keep Folium's own Postgres outside of Folium, and connect to it directly, not through a transaction pooler: live queries use `LISTEN`. If Folium ever breaks itself, step 1 brings it back.

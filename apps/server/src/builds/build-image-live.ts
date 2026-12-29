@@ -1,15 +1,24 @@
+import { Commit } from "@foliumhq/api/deployment";
+import * as Action from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, inArray } from "drizzle-orm";
 import { Effect, FileSystem } from "effect";
+import { Activity } from "effect/workflow";
 import { ServerConfig } from "../config";
-import { deploymentLogs, deployments } from "../db/deploy-tables";
+import { deploymentLogs, deployments, buildOffsets } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
 import { repeatEvery } from "../repeat-every";
 import { GitHub } from "../repos/github";
 import { buildImage } from "./build-image";
-import { Builder, BuildFailed } from "./builder";
+import {
+	Builder,
+	BuildFailed,
+	isMachineLost,
+	type Offsets,
+	RunningBuild,
+} from "./builder";
 import { getImagePath, getImageTag } from "./get-image";
 
 const findBuilding = Effect.fn("findBuilding")(function* (id: string) {
@@ -22,9 +31,28 @@ const findBuilding = Effect.fn("findBuilding")(function* (id: string) {
 		.where(and(eq(deployments.id, id), eq(deployments.status, "running")));
 });
 
+const findOffsets = Effect.fn("findOffsets")(function* (
+	deploymentId: string,
+	sandboxId: string,
+) {
+	const db = yield* Reader;
+	const [offsets = { stdoutOffset: 0, stderrOffset: 0 }] = yield* db
+		.select()
+		.from(buildOffsets)
+		.where(
+			and(
+				eq(buildOffsets.deploymentId, deploymentId),
+				eq(buildOffsets.sandboxId, sandboxId),
+			),
+		);
+	return offsets;
+});
+
 const saveOutput = Effect.fn("saveOutput")(function* (
 	deploymentId: string,
+	sandboxId: string,
 	output: string,
+	offsets: Offsets,
 ) {
 	const db = yield* Writer;
 	const building = yield* findBuilding(deploymentId);
@@ -40,6 +68,11 @@ const saveOutput = Effect.fn("saveOutput")(function* (
 			text: text.slice(0, 2_000),
 		})),
 	);
+	const saved = { sandboxId, ...offsets };
+	yield* db
+		.insert(buildOffsets)
+		.values({ deploymentId, ...saved })
+		.onConflictDoUpdate({ target: buildOffsets.deploymentId, set: saved });
 });
 
 export const BuildImageLive = buildImage.toLayer({
@@ -56,7 +89,11 @@ export const BuildImageLive = buildImage.toLayer({
 		const fs = yield* FileSystem.FileSystem;
 		const { imagesPath } = yield* ServerConfig;
 
-		const commit = known ?? (yield* gitHub.readHead(repo, branch));
+		const commit = yield* Action.step("ReadCommit", {
+			success: Commit,
+			run:
+				known === null ? gitHub.readHead(repo, branch) : Effect.succeed(known),
+		});
 		yield* live.mutation(
 			Effect.gen(function* () {
 				const db = yield* Writer;
@@ -67,14 +104,27 @@ export const BuildImageLive = buildImage.toLayer({
 			}),
 		);
 		yield* fs.makeDirectory(imagesPath, { recursive: true });
-		const port = yield* builder.build({
-			repo,
-			sha: commit.sha,
-			plan,
-			tag: getImageTag(deploymentId),
-			imagePath: getImagePath(imagesPath, deploymentId),
-			onOutput: (output) => live.mutation(saveOutput(deploymentId, output)),
-		});
+
+		const port = yield* Effect.gen(function* () {
+			const build = yield* Action.step("StartBuild", {
+				success: RunningBuild,
+				run: builder.start({
+					deploymentId,
+					repo,
+					sha: commit.sha,
+					plan,
+					tag: getImageTag(deploymentId),
+				}),
+			});
+			const { sandboxId } = build;
+			return yield* builder.finish({
+				...build,
+				offsets: yield* live.read(findOffsets(deploymentId, sandboxId)),
+				imagePath: getImagePath(imagesPath, deploymentId),
+				onOutput: (output, offsets) =>
+					live.mutation(saveOutput(deploymentId, sandboxId, output, offsets)),
+			});
+		}).pipe(Activity.retry({ times: 1, while: isMachineLost }));
 		return { port };
 	}),
 	onSuccess: Effect.fn("BuildImage.onSuccess")(function* (

@@ -136,7 +136,7 @@ export const make = <
 					if (pending.length === 0) return;
 
 					const saved = yield* Effect.suspend(() => run(input)).pipe(
-						slots.withPermit,
+						(running) => slots.withPermit(running),
 						Effect.flatMap((result) =>
 							settle(onSuccess(input, result)).pipe(
 								Effect.retry({
@@ -159,7 +159,7 @@ export const make = <
 						),
 						Effect.retry(Schedule.spaced("10 seconds")),
 					);
-				}),
+				}, Effect.orDie),
 			);
 			const Cleanup = MessageRetention.make({
 				entity: Entity.make(`Workflow/${name}`, []),

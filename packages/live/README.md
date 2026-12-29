@@ -8,13 +8,30 @@ Convex's model on Postgres, [Drizzle](https://orm.drizzle.team) and Effect RPC. 
 
 An action has three parts, so it's always clear what is in a transaction:
 
-| Part        | Transaction                           | Runs                                                                  |
-| ----------- | ------------------------------------- | --------------------------------------------------------------------- |
-| `run`       | none                                  | at most once. Wrap each SDK call in `Effect.tryPromise`               |
-| `onSuccess` | one, with the action's own completion | when `run` finishes                                                   |
-| `onFailure` | one, with the action's own completion | when `run` throws, `onSuccess` can't save, or the server stops midway |
+| Part        | Transaction                           | Runs                                                                      |
+| ----------- | ------------------------------------- | ------------------------------------------------------------------------- |
+| `run`       | none                                  | again from the top after a restart. Wrap SDK calls in `Effect.tryPromise` |
+| `onSuccess` | one, with the action's own completion | when `run` finishes                                                       |
+| `onFailure` | one, with the action's own completion | when `run` fails or `onSuccess` can't save                                |
 
-Only one of `onSuccess` and `onFailure` is ever saved. After a crash, `onFailure` runs about 30 seconds later.
+Only one of `onSuccess` and `onFailure` is ever saved, and only once.
+
+Each action is an Effect workflow, so it continues when the server stops midway: at once after a normal stop, about 10 seconds after a crash. When two copies of the server run, one of them does the work and the other takes over. Up to 10 actions of a kind run at a time.
+
+Since `run` starts over, everything in it has to be safe to repeat. Put what isn't, like starting a machine, in a step. A finished step gives back its saved result instead of running again:
+
+```ts
+const machine =
+	yield *
+	Action.step("StartMachine", {
+		success: Machine,
+		run: machines.start(id),
+	});
+```
+
+A step can still run twice if the server dies before its result is saved, so it should clean up after an earlier try.
+
+A newer version of the server may continue an action that an older one started, so only add optional fields to a payload or a step's result.
 
 The contract, safe to import in the browser:
 
