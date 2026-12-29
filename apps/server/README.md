@@ -4,13 +4,23 @@
 
 - `PUBLIC_URL`: the address you open the dashboard on. Sign-in only works from there
 - `API_URL`: the address servers use to reach Folium, when it isn't `PUBLIC_URL`
-- `BOAT_API_KEY`: turns on repo builds. Each build runs in its own [Boat](https://boat.dev) virtual machine, which gets no secrets and is deleted afterwards. Make the key with `boat api-key create folium --actions sandbox.create,sandbox.read,sandbox.delete-own,exec,host`
+- `BOAT_API_KEY`: turns on repo builds. Each build runs in its own [Boat](https://boat.dev) virtual machine, which is deleted afterwards. The only secret it gets is a token that reads one private repo, revoked right after the clone. Make the key with `boat api-key create folium --actions sandbox.create,sandbox.read,sandbox.delete-own,exec,host`
 - `BUILD_EMAILS`: who can deploy a repo, separated by commas, or `*` for everyone. Without it, nobody can. A listed email also has to be verified, which GitHub sign-in does and email sign-up doesn't, so use `*` in development
 - `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN`: give each site a free address, like `my-repo.<APPS_DOMAIN>`. The domain has to be on Cloudflare. The token needs Zone Read and DNS Edit on that domain, and Cloudflare Tunnel Edit and Browser Run Edit on the account. Browser Run takes the picture on each site's card
-- `GITHUB_TOKEN`: raises GitHub's limit for public repos from 60 to 5,000 requests an hour
+- `GITHUB_TOKEN`: raises GitHub's limit from 60 to 5,000 requests an hour, for public repos
 - `OPENROUTER_API_KEY`: lets [Jev](https://typesafe.ai) spot hostnames a machine made up, like `vps-3f2a1b9c`, so the server is named after its host instead. It sends the hostname of each new server to OpenRouter. Without it, only AWS's own hostnames, `localhost` and numbers are replaced
 - `DASHBOARD_PATH`: the folder with the built dashboard, `dist` and `dist-server`. Without it, only the API is served
-- `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: turn on GitHub sign-in without creating an app from the dashboard. Add `GITHUB_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET` for a GitHub App (private repos and deploys on push); without those two, sign-in works through OAuth only
+- `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`: your GitHub App, if you'd rather keep it here than let Folium create it. Without the last two, GitHub only signs people in
+
+## GitHub
+
+GitHub sign-in, private repos and deploys on push all come from one GitHub App, which can read code and never write it. Public repos deploy without it.
+
+On a new Folium, press **Continue with GitHub**: GitHub asks you to create the app, then which repos it can see. Folium keeps the app's keys in its database, encrypted with `AUTH_SECRET`. Only the first person to sign up can create it, and only while there are no `GITHUB_*` variables. To make an organization own the app, open `/api/github/setup?organization=<name>` instead.
+
+- A private repo deploys only for people who can read it on GitHub. That's checked on every deploy, so losing access to the repo stops its deploys too
+- A push deploys the services that follow that branch. In a repo with several apps, one is skipped only when every changed file is in another app's folder, so a change to shared code deploys them all
+- GitHub can't reach `localhost`, so pushes deploy nothing there. Set `PUBLIC_URL` to a tunnel to try it
 
 Sites are served through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) opened by each server, so servers need no public IP and no open ports. A free Cloudflare plan fits 200 sites. A person's own domain points straight at their server instead, which gets the certificate itself and needs ports 80 and 443 open.
 
