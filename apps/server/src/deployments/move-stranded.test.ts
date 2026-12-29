@@ -156,6 +156,10 @@ test(
 						.update(services)
 						.set({ volumePath: "/data" })
 						.where(eq(services.id, "data"));
+					yield* db
+						.update(services)
+						.set({ variables: `HOST=${toReference("blog", "PRIVATE_HOST")}` })
+						.where(eq(services.id, "blog"));
 					yield* db.insert(services).values({
 						projectId: "api",
 						name: "web",

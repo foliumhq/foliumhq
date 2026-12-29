@@ -102,9 +102,10 @@ export const moveLive = Effect.fn("moveLive")(function* () {
 	const found = new Map(lost.map((row) => [row.service.id, row]));
 	for (const { service, commit } of found.values()) {
 		const project = yield* findProjectServices(service.projectId);
+		const others = project.filter(({ id }) => id !== service.id);
 		const isTied =
-			findReferenced(service, project).length > 0 ||
-			project.some((other) =>
+			findReferenced(service, others).length > 0 ||
+			others.some((other) =>
 				findReferenced(other, project).some(({ id }) => id === service.id),
 			);
 		if (!isTied) yield* startDeployment(service.id, commit);
