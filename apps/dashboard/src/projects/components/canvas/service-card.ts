@@ -66,6 +66,12 @@ export function ServiceCard<M>(
 				.attrs({ type: "button", "aria-pressed": `${isSelected}` })
 				.on("click", onPress)
 				.children(
+					service.previewUrl !== null &&
+						h.img.class("card-preview").attrs({
+							src: service.previewUrl,
+							alt: "",
+							draggable: "false",
+						}),
 					h.span
 						.class("service-name")
 						.children(
