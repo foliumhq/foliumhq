@@ -41,14 +41,29 @@ export const CanvasCard = Schema.Struct({
 });
 export type CanvasCard = typeof CanvasCard.Type;
 
+function getGrid(services: ReadonlyArray<Service>, screen: Screen) {
+	const grid = cardGrids[screen];
+	const hasPreviews = services.some(({ previewUrl }) => previewUrl !== null);
+	const previewHeight =
+		hasPreviews && screen !== "phone" ? (grid.card.width * 9) / 16 : 0;
+	return {
+		...grid,
+		previewHeight,
+		rowHeight: grid.rowHeight + previewHeight,
+	};
+}
+
 export function getCards(
 	services: ReadonlyArray<Service>,
 	screen: Screen,
 	draggedCard: CanvasCard | null,
 ): ReadonlyMap<string, FlowNode> {
-	const { card, columnWidth, rowHeight } = cardGrids[screen];
+	const { card, columnWidth, rowHeight, previewHeight } = getGrid(
+		services,
+		screen,
+	);
 	return new Map(
-		services.map(({ id, position }) => {
+		services.map(({ id, position, previewUrl }) => {
 			const alongColumns = position.column * columnWidth;
 			const alongRows = position.row * rowHeight;
 			const placed = {
@@ -57,7 +72,12 @@ export function getCards(
 			};
 			return [
 				id,
-				{ id, ...card, ...(draggedCard?.id === id ? draggedCard : placed) },
+				{
+					id,
+					width: card.width,
+					height: card.height + (previewUrl === null ? 0 : previewHeight),
+					...(draggedCard?.id === id ? draggedCard : placed),
+				},
 			];
 		}),
 	);
@@ -65,9 +85,10 @@ export function getCards(
 
 export function getCanvasPosition(
 	{ x, y }: { x: number; y: number },
+	services: ReadonlyArray<Service>,
 	screen: Screen,
 ): CanvasPosition {
-	const { columnWidth, rowHeight } = cardGrids[screen];
+	const { columnWidth, rowHeight } = getGrid(services, screen);
 	return screen === "phone"
 		? { column: y / columnWidth, row: x / rowHeight }
 		: { column: x / columnWidth, row: y / rowHeight };

@@ -70,6 +70,7 @@ function liveService(
 			createdAt: deployedAt,
 		},
 		isServing: true,
+		previewUrl: null,
 	};
 }
 
