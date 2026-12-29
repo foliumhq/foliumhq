@@ -1,8 +1,9 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, isNotNull, lt, ne, or, sql } from "drizzle-orm";
-import { Effect, Layer, Schedule } from "effect";
+import { Effect } from "effect";
 import { servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
+import { repeatEvery } from "../repeat-every";
 import { findAddresses } from "./find-addresses";
 import { isServedBy } from "./is-served-by";
 
@@ -102,25 +103,18 @@ const checkCertificate = Effect.fn("checkCertificate")(function* ({
 	);
 });
 
-export const DomainChecks = Layer.effectDiscard(
-	Effect.gen(function* () {
-		const live = yield* Live;
-		yield* live.read(findUnfinished()).pipe(
-			Effect.flatMap(
-				Effect.forEach(
-					(row) =>
-						row.domains.status === "waiting-dns"
-							? checkDns(row)
-							: checkCertificate(row),
-					{ concurrency: 10, discard: true },
-				),
+export const DomainChecks = repeatEvery(
+	"5 seconds",
+	"DomainChecks",
+	Effect.flatMap(Live, (live) => live.read(findUnfinished())).pipe(
+		Effect.flatMap(
+			Effect.forEach(
+				(row) =>
+					row.domains.status === "waiting-dns"
+						? checkDns(row)
+						: checkCertificate(row),
+				{ concurrency: 10, discard: true },
 			),
-			Effect.tapCause((cause) =>
-				Effect.logWarning("Couldn’t check the domains", cause),
-			),
-			Effect.ignoreCause,
-			Effect.repeat(Schedule.spaced("5 seconds")),
-			Effect.forkScoped,
-		);
-	}),
+		),
+	),
 );

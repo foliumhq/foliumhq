@@ -1,6 +1,7 @@
+import * as LiveRpc from "@foliumhq/live/live-rpc";
 import { Schema } from "effect";
-import { RpcGroup } from "effect/rpc";
-import { authMutation, authQuery } from "./auth";
+import { Rpc, RpcGroup } from "effect/rpc";
+import { Auth } from "./auth";
 import { Deployment } from "./deployment";
 import { Domain } from "./domain";
 import { NotFound } from "./not-found";
@@ -78,39 +79,33 @@ export const Project = Schema.Struct({
 export type Project = typeof Project.Type;
 
 export class ProjectsRpc extends RpcGroup.make(
-	authQuery("Project", {
+	LiveRpc.query("Project", {
 		payload: { projectId: Schema.String },
 		success: Project,
 		error: NotFound,
 	}),
-	authMutation("DeployRepo", {
+	Rpc.make("DeployRepo", {
 		payload: { projectId: Schema.String, repo: Schema.String },
-		success: Schema.Void,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
-	authMutation("RemoveImport", {
+	Rpc.make("RemoveImport", {
 		payload: { importId: Schema.String },
-		success: Schema.Void,
 		error: NotFound,
 	}),
-	authMutation("AddDatabase", {
+	Rpc.make("AddDatabase", {
 		payload: { projectId: Schema.String, engine: DatabaseEngine },
-		success: Schema.Void,
 		error: NotFound,
 	}),
-	authMutation("AddImage", {
+	Rpc.make("AddImage", {
 		payload: { projectId: Schema.String, image: Schema.String },
-		success: Schema.Void,
 		error: NotFound,
 	}),
-	authMutation("SetPlacement", {
+	Rpc.make("SetPlacement", {
 		payload: { serviceId: Schema.String, placement: Placement },
-		success: Schema.Void,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
-	authMutation("MoveService", {
+	Rpc.make("MoveService", {
 		payload: { serviceId: Schema.String, position: CanvasPosition },
-		success: Schema.Void,
 		error: NotFound,
 	}),
-) {}
+).middleware(Auth) {}

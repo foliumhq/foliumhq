@@ -1,6 +1,7 @@
+import * as LiveRpc from "@foliumhq/live/live-rpc";
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
-import { Auth, authMutation, authQuery } from "./auth";
+import { Auth } from "./auth";
 import { NotFound } from "./not-found";
 import { Unavailable } from "./unavailable";
 
@@ -34,25 +35,25 @@ export const ServerOffer = Schema.Struct({
 export type ServerOffer = typeof ServerOffer.Type;
 
 export class ServersRpc extends RpcGroup.make(
-	authQuery("Servers", {
+	LiveRpc.query("Servers", {
 		payload: { organizationId: Schema.String },
 		success: Schema.Array(Server),
 		error: NotFound,
 	}),
-	authMutation("CreateServer", {
+	Rpc.make("CreateServer", {
 		payload: { organizationId: Schema.String, provider: CloudProvider },
 		success: Schema.Struct({ authorizeUrl: Schema.NullOr(Schema.String) }),
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
-	authMutation("CreateInstallCommand", {
+	Rpc.make("CreateInstallCommand", {
 		payload: { organizationId: Schema.String },
 		success: Schema.Struct({ command: Schema.String }),
 		error: NotFound,
 	}),
-) {}
+).middleware(Auth) {}
 
 export class ServerOffersRpc extends RpcGroup.make(
 	Rpc.make("ServerOffers", {
 		success: Schema.Array(ServerOffer),
-	}).middleware(Auth),
-) {}
+	}),
+).middleware(Auth) {}

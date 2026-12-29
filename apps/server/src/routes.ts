@@ -31,7 +31,7 @@ import { InstallHttp } from "./install/install-http";
 import { ProjectsLive } from "./projects/projects-live";
 import { GitHub } from "./repos/github";
 import { ReadRepoLive } from "./repos/read-repo";
-import { GitHubLive, ReposLive } from "./repos/repos-live";
+import { ReposLive } from "./repos/repos-live";
 import { ServerOffersLive, ServersLive } from "./servers/servers-live";
 import { SessionLive } from "./session/session-live";
 
@@ -48,7 +48,6 @@ const Rpc = RpcServer.layerHttp({
 		ServersLive,
 		ServerOffersLive,
 		ReposLive,
-		GitHubLive,
 		DomainsLive,
 		AuthLive,
 	]),

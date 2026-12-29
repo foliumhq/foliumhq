@@ -20,6 +20,7 @@ import {
 import { HttpRouter } from "effect/http";
 import {
 	RpcClient,
+	Rpc,
 	RpcGroup,
 	RpcSerialization,
 	RpcServer,
@@ -68,15 +69,15 @@ class ServicesRpc extends RpcGroup.make(
 		payload: { id: Schema.String },
 		success: Schema.UndefinedOr(Schema.String),
 	}),
-	LiveRpc.mutation("AddService", {
+	Rpc.make("AddService", {
 		payload: { id: Schema.String },
 		success: Schema.Void,
 	}),
-	LiveRpc.mutation("Deploy", {
+	Rpc.make("Deploy", {
 		payload: { id: Schema.String },
 		success: Schema.Void,
 	}),
-	LiveRpc.mutation("SetImage", {
+	Rpc.make("SetImage", {
 		payload: { id: Schema.String, image: Schema.String },
 		success: Schema.Void,
 		error: Schema.Literal("InvalidImage"),

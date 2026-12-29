@@ -417,14 +417,6 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				watch(({ servers }) =>
 					servers.filter((server) => server.organizationId === organizationId),
 				),
-			Deployments: ({ projectId }) =>
-				watch(({ projects }) =>
-					projects
-						.filter(({ id }) => id === projectId)
-						.flatMap(({ services }) => services)
-						.map(({ deployment }) => deployment)
-						.filter(Predicate.isNotNull),
-				),
 			DeploymentLogs: ({ deploymentId }) =>
 				SubscriptionRef.changes(state).pipe(
 					Stream.mapAccum(
@@ -436,10 +428,9 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					),
 				),
 			Repos: ({ search }) =>
-				Effect.succeed({
-					isGitHubConnected: false,
-					repos: demoRepos.filter(({ fullName }) => fullName.includes(search)),
-				}),
+				Effect.succeed(
+					demoRepos.filter(({ fullName }) => fullName.includes(search)),
+				),
 			ServerOffers: () =>
 				Effect.succeed([
 					{
@@ -455,8 +446,6 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						pricePerMonth: 6,
 					},
 				]),
-			ConnectGitHub: () =>
-				Effect.succeed({ authorizeUrl: "https://github.com/apps" }),
 			DeployRepo: Effect.fnUntraced(function* ({ projectId, repo }) {
 				yield* findProject(projectId);
 				yield* SubscriptionRef.update(state, (current) =>

@@ -8,8 +8,7 @@ import { DateTime, Effect, Option, Stream } from "effect";
 import { members } from "../db/auth-tables";
 import { deploymentLogs, deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
-import { findProject, findService } from "../projects/find-owned";
-import { findLatestDeployments } from "./find-latest";
+import { findService } from "../projects/find-owned";
 import { startDeployment } from "./start-deployment";
 
 const findDeployment = Effect.fn("findDeployment")(function* (id: string) {
@@ -29,10 +28,6 @@ const findDeployment = Effect.fn("findDeployment")(function* (id: string) {
 });
 
 export const DeploymentsLive = LiveHandlers.toLayer(DeploymentsRpc)({
-	Deployments: Effect.fn("Deployments")(function* ({ projectId }) {
-		yield* findProject(projectId);
-		return yield* findLatestDeployments(projectId);
-	}),
 	Redeploy: Effect.fn("Redeploy")(function* ({ serviceId }) {
 		yield* findService(serviceId);
 		yield* startDeployment(serviceId);

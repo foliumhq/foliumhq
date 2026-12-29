@@ -1,6 +1,6 @@
 import { Schema } from "effect";
-import { RpcGroup } from "effect/rpc";
-import { authMutation } from "./auth";
+import { Rpc, RpcGroup } from "effect/rpc";
+import { Auth } from "./auth";
 import { NotFound } from "./not-found";
 import { Unavailable } from "./unavailable";
 
@@ -27,19 +27,18 @@ export class DomainTaken extends Schema.TaggedError<
 >()("DomainTaken", { domain: Schema.String }) {}
 
 export class DomainsRpc extends RpcGroup.make(
-	authMutation("AddDomain", {
+	Rpc.make("AddDomain", {
 		payload: { serviceId: Schema.String, name: Schema.String },
 		success: Schema.Struct({ domainId: Schema.String }),
 		error: Schema.Union([NotFound, DomainTaken, Unavailable]),
 	}),
-	authMutation("ConnectDnsHost", {
+	Rpc.make("ConnectDnsHost", {
 		payload: { domainId: Schema.String },
 		success: Schema.Struct({ authorizeUrl: Schema.NullOr(Schema.String) }),
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
-	authMutation("RemoveDomain", {
+	Rpc.make("RemoveDomain", {
 		payload: { domainId: Schema.String },
-		success: Schema.Void,
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
-) {}
+).middleware(Auth) {}

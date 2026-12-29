@@ -1,6 +1,6 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
-import { Effect, Layer, Schedule, Schema, Stream } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import {
 	HttpRouter,
 	type HttpServerRequest,
@@ -12,6 +12,7 @@ import { Api } from "../api";
 import { getImagePath } from "../builds/get-image";
 import { ServerConfig } from "../config";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
+import { repeatEvery } from "../repeat-every";
 import { findDesired } from "./find-desired";
 import { handleReport } from "./handle-report";
 import { hashToken } from "./hash-token";
@@ -147,11 +148,8 @@ const markOffline = Effect.fn("markOffline")(function* () {
 		);
 });
 
-export const OfflineServers = Layer.effectDiscard(
-	Effect.gen(function* () {
-		const live = yield* Live;
-		yield* live
-			.mutation(markOffline())
-			.pipe(Effect.repeat(Schedule.spaced("10 seconds")), Effect.forkScoped);
-	}),
+export const OfflineServers = repeatEvery(
+	"10 seconds",
+	"OfflineServers",
+	Effect.flatMap(Live, (live) => live.mutation(markOffline())),
 );

@@ -22,8 +22,7 @@ export class SearchRepos extends Query.Service<SearchRepos>()(
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const folium = yield* Folium;
-			return (args) =>
-				folium.Repos(args).pipe(Effect.map(({ repos }) => repos));
+			return (args) => folium.Repos(args);
 		}),
 	);
 }

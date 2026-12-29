@@ -1,6 +1,7 @@
+import * as LiveRpc from "@foliumhq/live/live-rpc";
 import { Schema } from "effect";
 import { RpcGroup } from "effect/rpc";
-import { authQuery } from "./auth";
+import { Auth } from "./auth";
 
 export const Session = Schema.Struct({
 	user: Schema.Struct({
@@ -23,5 +24,5 @@ export const Session = Schema.Struct({
 export type Session = typeof Session.Type;
 
 export class SessionRpc extends RpcGroup.make(
-	authQuery("Session", { payload: {}, success: Session }),
-) {}
+	LiveRpc.query("Session", { payload: {}, success: Session }),
+).middleware(Auth) {}

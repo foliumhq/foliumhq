@@ -10,9 +10,10 @@ import {
 	or,
 	sql,
 } from "drizzle-orm";
-import { Effect, Layer, Schedule } from "effect";
+import { Effect } from "effect";
 import { deployments } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
+import { repeatEvery } from "../repeat-every";
 
 const newer = aliasedTable(deployments, "newer");
 
@@ -58,11 +59,8 @@ export const retireMoved = Effect.fn("retireMoved")(function* () {
 		);
 });
 
-export const MovedDeployments = Layer.effectDiscard(
-	Effect.gen(function* () {
-		const live = yield* Live;
-		yield* live
-			.mutation(retireMoved())
-			.pipe(Effect.repeat(Schedule.spaced("30 seconds")), Effect.forkScoped);
-	}),
+export const MovedDeployments = repeatEvery(
+	"30 seconds",
+	"MovedDeployments",
+	Effect.flatMap(Live, (live) => live.mutation(retireMoved())),
 );

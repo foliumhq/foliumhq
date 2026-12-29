@@ -1,11 +1,12 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, inArray } from "drizzle-orm";
-import { Effect, FileSystem, Layer, Schedule } from "effect";
+import { Effect, FileSystem } from "effect";
 import { ServerConfig } from "../config";
 import { deploymentLogs, deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
+import { repeatEvery } from "../repeat-every";
 import { GitHub } from "../repos/github";
 import { buildImage } from "./build-image";
 import { Builder, BuildFailed } from "./builder";
@@ -124,29 +125,21 @@ const findRunningIds = Effect.fn("findRunningIds")(function* (
 	return rows.map(({ id }) => id);
 });
 
-export const ImageCleanup = Layer.effectDiscard(
+export const ImageCleanup = repeatEvery(
+	"1 minute",
+	"ImageCleanup",
 	Effect.gen(function* () {
 		const live = yield* Live;
 		const fs = yield* FileSystem.FileSystem;
 		const { imagesPath } = yield* ServerConfig;
-
-		yield* Effect.gen(function* () {
-			if (!(yield* fs.exists(imagesPath))) return;
-			const files = yield* fs.readDirectory(imagesPath);
-			const ids = files.map((file) => file.replace(/\.tar$/, ""));
-			if (ids.length === 0) return;
-			const running = yield* live.read(findRunningIds(ids));
-			yield* Effect.forEach(
-				ids.filter((id) => !running.includes(id)),
-				(id) => fs.remove(getImagePath(imagesPath, id)),
-			);
-		}).pipe(
-			Effect.tapCause((cause) =>
-				Effect.logWarning("Couldn’t clean up old images", cause),
-			),
-			Effect.ignoreCause,
-			Effect.repeat(Schedule.spaced("1 minute")),
-			Effect.forkScoped,
+		if (!(yield* fs.exists(imagesPath))) return;
+		const files = yield* fs.readDirectory(imagesPath);
+		const ids = files.map((file) => file.replace(/\.tar$/, ""));
+		if (ids.length === 0) return;
+		const running = yield* live.read(findRunningIds(ids));
+		yield* Effect.forEach(
+			ids.filter((id) => !running.includes(id)),
+			(id) => fs.remove(getImagePath(imagesPath, id)),
 		);
 	}),
 );

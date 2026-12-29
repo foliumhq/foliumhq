@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
-import { Auth, authMutation, authQuery } from "./auth";
+import { Auth } from "./auth";
 import { NotFound } from "./not-found";
 
 export const Phase = Schema.Struct({
@@ -39,22 +39,15 @@ export const LogLine = Schema.Struct({
 export type LogLine = typeof LogLine.Type;
 
 export class DeploymentsRpc extends RpcGroup.make(
-	authQuery("Deployments", {
-		payload: { projectId: Schema.String },
-		success: Schema.Array(Deployment),
-		error: NotFound,
-	}),
-	authMutation("Redeploy", {
+	Rpc.make("Redeploy", {
 		payload: { serviceId: Schema.String },
-		success: Schema.Void,
 		error: NotFound,
 	}),
-	authMutation("CancelDeployment", {
+	Rpc.make("CancelDeployment", {
 		payload: { deploymentId: Schema.String },
-		success: Schema.Void,
 		error: NotFound,
 	}),
-) {}
+).middleware(Auth) {}
 
 export class DeploymentLogsRpc extends RpcGroup.make(
 	Rpc.make("DeploymentLogs", {
@@ -62,5 +55,5 @@ export class DeploymentLogsRpc extends RpcGroup.make(
 		success: LogLine,
 		error: NotFound,
 		stream: true,
-	}).middleware(Auth),
-) {}
+	}),
+).middleware(Auth) {}

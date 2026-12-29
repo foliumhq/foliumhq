@@ -1,5 +1,5 @@
 import { Context, type Schema } from "effect";
-import { Rpc, type RpcMiddleware } from "effect/rpc";
+import { Rpc } from "effect/rpc";
 
 type Options<
 	Payload extends Schema.Struct.Fields,
@@ -24,36 +24,3 @@ export const query = <
 	tag: Tag,
 	options: Options<Payload, Success, Error>,
 ) => Rpc.make(tag, { ...options, stream: true }).annotate(IsLive, true);
-
-export const mutation = <
-	const Tag extends string,
-	Payload extends Schema.Struct.Fields,
-	Success extends Schema.Top,
-	Error extends Schema.Top = Schema.Never,
->(
-	tag: Tag,
-	options: Options<Payload, Success, Error>,
-) => Rpc.make(tag, options);
-
-export const withMiddleware = <Middleware extends RpcMiddleware.AnyService>(
-	middleware: Middleware,
-) => ({
-	query: <
-		const Tag extends string,
-		Payload extends Schema.Struct.Fields,
-		Success extends Schema.Top,
-		Error extends Schema.Top = Schema.Never,
-	>(
-		tag: Tag,
-		options: Options<Payload, Success, Error>,
-	) => query(tag, options).middleware(middleware),
-	mutation: <
-		const Tag extends string,
-		Payload extends Schema.Struct.Fields,
-		Success extends Schema.Top,
-		Error extends Schema.Top = Schema.Never,
-	>(
-		tag: Tag,
-		options: Options<Payload, Success, Error>,
-	) => mutation(tag, options).middleware(middleware),
-});

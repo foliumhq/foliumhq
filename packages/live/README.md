@@ -20,13 +20,14 @@ The contract, safe to import in the browser:
 
 ```ts
 import * as LiveRpc from "@foliumhq/live/live-rpc";
+import { Rpc, RpcGroup } from "effect/rpc";
 
 export class ServicesRpc extends RpcGroup.make(
 	LiveRpc.query("ProjectServices", {
 		payload: { projectId: Schema.String },
 		success: Schema.Array(Service),
 	}),
-	LiveRpc.mutation("ConnectRepo", {
+	Rpc.make("ConnectRepo", {
 		payload: { serviceId: Schema.String, repo: Schema.String },
 		success: Schema.Void,
 	}),
@@ -97,6 +98,6 @@ export const CreateHookLive = createHook.toLayer({
 
 In the browser, `LiveClient.make(ServicesRpc)` gives a client whose queries reconnect when the server restarts.
 
-`LiveRpc.withMiddleware(Auth)` returns a `query` and `mutation` that require auth. `Live.layer` needs a `PgClient`, and adds its triggers to the tables that exist when it starts, so run migrations first.
+`RpcGroup.make(...).middleware(Auth)` makes every call in a group require auth. `Live.layer` needs a `PgClient`, and adds its triggers to the tables that exist when it starts, so run migrations first.
 
 `bun run test` starts a throwaway Postgres, so it needs Docker.
