@@ -371,6 +371,11 @@ test(
 			const redis = (yield* listServices).find(({ name }) => name === "redis");
 			yield* person.DeleteService({ serviceId: redis?.id ?? "" });
 			expect(yield* findDeployment).toMatchObject({ status: "failed" });
+			yield* person.AddDatabase({ projectId, engine: "redis" });
+			expect(yield* findDeployment).toMatchObject({
+				status: "running",
+				deploy: { status: "waiting", where: "redis" },
+			});
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );
