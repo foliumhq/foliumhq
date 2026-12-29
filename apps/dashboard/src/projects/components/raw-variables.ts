@@ -8,26 +8,21 @@ import { WatchVariables } from "../queries/watch-variables";
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
-const VariablesFormMessage = UiSchema.TaggedEnum({
+const RawVariablesMessage = UiSchema.TaggedEnum({
 	UpdatedVariables: { variables: Schema.String },
 	SubmittedVariables: { variables: Schema.String },
 	SucceededSetVariables: {},
 	FailedSetVariables: { reason: Schema.String },
 });
 
-const VariablesFormEvents = UiSchema.TaggedEnum({
-	Saved: {},
-});
-
-const VariablesFormNoDeps = Html.component({
-	name: "VariablesForm",
+const RawVariablesNoDeps = Html.component({
+	name: "RawVariables",
 	props: Schema.Struct({ serviceId: Schema.String }),
 	model: Schema.Struct({
 		edited: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	}),
-	message: VariablesFormMessage,
-	events: VariablesFormEvents,
+	message: RawVariablesMessage,
 	queries: {
 		variables: {
 			query: WatchVariables,
@@ -46,17 +41,16 @@ const VariablesFormNoDeps = Html.component({
 					variables,
 				}).pipe(
 					Command.match({
-						onSuccess: () => VariablesFormMessage.SucceededSetVariables(),
+						onSuccess: () => RawVariablesMessage.SucceededSetVariables(),
 						onFailure: (error) =>
-							VariablesFormMessage.FailedSetVariables({
+							RawVariablesMessage.FailedSetVariables({
 								reason:
 									error._tag === "Unavailable" ? error.message : UNREACHABLE,
 							}),
 					}),
 				),
 			),
-		SucceededSetVariables: ($) =>
-			$.evolve({ edited: null }).emit(VariablesFormEvents.Saved()),
+		SucceededSetVariables: ($) => $.evolve({ edited: null }),
 		FailedSetVariables: ($, { reason }) => $.evolve({ error: reason }),
 	},
 	view: (h, { edited, error }) => {
@@ -67,8 +61,8 @@ const VariablesFormNoDeps = Html.component({
 		const hasFailedToLoad = AsyncResult.isFailure(h.queries.variables);
 
 		return h.form
-			.class("variables")
-			.on("submit", VariablesFormMessage.SubmittedVariables({ variables }))
+			.class("drawer-pane raw-variables")
+			.on("submit", RawVariablesMessage.SubmittedVariables({ variables }))
 			.children(
 				h.textarea
 					.attrs({
@@ -81,9 +75,9 @@ const VariablesFormNoDeps = Html.component({
 					.disabled(saved === null)
 					.value(variables)
 					.on("input", ({ value }) =>
-						VariablesFormMessage.UpdatedVariables({ variables: value }),
+						RawVariablesMessage.UpdatedVariables({ variables: value }),
 					),
-				h.div.class("variables-save").children(
+				h.div.class("drawer-pane-actions").children(
 					h.button
 						.class(buttonVariants({ size: "sm" }))
 						.attr("type", "submit")
@@ -103,6 +97,6 @@ const VariablesFormNoDeps = Html.component({
 	},
 });
 
-export const VariablesForm = VariablesFormNoDeps.pipe(
+export const RawVariables = RawVariablesNoDeps.pipe(
 	Component.provide([WatchVariables.layer, SetVariables.layer]),
 );

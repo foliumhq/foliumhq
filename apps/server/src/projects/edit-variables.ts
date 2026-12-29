@@ -18,9 +18,13 @@ const removeVariable = (text: string, name: string) =>
 
 const setVariable = (text: string, name: string, value: string) => {
 	if (parseVariables(text)[name] === value) return text;
-	const rest = removeVariable(text, name);
-	const separator = rest === "" || rest.endsWith("\n") ? "" : "\n";
-	return `${rest}${separator}${toLine(name, value)}`;
+	const line = toLine(name, value);
+	const replaced = text.replace(ASSIGNMENT, (old, found) =>
+		found === name ? line : old,
+	);
+	if (replaced !== text) return replaced;
+	const separator = text === "" || text.endsWith("\n") ? "" : "\n";
+	return `${text}${separator}${line}`;
 };
 
 export const editVariables = Effect.fnUntraced(function* (

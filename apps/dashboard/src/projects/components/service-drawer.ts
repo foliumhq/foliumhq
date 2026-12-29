@@ -15,9 +15,16 @@ import { DeploymentLog } from "#deployments/components/deployment-log";
 import { WatchDeploymentLogs } from "#deployments/queries/watch-deployment-logs";
 import { Domains } from "#domains/components/domains";
 import { serviceIcons } from "./canvas/service-icons";
-import { VariablesForm } from "./variables-form";
+import { RawVariables } from "./raw-variables";
+import { SettingsForm } from "./settings-form";
+import { Variables } from "./variables";
 
-const DrawerTab = Schema.Literals(["deployments", "variables", "domains"]);
+const DrawerTab = Schema.Literals([
+	"deployments",
+	"variables",
+	"domains",
+	"settings",
+]);
 type DrawerTab = typeof DrawerTab.Type;
 
 const DrawerTabs = makeTabs({ value: DrawerTab });
@@ -26,6 +33,7 @@ const tabLabels: Record<DrawerTab, string> = {
 	deployments: "Deployments",
 	variables: "Variables",
 	domains: "Domains",
+	settings: "Settings",
 };
 
 const ServiceDrawerMessage = UiSchema.TaggedEnum({
@@ -34,7 +42,7 @@ const ServiceDrawerMessage = UiSchema.TaggedEnum({
 	SelectedTab: { tab: DrawerTab },
 	ClickedRedeploy: { serviceId: Schema.String },
 	ClickedCancel: { deploymentId: Schema.String },
-	SavedVariables: {},
+	ClickedRawEditor: {},
 });
 
 const ServiceDrawerEvents = UiSchema.TaggedEnum({
@@ -55,8 +63,8 @@ function getShown(
 function getTabs({ kind, port }: Service): ReadonlyArray<DrawerTab> {
 	if (kind === "database") return ["deployments"];
 	return port === null
-		? ["deployments", "variables"]
-		: ["deployments", "variables", "domains"];
+		? ["deployments", "variables", "settings"]
+		: ["deployments", "variables", "domains", "settings"];
 }
 
 const ServiceDrawerNoDeps = Html.component({
@@ -66,7 +74,11 @@ const ServiceDrawerNoDeps = Html.component({
 		selectedServiceId: Schema.NullOr(Schema.String),
 		isPreview: Schema.Boolean,
 	}),
-	model: Schema.Struct({ isFolded: Schema.Boolean, tab: DrawerTab }),
+	model: Schema.Struct({
+		isFolded: Schema.Boolean,
+		tab: DrawerTab,
+		isRawEditor: Schema.Boolean,
+	}),
 	message: ServiceDrawerMessage,
 	events: ServiceDrawerEvents,
 	queries: {
@@ -83,7 +95,11 @@ const ServiceDrawerNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ isFolded: false, tab: "deployments" as const }),
+	init: () => ({
+		isFolded: false,
+		tab: "deployments" as const,
+		isRawEditor: false,
+	}),
 	update: {
 		ClickedFold: ($) => $.evolve({ isFolded: (isFolded) => !isFolded }),
 		ClickedService: ($, { serviceId }) =>
@@ -102,7 +118,11 @@ const ServiceDrawerNoDeps = Html.component({
 					}),
 				),
 			),
-		SavedVariables: ($) => $.evolve({ tab: "deployments" as const }),
+		ClickedRawEditor: ($) =>
+			$.evolve({
+				isRawEditor: (isRawEditor) => !isRawEditor,
+				isFolded: false,
+			}),
 	},
 	view: (h, model) => {
 		const { services, selectedServiceId, isPreview } = h.props;
@@ -167,15 +187,13 @@ const ServiceDrawerNoDeps = Html.component({
 
 		const deployment = shown.deployment;
 		const tabs = getTabs(shown);
+		const tab = tabs.includes(model.tab) ? model.tab : "deployments";
 		const domain = shown.domains.find(({ status }) => status === "live");
 
 		return DrawerTabs(h, {
 			props: {
-				value: tabs.includes(model.tab) ? model.tab : "deployments",
-				tabs: tabs.map((value) => ({
-					value,
-					keepMounted: value === "variables",
-				})),
+				value: tab,
+				tabs: tabs.map((value) => ({ value })),
 			},
 			onEmit: {
 				Selected: ({ value }) =>
@@ -184,7 +202,7 @@ const ServiceDrawerNoDeps = Html.component({
 			view: (parts) =>
 				parts
 					.root(h.section.class("drawer", isFolded && "folded"))
-					.attr("aria-label", shown.name)
+					.attrs({ "aria-label": shown.name, "data-tab": tab })
 					.children(
 						h.div.class("drawer-bar").children(
 							h.h2(Icon(h, { icon: serviceIcons[shown.kind] }), shown.name),
@@ -198,14 +216,27 @@ const ServiceDrawerNoDeps = Html.component({
 									),
 								),
 							h.div.class("drawer-actions").children(
+								tab === "variables" &&
+									Button(h, {
+										variant: "ghost",
+										size: "sm",
+										onPress: ServiceDrawerMessage.ClickedRawEditor(),
+									}).children(model.isRawEditor ? "List" : "Raw editor"),
 								domain !== undefined &&
 									ButtonLink(h, {
 										href: `https://${domain.name}`,
 										variant: "outline",
 										size: "sm",
 									})
-										.attrs({ target: "_blank", rel: "noreferrer" })
-										.children("Open site", Icon(h, { icon: ArrowUpRight })),
+										.attrs({
+											target: "_blank",
+											rel: "noreferrer",
+											"aria-label": "Open site",
+										})
+										.children(
+											h.span("Open site"),
+											Icon(h, { icon: ArrowUpRight }),
+										),
 								!isDeploying(shown) &&
 									Button(h, {
 										variant: "outline",
@@ -239,12 +270,21 @@ const ServiceDrawerNoDeps = Html.component({
 								),
 								tabs.includes("variables") &&
 									parts.panel({ element: h.div, value: "variables" })?.children(
-										VariablesForm(h, {
-											key: `variables-${shown.id}`,
-											props: { serviceId: shown.id },
-											onEmit: {
-												Saved: () => ServiceDrawerMessage.SavedVariables(),
-											},
+										model.isRawEditor
+											? RawVariables(h, {
+													key: `raw-variables-${shown.id}`,
+													props: { serviceId: shown.id },
+												})
+											: Variables(h, {
+													key: `variables-${shown.id}`,
+													props: { serviceId: shown.id },
+												}),
+									),
+								tabs.includes("settings") &&
+									parts.panel({ element: h.div, value: "settings" })?.children(
+										SettingsForm(h, {
+											key: `settings-${shown.id}`,
+											props: { service: shown },
 										}),
 									),
 								tabs.includes("domains") &&

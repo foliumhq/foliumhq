@@ -52,6 +52,12 @@ export const ServiceSettings = Schema.Struct({
 });
 export type ServiceSettings = typeof ServiceSettings.Type;
 
+export const Variable = Schema.Struct({
+	name: Schema.String,
+	value: Schema.String,
+});
+export type Variable = typeof Variable.Type;
+
 export const Service = Schema.Struct({
 	id: Schema.String,
 	importId: Schema.NullOr(Schema.String),
@@ -199,6 +205,11 @@ export class ProjectsRpc extends RpcGroup.make(
 	LiveRpc.query("Variables", {
 		payload: { serviceId: Schema.String },
 		success: Schema.String,
+		error: NotFound,
+	}),
+	LiveRpc.query("VariableList", {
+		payload: { serviceId: Schema.String },
+		success: Schema.Array(Variable),
 		error: NotFound,
 	}),
 	Rpc.make("SetVariables", {

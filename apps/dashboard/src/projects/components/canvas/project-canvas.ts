@@ -17,8 +17,8 @@ import { MoveService } from "../../commands/move-service";
 import { RemoveImport } from "../../commands/remove-import";
 import { SetPlacement } from "../../commands/set-placement";
 import { WatchProject } from "../../queries/watch-project";
-import { ServiceDrawer } from "../service-drawer";
 import { ProjectMenu } from "../project-menu";
+import { ServiceDrawer } from "../service-drawer";
 import { WorkspaceNotice } from "../workspace-notice";
 import { CanvasBar, ExpandRef } from "./canvas-bar";
 import {

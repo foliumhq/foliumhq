@@ -327,7 +327,17 @@ export const demoState: DemoState = {
 			error: null,
 		},
 	],
-	variables: new Map(),
+	variables: new Map([
+		[
+			"storefront-api",
+			[
+				"DATABASE_URL=postgres://store@postgres:5432/store",
+				"REDIS_URL=redis://redis:6379",
+				"SESSION_SECRET=9f2c1e7a4b60d3",
+				"LOG_LEVEL=info",
+			].join("\n"),
+		],
+	]),
 	logs: new Map(),
 	deploymentCount: 0,
 };

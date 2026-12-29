@@ -1,0 +1,224 @@
+import { Variable } from "@foliumhq/api/project";
+import { Button, buttonVariants } from "@foliumhq/ui/components/button";
+import { Icon } from "@foliumhq/ui/components/icon";
+import { Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { Command, Component, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Plus } from "lucide";
+import { CopyText } from "#components/copy-text";
+import { EditVariables } from "../commands/edit-variables";
+import { WatchVariableList } from "../queries/watch-variable-list";
+
+const UNREACHABLE = "Couldn’t reach Folium. Try again.";
+
+const VariablesMessage = UiSchema.TaggedEnum({
+	ClickedVariable: { name: Schema.String },
+	ClickedNew: {},
+	UpdatedDraft: { name: Schema.String, value: Schema.String },
+	SubmittedVariable: {
+		name: Schema.String,
+		value: Schema.String,
+		replaces: Schema.NullOr(Schema.String),
+	},
+	ClickedRemove: { name: Schema.String },
+	SucceededEditVariables: { selected: Schema.NullOr(Schema.String) },
+	FailedEditVariables: { reason: Schema.String },
+	ClickedCopy: { value: Schema.String },
+	CompletedCopy: { isCopied: Schema.Boolean },
+});
+
+const VariablesNoDeps = Html.component({
+	name: "Variables",
+	props: Schema.Struct({ serviceId: Schema.String }),
+	model: Schema.Struct({
+		selected: Schema.NullOr(Schema.String),
+		draft: Schema.NullOr(Variable),
+		isCopied: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: VariablesMessage,
+	queries: {
+		variables: {
+			query: WatchVariableList,
+			args: ({ props }) => ({ serviceId: props.serviceId }),
+		},
+	},
+}).make({
+	init: () => ({
+		selected: null,
+		draft: null,
+		isCopied: false,
+		error: null,
+	}),
+	update: ($, message) => {
+		const edit = (
+			set: Record<string, string>,
+			remove: ReadonlyArray<string>,
+			selected: string | null,
+		) =>
+			$.evolve({ error: null }).run(
+				EditVariables.make({
+					serviceId: $.props.serviceId,
+					set,
+					remove,
+				}).pipe(
+					Command.match({
+						onSuccess: () =>
+							VariablesMessage.SucceededEditVariables({ selected }),
+						onFailure: (error) =>
+							VariablesMessage.FailedEditVariables({
+								reason:
+									error._tag === "Unavailable" ? error.message : UNREACHABLE,
+							}),
+					}),
+				),
+			);
+
+		const select = (selected: string | null) => ({
+			selected,
+			draft: null,
+			isCopied: false,
+			error: null,
+		});
+
+		return VariablesMessage.match(message, {
+			ClickedVariable: ({ name }) => select(name),
+			ClickedNew: () => select(null),
+			UpdatedDraft: (draft) =>
+				$.evolve({ draft, isCopied: false, error: null }),
+			SubmittedVariable: ({ name, value, replaces }) =>
+				edit(
+					{ [name]: value },
+					replaces === null || replaces === name ? [] : [replaces],
+					name,
+				),
+			ClickedRemove: ({ name }) => edit({}, [name], null),
+			SucceededEditVariables: ({ selected }) => select(selected),
+			FailedEditVariables: ({ reason }) => $.evolve({ error: reason }),
+			ClickedCopy: ({ value }) =>
+				$.run(
+					CopyText.make({ text: value }).pipe(
+						Command.map((isCopied) =>
+							VariablesMessage.CompletedCopy({ isCopied }),
+						),
+					),
+				),
+			CompletedCopy: ({ isCopied }) => $.evolve({ isCopied }),
+		});
+	},
+	view: (h, { selected, draft, isCopied, error }) => {
+		if (AsyncResult.isFailure(h.queries.variables)) {
+			return h.p
+				.class("drawer-pane form-error")
+				.attr("role", "alert")
+				.children(UNREACHABLE);
+		}
+		if (!AsyncResult.isSuccess(h.queries.variables))
+			return h.div.class("drawer-split");
+
+		const variables = h.queries.variables.value;
+		const saved = variables.find(({ name }) => name === selected);
+		const { name, value } = draft ?? saved ?? { name: "", value: "" };
+		const hasChanges =
+			draft !== null &&
+			(saved === undefined || name !== saved.name || value !== saved.value);
+		const isSaving = h.isRunning(EditVariables);
+
+		return h.div.class("drawer-split").children(
+			h.div
+				.class("drawer-items")
+				.attrs({ role: "group", "aria-label": "Variables" })
+				.children(
+					variables.map((variable) =>
+						h.button
+							.key(variable.name)
+							.attrs({
+								type: "button",
+								"aria-current": variable === saved ? "true" : undefined,
+							})
+							.on(
+								"click",
+								VariablesMessage.ClickedVariable({ name: variable.name }),
+							)
+							.children(h.code(variable.name)),
+					),
+					h.button
+						.attrs({
+							type: "button",
+							"aria-current": saved === undefined ? "true" : undefined,
+						})
+						.on("click", VariablesMessage.ClickedNew())
+						.children(Icon(h, { icon: Plus }), "New variable"),
+				),
+			h.form
+				.key(saved === undefined ? "new" : `saved-${saved.name}`)
+				.class("drawer-pane")
+				.on(
+					"submit",
+					VariablesMessage.SubmittedVariable({
+						name,
+						value,
+						replaces: saved === undefined ? null : saved.name,
+					}),
+				)
+				.children(
+					h.label.children(
+						"Name",
+						h.input
+							.attrs({
+								required: "",
+								pattern: "[A-Za-z_][A-Za-z0-9_]*",
+								placeholder: "NAME",
+								autocomplete: "off",
+								autocapitalize: "off",
+								spellcheck: "false",
+							})
+							.value(name)
+							.on("input", ({ value: typed }) =>
+								VariablesMessage.UpdatedDraft({ name: typed, value }),
+							),
+					),
+					h.label.children(
+						"Value",
+						h.textarea
+							.attrs({
+								autocomplete: "off",
+								autocapitalize: "off",
+								spellcheck: "false",
+							})
+							.value(value)
+							.on("input", ({ value: typed }) =>
+								VariablesMessage.UpdatedDraft({ name, value: typed }),
+							),
+					),
+					h.div.class("drawer-pane-actions").children(
+						h.button
+							.class(buttonVariants({ size: "sm" }))
+							.attr("type", "submit")
+							.disabled(!hasChanges || isSaving)
+							.children("Save and redeploy"),
+						saved !== undefined &&
+							Button(h, {
+								variant: "ghost",
+								size: "sm",
+								onPress: VariablesMessage.ClickedCopy({ value: saved.value }),
+							}).children(isCopied ? "Copied" : "Copy"),
+						saved !== undefined &&
+							Button(h, {
+								variant: "ghost",
+								size: "sm",
+								disabled: isSaving,
+								onPress: VariablesMessage.ClickedRemove({ name: saved.name }),
+							}).children("Remove"),
+						error !== null &&
+							h.p.class("form-error").attr("role", "alert").children(error),
+					),
+				),
+		);
+	},
+});
+
+export const Variables = VariablesNoDeps.pipe(
+	Component.provide([WatchVariableList.layer, EditVariables.layer]),
+);

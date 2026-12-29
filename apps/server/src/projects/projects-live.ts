@@ -15,6 +15,7 @@ import { createProject } from "./create-project";
 import { deployRepo } from "./deploy-repo";
 import { editVariables } from "./edit-variables";
 import { checkMember, findProject, findService } from "./find-owned";
+import { parseVariables } from "./parse-variables";
 import { readProjects } from "./read-projects";
 import { saveSettings } from "./save-settings";
 import { saveVariables } from "./save-variables";
@@ -132,6 +133,13 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
 		const { variables } = yield* findService(serviceId);
 		return variables;
+	}),
+	VariableList: Effect.fn("VariableList")(function* ({ serviceId }) {
+		const { variables } = yield* findService(serviceId);
+		return Object.entries(parseVariables(variables)).map(([name, value]) => ({
+			name,
+			value,
+		}));
 	}),
 	SetVariables: Effect.fn("SetVariables")(function* ({ serviceId, variables }) {
 		return yield* saveVariables(yield* findService(serviceId), variables);
