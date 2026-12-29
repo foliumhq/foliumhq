@@ -108,7 +108,7 @@ Once your Postgres database is running outside of Folium (with `BOAT_API_KEY` an
 2. Deploy `foliumhq/foliumhq` as a service inside Folium (its root `Dockerfile` is detected automatically). Attach your domain (such as `folium.example.com`), and set the same environment variables without `API_URL` and with `PUBLIC_URL=https://folium.example.com`. If step 1 used another `PUBLIC_URL`, change the callback, setup and webhook URLs of your GitHub App to the new domain, or sign-in fails.
 3. Once Folium is live on your domain, update `FOLIUM_URL` in `/etc/folium/env` on the server to `https://folium.example.com`, run `systemctl restart foliumd`, and stop the manual container from step 1.
 
-From that point on, **Redeploy** updates Folium. Deploy your own fork, added from GitHub, and every push to it does too. Keep Folium's Postgres database outside of Folium; if a bad deploy ever breaks Folium itself, repeating step 1 brings it back.
+From that point on, **Redeploy** updates Folium. Deploy your own fork, added from GitHub, and every push to it does too. Builds, imports, and domains that were running continue on the new version; any built images still on the old container's disk in `IMAGES_PATH` are rebuilt from the same commit when a server asks for them. Keep Folium's Postgres database outside of Folium; if a bad deploy ever breaks Folium itself, repeating step 1 brings it back.
 
 ## Connect the CLI
 

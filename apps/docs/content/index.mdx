@@ -19,7 +19,7 @@ Your apps and databases run in Docker on your own machines with the `unless-stop
 
 Caddy runs on your server with its last saved configuration (`--resume`). Custom domains keep serving HTTPS directly from ports 80 and 443, and sites with a free Folium address keep serving through the local `cloudflared` tunnel container.
 
-While Folium is unreachable, you cannot trigger new deploys, change variables, or see updated status in the dashboard. Once Folium comes back, `foliumd` reconnects automatically every two seconds.
+While Folium is unreachable, you cannot trigger new deploys, change variables, or see updated status in the dashboard. Once Folium comes back, `foliumd` reconnects automatically every two seconds, and builds, repo imports, and domain setups that were in progress continue by themselves.
 
 ## Current status
 
