@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@import "@foliumhq/ui/tokens.css";
+@import "fumadocs-ui/css/shadcn.css";
+@import "fumadocs-ui/css/preset.css";
+
+:root {
+	--popover: var(--panel);
+	--popover-foreground: var(--foreground);
+	--sidebar: var(--background);
+	--sidebar-foreground: var(--foreground);
+	--sidebar-border: var(--border);
+	--sidebar-accent: var(--accent);
+	--sidebar-accent-foreground: var(--accent-foreground);
+	--sidebar-ring: var(--ring);
+	--sidebar-primary-foreground: var(--primary-foreground);
+}
+
+@theme inline {
+	--font-sans: Inter, Arial, sans-serif;
+}

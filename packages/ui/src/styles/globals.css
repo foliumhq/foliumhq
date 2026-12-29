@@ -1,38 +1,6 @@
 @import "tailwindcss";
+@import "./tokens.css";
 @source "../";
-
-@font-face {
-	font-family: Inter;
-	src: url("../assets/inter-latin.woff2") format("woff2");
-	font-weight: 100 900;
-	font-display: swap;
-}
-
-:root {
-	color-scheme: dark;
-	--radius: 0.5rem;
-	--background: #0d0d0d;
-	--foreground: #f5f5f2;
-	--card: #1c1c1b;
-	--card-foreground: #f1f1ef;
-	--panel: #151515;
-	--surface: #101010;
-	--primary: #f5f5f2;
-	--primary-foreground: #151515;
-	--secondary: #282826;
-	--secondary-foreground: #cbcbc7;
-	--muted: #1d1d1c;
-	--muted-foreground: #a9a9a5;
-	--accent: #252524;
-	--accent-foreground: #ffffff;
-	--border: #ffffff1f;
-	--input: #393938;
-	--ring: #e7e7e4;
-	--success: #82ba94;
-	--warning: #f1bd7f;
-	--destructive: #e08a7d;
-	--ease-spring: cubic-bezier(0.22, 0.75, 0.21, 1);
-}
 
 @theme {
 	--breakpoint-*: initial;

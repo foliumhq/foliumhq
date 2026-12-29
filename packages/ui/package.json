@@ -5,6 +5,7 @@
 	"type": "module",
 	"exports": {
 		"./globals.css": "./src/styles/globals.css",
+		"./tokens.css": "./src/styles/tokens.css",
 		"./assets/*": "./src/assets/*",
 		"./components/*": "./src/components/*.ts",
 		"./flow/*": "./src/flow/*.ts",
