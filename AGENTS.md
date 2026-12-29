@@ -1,6 +1,6 @@
 # Folium
 
-Folium deploys apps to servers you already own. A project is a canvas: you see your services, where they run and how they connect, and you change them there. It's early, and the workspace still runs on demo data.
+Folium deploys apps to servers you already own. A project is a canvas: you see your services, where they run and how they connect, and you change them there. The live app and `folium` CLI deploy real repos, databases and images to your servers; the landing page demo runs on in-memory data.
 
 ## What we never trade away
 
