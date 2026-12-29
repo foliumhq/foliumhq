@@ -141,10 +141,6 @@ export const findApps = (
 				? null
 				: getServerCommand(folder, installed, manager === "bun");
 		const isStatic = !hasStart && serverCommand === null;
-		const doesRailpackKnowOutput =
-			isRoot &&
-			framework?.dependency === "vite" &&
-			scripts.build?.includes("vite build");
 		const build = run("build");
 		const usesAdapterAuto = installed["@sveltejs/adapter-auto"] !== undefined;
 		const app: App = {
@@ -158,10 +154,9 @@ export const findApps = (
 						? `GCP_BUILDPACKS=1 ${build}`
 						: build,
 				startCommand: run("start") ?? serverCommand,
-				outputDirectory:
-					isStatic && !doesRailpackKnowOutput
-						? [directory, staticOutput ?? "dist"].filter(Boolean).join("/")
-						: null,
+				outputDirectory: isStatic
+					? [directory, staticOutput ?? "dist"].filter(Boolean).join("/")
+					: null,
 			},
 		};
 		return [app];

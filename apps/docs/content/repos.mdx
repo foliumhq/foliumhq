@@ -48,7 +48,7 @@ A package becomes a deployable service only if it has a `start` script, or if it
 A `site` with no `start` script runs like this:
 
 - **Nuxt, SvelteKit, TanStack Start and Astro with `@astrojs/node`** start the server their build makes.
-- **Everything else** is served as static files from `<folder>/dist`. SvelteKit with `adapter-static` uses `build`, and `nuxt generate` uses `.output/public`.
+- **Everything else** is served as static files from `<folder>/dist`, so set your framework's output folder to `dist`. SvelteKit with `adapter-static` uses `build`, and `nuxt generate` uses `.output/public`.
 
 If Folium guesses wrong, set a [start command](#start-command-and-health-check).
 
