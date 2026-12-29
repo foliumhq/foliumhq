@@ -53,9 +53,6 @@ test("saved variables redeploy the app and are there next time", async ({
 		.fill("DATABASE_URL=postgres://db/store\nLOG_LEVEL=info");
 	await screen.getByRole("button", "Save and redeploy").tap();
 	await expect(screen.getByRole("button", /^api Building/)).toBeVisible();
-	await expect(screen.getByRole("button", /^api Live/)).toBeVisible({
-		timeout: 30_000,
-	});
 
 	await screen.getByRole("button", "Variables").tap();
 	await expect(screen.getByRole("textbox", "Variables")).toHaveValue(

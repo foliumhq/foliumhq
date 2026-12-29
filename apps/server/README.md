@@ -20,7 +20,7 @@ Servers download the daemon from here, so build it first: `cargo build --release
 The `Dockerfile` at the root of the repo builds one image with the API, the dashboard and the daemon, on port 3000. It runs on any machine with Docker, and Folium can deploy it like any other repo:
 
 1. Start the image by hand on the server with `API_URL=http://localhost:3000`, and add that server from the dashboard
-2. Deploy the Folium repo, paste its variables, and give it a domain
+2. Deploy the Folium repo and give it a domain. Paste the same variables without `API_URL`, and with `PUBLIC_URL` set to that domain
 3. Set `FOLIUM_URL` in `/etc/folium/env` to that domain, restart `foliumd`, and stop the copy you started
 
 From then on, Redeploy updates Folium. The old version serves until the new one opens its port, which it does only after its migrations. Both use the same database for a moment, so a migration can't remove what the old version still reads.

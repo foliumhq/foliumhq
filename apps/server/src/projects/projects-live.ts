@@ -3,10 +3,10 @@ import { ProjectsRpc } from "@foliumhq/api/project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { asc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { imports, servers } from "../db/deploy-tables";
+import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
@@ -188,6 +188,17 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.update(services)
 			.set({ variables })
 			.where(eq(services.id, serviceId));
+		const building = yield* db
+			.select()
+			.from(deployments)
+			.where(
+				and(
+					eq(deployments.serviceId, serviceId),
+					eq(deployments.status, "running"),
+					isNull(deployments.image),
+				),
+			);
+		if (building.length > 0) return;
 		yield* startDeployment(serviceId);
 	}),
 	MoveService: Effect.fn("MoveService")(function* ({ serviceId, position }) {

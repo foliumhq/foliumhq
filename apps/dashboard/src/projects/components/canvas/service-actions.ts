@@ -3,6 +3,7 @@ import { Button } from "@foliumhq/ui/components/button";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import type { Html } from "effect/ui/html";
+import { isDeploying } from "#domain/projects/service-status";
 
 export type ServiceActionsProps<M> = {
 	service: Service;
@@ -43,18 +44,20 @@ export function ServiceActions<M>(
 				})
 					.attrs({ target: "_blank", rel: "noreferrer" })
 					.children("Open site"),
-			Button(h, {
-				variant: "outline",
-				size: "sm",
-				onPress: onRedeploy,
-			}).children("Redeploy"),
+			!isDeploying(service) &&
+				Button(h, {
+					variant: "outline",
+					size: "sm",
+					onPress: onRedeploy,
+				}).children("Redeploy"),
 			service.kind !== "database" &&
 				Button(h, {
 					variant: "outline",
 					size: "sm",
 					onPress: onOpenVariables,
 				}).children("Variables"),
-			service.port !== null &&
+			!isDeploying(service) &&
+				service.port !== null &&
 				service.kind !== "database" &&
 				Button(h, {
 					variant: hasOwnDomain ? "outline" : "default",

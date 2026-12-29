@@ -128,7 +128,7 @@ export function ServiceCanvas<M>(
 			selected !== undefined &&
 			selectedNode !== undefined &&
 			selected.deployment !== null &&
-			!isDeploying(selected) &&
+			(selected.kind !== "database" || !isDeploying(selected)) &&
 			ServiceActions(h, {
 				service: selected,
 				node: selectedNode,
