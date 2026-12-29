@@ -59,6 +59,11 @@ const MAX_PACKAGES = 50;
 const isPackageJson = (path: string) =>
 	/^([^/]+\/){0,3}package\.json$/.test(path) && !path.includes("node_modules");
 
+const cannotOpen = (repo: string) =>
+	new RepoUnreadable({
+		message: `Couldn’t open ${repo}. If it’s private, add it from GitHub first`,
+	});
+
 const explainAs =
 	(message: string) =>
 	<A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -194,9 +199,7 @@ const make = Effect.gen(function* () {
 		if (Option.isSome(row) && !row.value.private) {
 			return { row: row.value, token: serverToken };
 		}
-		return yield* new RepoUnreadable({
-			message: `Couldn’t open ${repo}. If it’s private, add it from GitHub first`,
-		});
+		return yield* cannotOpen(repo);
 	});
 
 	const readRepo = Effect.fn("GitHub.readRepo")(function* (
@@ -256,14 +259,14 @@ const make = Effect.gen(function* () {
 			repoId ?? (yield* client.get(`/repos/${repo}`, RepoRow, serverToken)).id;
 		const repoToken = yield* client.getRepoToken(id);
 		const token = Option.orElse(repoToken, () => serverToken);
-		const row = yield* client.get(`/repositories/${id}`, RepoRow, token);
+		const found = yield* client
+			.get(`/repositories/${id}`, RepoRow, token)
+			.pipe(noneIfRefused);
+		if (Option.isNone(found)) return yield* cannotOpen(repo);
+		const { value: row } = found;
 		const deploysOnPush = Option.isSome(repoToken);
 		if (!row.private) return { row, token, deploysOnPush };
-		if (Option.isNone(repoToken)) {
-			return yield* new RepoUnreadable({
-				message: `${row.full_name} is private. Add it from GitHub first`,
-			});
-		}
+		if (!deploysOnPush) return yield* cannotOpen(repo);
 		if (!(yield* client.canRead(userId, id, repoToken))) {
 			return yield* new RepoUnreadable({
 				message: `Your GitHub account can’t read ${row.full_name}`,
