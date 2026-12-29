@@ -3,17 +3,26 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "bun --hot src/main.ts",
+		"dev": "docker compose up -d --wait && bun --env-file=.env.development --env-file=.env.local --hot src/main.ts",
+		"daemon:protocol": "bun src/daemon/write-protocol.ts",
+		"db:generate": "drizzle-kit generate",
 		"build": "bun build src/main.ts --target bun --outdir dist",
-		"start": "bun dist/main.js",
+		"start": "NODE_ENV=production bun dist/main.js",
 		"test": "bun test --pass-with-no-tests",
 		"check-types": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {
+		"@distilled.cloud/boat-dev": "1.0.0-rc.23",
 		"@effect/platform-bun": "catalog:",
+		"@effect/sql-pg": "catalog:",
+		"@foliumhq/api": "workspace:*",
+		"@foliumhq/live": "workspace:*",
+		"better-auth": "1.7.32",
+		"drizzle-orm": "1.0.0-rc.6",
 		"effect": "catalog:"
 	},
 	"devDependencies": {
-		"@foliumhq/config": "workspace:*"
+		"@foliumhq/config": "workspace:*",
+		"drizzle-kit": "1.0.0-rc.6"
 	}
 }

@@ -57,3 +57,8 @@ temp
 !/CLAUDE.md
 !/README.md
 !/packages/ui/README.md
+!/packages/api/README.md
+!/packages/live/README.md
+
+apps/server/images
+!/apps/server/README.md

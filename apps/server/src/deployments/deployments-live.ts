@@ -1,0 +1,90 @@
+import { CurrentUser } from "@foliumhq/api/auth";
+import { DeploymentLogsRpc, DeploymentsRpc } from "@foliumhq/api/deployment";
+import { NotFound } from "@foliumhq/api/not-found";
+import { Live, Reader, Writer } from "@foliumhq/live/live";
+import * as LiveHandlers from "@foliumhq/live/live-handlers";
+import { and, asc, eq, getTableColumns, gt } from "drizzle-orm";
+import { DateTime, Effect, Option, Stream } from "effect";
+import { members } from "../db/auth-tables";
+import { deploymentLogs, deployments } from "../db/deploy-tables";
+import { projects, services } from "../db/project-tables";
+import { findService } from "../projects/find-owned";
+import { startDeployment } from "./start-deployment";
+
+const findDeployment = Effect.fn("findDeployment")(function* (id: string) {
+	const db = yield* Reader;
+	const user = yield* CurrentUser;
+	const [deployment] = yield* db
+		.select(getTableColumns(deployments))
+		.from(deployments)
+		.innerJoin(services, eq(services.id, deployments.serviceId))
+		.innerJoin(projects, eq(projects.id, services.projectId))
+		.innerJoin(members, eq(members.organizationId, projects.organizationId))
+		.where(and(eq(deployments.id, id), eq(members.userId, user.id)));
+	if (deployment === undefined) {
+		return yield* new NotFound({ entity: "deployment", id });
+	}
+	return deployment;
+});
+
+export const DeploymentsLive = LiveHandlers.toLayer(DeploymentsRpc)({
+	Redeploy: Effect.fn("Redeploy")(function* ({ serviceId }) {
+		yield* findService(serviceId);
+		yield* startDeployment(serviceId);
+	}),
+	CancelDeployment: Effect.fn("CancelDeployment")(function* ({ deploymentId }) {
+		const db = yield* Writer;
+		const { status } = yield* findDeployment(deploymentId);
+		if (status !== "running") return;
+		yield* db
+			.update(deployments)
+			.set({ status: "cancelled" })
+			.where(eq(deployments.id, deploymentId));
+	}),
+});
+
+const PAGE_SIZE = 500;
+
+export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
+	Effect.gen(function* () {
+		const live = yield* Live;
+
+		const readPage = Effect.fnUntraced(function* (id: string, after: number) {
+			const db = yield* Reader;
+			const { status } = yield* findDeployment(id);
+			const rows = yield* db
+				.select()
+				.from(deploymentLogs)
+				.where(
+					and(
+						eq(deploymentLogs.deploymentId, id),
+						gt(deploymentLogs.line, after),
+					),
+				)
+				.orderBy(asc(deploymentLogs.line))
+				.limit(PAGE_SIZE);
+			const lines = rows.map((row) => ({
+				...row,
+				at: DateTime.fromDateUnsafe(row.at),
+			}));
+			return { lines, isRunning: status === "running" };
+		});
+
+		return {
+			DeploymentLogs: ({ deploymentId }) =>
+				Stream.paginate(-1, (after) =>
+					live.read(readPage(deploymentId, after)).pipe(
+						Effect.map(({ lines, isRunning }) => {
+							const next = lines.at(-1)?.line ?? Math.max(after, 0);
+							const hasMore = isRunning || lines.length === PAGE_SIZE;
+							return [
+								lines,
+								hasMore ? Option.some(next) : Option.none<number>(),
+							] as const;
+						}),
+						Effect.delay(after < 0 ? 0 : "300 millis"),
+					),
+				),
+		};
+	}),
+);

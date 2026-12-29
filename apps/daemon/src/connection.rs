@@ -1,0 +1,105 @@
+use std::{collections::HashMap, time::Duration};
+
+use bollard::Docker;
+use futures_util::{SinkExt, StreamExt};
+use sysinfo::System;
+use tokio::{
+    sync::{
+        mpsc::{self, UnboundedSender},
+        watch,
+    },
+    task::{AbortHandle, JoinSet, spawn_blocking},
+    time::interval,
+};
+use tokio_tungstenite::{
+    connect_async,
+    tungstenite::{Message, client::IntoClientRequest},
+};
+
+use crate::{
+    Result, containers,
+    folium::Folium,
+    protocol::{ProtocolDesired, Report},
+};
+
+fn get_load(system: &mut System) -> Report {
+    system.refresh_memory();
+    let free_percent = system.available_memory() * 100 / system.total_memory().max(1);
+    Report::Load {
+        free_percent: free_percent as i64,
+    }
+}
+
+fn get_public_address() -> Option<String> {
+    let mut response = ureq::get("https://1.1.1.1/cdn-cgi/trace").call().ok()?;
+    let trace = response.body_mut().read_to_string().ok()?;
+    let address = trace.lines().find_map(|line| line.strip_prefix("ip="));
+    address.map(String::from)
+}
+
+async fn report_address(reports: UnboundedSender<Report>) {
+    let mut every = interval(Duration::from_secs(600));
+    loop {
+        every.tick().await;
+        if let Ok(Some(address)) = spawn_blocking(get_public_address).await {
+            let _ = reports.send(Report::Address { address });
+        }
+    }
+}
+
+pub async fn run(folium: &Folium) -> Result<()> {
+    let address = folium.url.replacen("http", "ws", 1) + "/api/daemon/socket";
+    let mut request = address.into_client_request()?;
+    let authorization = format!("Bearer {}", folium.credential).parse()?;
+    request.headers_mut().insert("authorization", authorization);
+
+    let (socket, _) = connect_async(request).await?;
+    let (mut writer, mut reader) = socket.split();
+    let docker = Docker::connect_with_local_defaults()?;
+    let (reports, mut outbox) = mpsc::unbounded_channel();
+    let mut latest: Option<watch::Sender<ProtocolDesired>> = None;
+    let mut tasks = JoinSet::new();
+    let mut deploys: HashMap<String, AbortHandle> = HashMap::new();
+    let mut system = System::new().map_err(|error| error.to_string())?;
+    tasks.spawn(report_address(reports.clone()));
+    let mut load = interval(Duration::from_secs(10));
+
+    loop {
+        tokio::select! {
+            _ = load.tick() => {
+                reports.send(get_load(&mut system))?;
+            }
+            Some(report) = outbox.recv() => {
+                let message = serde_json::to_string(&report)?;
+                writer.send(Message::text(message)).await?;
+            }
+            message = reader.next() => match message {
+                Some(Ok(Message::Text(text))) => {
+                    let desired: ProtocolDesired = serde_json::from_str(&text)?;
+                    deploys.retain(|id, deploy| {
+                        let is_wanted = desired.workloads.iter().any(|workload| workload.deployment_id == *id);
+                        if !is_wanted {
+                            deploy.abort();
+                        }
+                        is_wanted
+                    });
+                    if let Some(latest) = &latest {
+                        latest.send_replace(desired.clone());
+                    } else {
+                        let (sender, receiver) = watch::channel(desired.clone());
+                        tasks.spawn(containers::keep_applied(docker.clone(), receiver, reports.clone()));
+                        latest = Some(sender);
+                    }
+                    for workload in desired.workloads {
+                        deploys.entry(workload.deployment_id.clone()).or_insert_with(|| {
+                            tasks.spawn(containers::deploy(docker.clone(), folium.clone(), workload, reports.clone()))
+                        });
+                    }
+                }
+                Some(Ok(_)) => {}
+                Some(Err(error)) => return Err(error.into()),
+                None => return Err("Folium closed the connection".into()),
+            }
+        }
+    }
+}

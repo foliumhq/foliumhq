@@ -8,5 +8,11 @@ export default defineConfig({
 		port: Number(process.env.PORT ?? 3002),
 		strictPort: true,
 		allowedHosts: [".ts.net"],
+		proxy: Object.fromEntries(
+			["/api", "/rpc", "/install"].map((path) => [
+				path,
+				{ target: process.env.API_URL ?? "http://localhost:3000", ws: true },
+			]),
+		),
 	},
 });

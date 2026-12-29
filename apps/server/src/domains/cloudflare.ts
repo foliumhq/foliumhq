@@ -1,0 +1,134 @@
+import { Context, Data, Effect, Layer, Option, Schema } from "effect";
+import {
+	HttpClient,
+	HttpClientRequest,
+	HttpClientResponse,
+	type HttpMethod,
+} from "effect/http";
+import { ServerConfig } from "../config";
+
+class CloudflareMissing extends Data.TaggedError("CloudflareMissing")<{
+	readonly message: string;
+}> {}
+
+const Zone = Schema.Struct({
+	id: Schema.String,
+	account: Schema.Struct({ id: Schema.String }),
+});
+const Item = Schema.Struct({ id: Schema.String });
+
+const make = Effect.gen(function* () {
+	const http = (yield* HttpClient.HttpClient).pipe(
+		HttpClient.filterStatusOk,
+		HttpClient.retryTransient({ times: 3 }),
+	);
+	const { apps } = yield* ServerConfig;
+
+	const call = Effect.fnUntraced(function* <A>(
+		method: HttpMethod.HttpMethod,
+		path: string,
+		schema: Schema.Codec<A, unknown>,
+		body?: unknown,
+	) {
+		if (Option.isNone(apps)) {
+			return yield* new CloudflareMissing({
+				message: "Set APPS_DOMAIN and CLOUDFLARE_API_TOKEN",
+			});
+		}
+		const request = HttpClientRequest.make(method)(
+			`https://api.cloudflare.com/client/v4${path}`,
+		).pipe(
+			HttpClientRequest.bearerToken(apps.value.cloudflareToken),
+			body === undefined
+				? (request) => request
+				: HttpClientRequest.bodyJsonUnsafe(body),
+		);
+		const { result } = yield* http
+			.execute(request)
+			.pipe(
+				Effect.flatMap(
+					HttpClientResponse.schemaBodyJson(Schema.Struct({ result: schema })),
+				),
+				Effect.scoped,
+				Effect.timeout("15 seconds"),
+			);
+		return result;
+	});
+
+	const findZone = Effect.fnUntraced(function* () {
+		const domain = Option.map(apps, (value) => value.domain);
+		const query = new URLSearchParams({
+			name: Option.getOrElse(domain, () => ""),
+		});
+		const [zone] = yield* call(
+			"GET",
+			`/zones?${query.toString()}`,
+			Schema.Array(Zone),
+		);
+		if (zone === undefined) {
+			return yield* new CloudflareMissing({
+				message: "The Cloudflare token can’t open APPS_DOMAIN",
+			});
+		}
+		return zone;
+	});
+
+	const openTunnel = Effect.fn("Cloudflare.openTunnel")(function* (
+		serverId: string,
+	) {
+		const { account } = yield* findZone();
+		const path = `/accounts/${account.id}/cfd_tunnel`;
+		const name = `folium-${serverId}`;
+		const query = new URLSearchParams({ name, is_deleted: "false" });
+		const [existing] = yield* call(
+			"GET",
+			`${path}?${query.toString()}`,
+			Schema.Array(Item),
+		);
+		const { id: tunnelId } =
+			existing ??
+			(yield* call("POST", path, Item, { name, config_src: "cloudflare" }));
+		yield* call("PUT", `${path}/${tunnelId}/configurations`, Schema.Unknown, {
+			config: { ingress: [{ service: "http://folium-proxy:8080" }] },
+		});
+		const token = yield* call(
+			"GET",
+			`${path}/${tunnelId}/token`,
+			Schema.String,
+		);
+		return { tunnelId, token };
+	});
+
+	const pointToTunnel = Effect.fn("Cloudflare.pointToTunnel")(function* (
+		name: string,
+		tunnelId: string,
+	) {
+		const zone = yield* findZone();
+		const path = `/zones/${zone.id}/dns_records`;
+		const query = new URLSearchParams({ name });
+		const [existing] = yield* call(
+			"GET",
+			`${path}?${query.toString()}`,
+			Schema.Array(Item),
+		);
+		const record = {
+			type: "CNAME",
+			name,
+			content: `${tunnelId}.cfargotunnel.com`,
+			proxied: true,
+			ttl: 1,
+		};
+		yield* existing === undefined
+			? call("POST", path, Item, record)
+			: call("PUT", `${path}/${existing.id}`, Item, record);
+	});
+
+	return { openTunnel, pointToTunnel };
+});
+
+export class Cloudflare extends Context.Service<
+	Cloudflare,
+	Effect.Success<typeof make>
+>()("server/Cloudflare") {
+	static readonly layer = Layer.effect(Cloudflare, make);
+}

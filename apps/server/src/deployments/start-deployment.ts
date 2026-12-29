@@ -1,0 +1,73 @@
+import type { Deployment } from "@foliumhq/api/deployment";
+import type { ServiceSource } from "@foliumhq/api/project";
+import { Writer } from "@foliumhq/live/live";
+import { and, eq } from "drizzle-orm";
+import { Effect } from "effect";
+import { buildImage } from "../builds/build-image";
+import { deployments } from "../db/deploy-tables";
+import { projects, services } from "../db/project-tables";
+import { beginPhase, pending, waiting } from "./phase";
+import { placeDeployments } from "./place-deployments";
+
+const getImage = (source: Exclude<ServiceSource, { _tag: "Repo" }>) =>
+	source._tag === "Image"
+		? source.image
+		: `${source.engine}:${source.version}-alpine`;
+
+export const startDeployment = Effect.fn("startDeployment")(function* (
+	serviceId: string,
+	commit: Deployment["commit"] = null,
+) {
+	const db = yield* Writer;
+	yield* db
+		.update(deployments)
+		.set({ status: "cancelled" })
+		.where(
+			and(
+				eq(deployments.serviceId, serviceId),
+				eq(deployments.status, "running"),
+			),
+		);
+	const found = yield* db
+		.select()
+		.from(services)
+		.innerJoin(projects, eq(projects.id, services.projectId))
+		.where(eq(services.id, serviceId));
+
+	for (const { services: service, projects: project } of found) {
+		const { source, plan } = service;
+		if (source._tag !== "Repo") {
+			yield* db.insert(deployments).values({
+				serviceId,
+				image: getImage(source),
+				build: { ...pending, status: "done" },
+				deploy: waiting,
+				start: pending,
+			});
+			yield* placeDeployments(project.organizationId);
+			continue;
+		}
+
+		if (plan === null) continue;
+		const started = yield* db
+			.insert(deployments)
+			.values({
+				serviceId,
+				commit,
+				build: yield* beginPhase("Folium"),
+				deploy: waiting,
+				start: pending,
+			})
+			.returning({ deploymentId: deployments.id });
+		const { repo, branch } = source;
+		for (const { deploymentId } of started) {
+			yield* buildImage.schedule({
+				deploymentId,
+				repo,
+				branch,
+				commit,
+				plan,
+			});
+		}
+	}
+});

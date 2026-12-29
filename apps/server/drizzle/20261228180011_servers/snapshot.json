@@ -1,0 +1,1178 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "e2438a98-920c-4298-8aa1-0977a86a28b0",
+	"prevIds": ["5daced1d-8b26-4f69-81c8-c52cfaa32ba5"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "deployment_logs"],
+			"writes": [
+				"s|tbl|public.deployment_logs",
+				"n|tbl|public.deployment_logs",
+				"e|tbl|public.deployment_logs",
+				"n|rel|public.deployment_logs",
+				"n|type|public.deployment_logs",
+				"n|rel|public.deployment_logs_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "deployments"],
+			"writes": [
+				"s|tbl|public.deployments",
+				"n|tbl|public.deployments",
+				"e|tbl|public.deployments",
+				"n|rel|public.deployments",
+				"n|type|public.deployments",
+				"n|rel|public.deployments_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "install_tokens"],
+			"writes": [
+				"s|tbl|public.install_tokens",
+				"n|tbl|public.install_tokens",
+				"e|tbl|public.install_tokens",
+				"n|rel|public.install_tokens",
+				"n|type|public.install_tokens",
+				"n|rel|public.install_tokens_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "server_heartbeats"],
+			"writes": [
+				"s|tbl|public.server_heartbeats",
+				"n|tbl|public.server_heartbeats",
+				"e|tbl|public.server_heartbeats",
+				"n|rel|public.server_heartbeats",
+				"n|type|public.server_heartbeats",
+				"n|rel|public.server_heartbeats_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "servers"],
+			"writes": [
+				"s|tbl|public.servers",
+				"n|tbl|public.servers",
+				"e|tbl|public.servers",
+				"n|rel|public.servers",
+				"n|type|public.servers",
+				"n|rel|public.servers_pkey",
+				"n|rel|public.servers_credential_hash_key"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "services", "server_ids"],
+			"writes": [
+				"s|col|public.services.server_ids",
+				"n|col|public.services.server_ids",
+				"e|col|public.services.server_ids"
+			],
+			"reads": ["n|tbl|public.services", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "services", "environment"],
+			"writes": [
+				"s|col|public.services.environment",
+				"n|col|public.services.environment",
+				"e|col|public.services.environment"
+			],
+			"reads": ["n|tbl|public.services", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "services", "volume_path"],
+			"writes": [
+				"s|col|public.services.volume_path",
+				"n|col|public.services.volume_path",
+				"e|col|public.services.volume_path"
+			],
+			"reads": ["n|tbl|public.services", "n|sch|public"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"deployment_logs",
+				"deployment_logs_deployment_id_line_index"
+			],
+			"writes": [
+				"s|idx|public.deployment_logs_deployment_id_line_index",
+				"n|idx|public.deployment_logs_deployment_id_line_index",
+				"e|idx|public.deployment_logs_deployment_id_line_index",
+				"n|rel|public.deployment_logs_deployment_id_line_index"
+			],
+			"reads": [
+				"n|tbl|public.deployment_logs",
+				"n|sch|public",
+				"n|col|public.deployment_logs.deployment_id",
+				"n|col|public.deployment_logs.line"
+			]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"deployments",
+				"deployments_service_id_index"
+			],
+			"writes": [
+				"s|idx|public.deployments_service_id_index",
+				"n|idx|public.deployments_service_id_index",
+				"e|idx|public.deployments_service_id_index",
+				"n|rel|public.deployments_service_id_index"
+			],
+			"reads": [
+				"n|tbl|public.deployments",
+				"n|sch|public",
+				"n|col|public.deployments.service_id"
+			]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"deployments",
+				"deployments_server_id_index"
+			],
+			"writes": [
+				"s|idx|public.deployments_server_id_index",
+				"n|idx|public.deployments_server_id_index",
+				"e|idx|public.deployments_server_id_index",
+				"n|rel|public.deployments_server_id_index"
+			],
+			"reads": [
+				"n|tbl|public.deployments",
+				"n|sch|public",
+				"n|col|public.deployments.server_id"
+			]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"servers",
+				"servers_organization_id_index"
+			],
+			"writes": [
+				"s|idx|public.servers_organization_id_index",
+				"n|idx|public.servers_organization_id_index",
+				"e|idx|public.servers_organization_id_index",
+				"n|rel|public.servers_organization_id_index"
+			],
+			"reads": [
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.servers.organization_id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "deployment_logs"],
+			"writes": [
+				"s|fk|public.deployment_logs.deployment_logs_deployment_id_deployments_id_fkey",
+				"n|fk|public.deployment_logs.deployment_logs_deployment_id_deployments_id_fkey",
+				"e|fk|public.deployment_logs.deployment_logs_deployment_id_deployments_id_fkey",
+				"n|con|public.deployment_logs.deployment_logs_deployment_id_deployments_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.deployment_logs",
+				"n|sch|public",
+				"n|tbl|public.deployments",
+				"n|sch|public",
+				"n|col|public.deployment_logs.deployment_id",
+				"n|col|public.deployments.id",
+				"e|uniqueness|public.deployments.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "deployments"],
+			"writes": [
+				"s|fk|public.deployments.deployments_service_id_services_id_fkey",
+				"n|fk|public.deployments.deployments_service_id_services_id_fkey",
+				"e|fk|public.deployments.deployments_service_id_services_id_fkey",
+				"n|con|public.deployments.deployments_service_id_services_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.deployments",
+				"n|sch|public",
+				"n|tbl|public.services",
+				"n|sch|public",
+				"n|col|public.deployments.service_id",
+				"n|col|public.services.id",
+				"e|uniqueness|public.services.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "deployments"],
+			"writes": [
+				"s|fk|public.deployments.deployments_server_id_servers_id_fkey",
+				"n|fk|public.deployments.deployments_server_id_servers_id_fkey",
+				"e|fk|public.deployments.deployments_server_id_servers_id_fkey",
+				"n|con|public.deployments.deployments_server_id_servers_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.deployments",
+				"n|sch|public",
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.deployments.server_id",
+				"n|col|public.servers.id",
+				"e|uniqueness|public.servers.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "install_tokens"],
+			"writes": [
+				"s|fk|public.install_tokens.install_tokens_organization_id_organizations_id_fkey",
+				"n|fk|public.install_tokens.install_tokens_organization_id_organizations_id_fkey",
+				"e|fk|public.install_tokens.install_tokens_organization_id_organizations_id_fkey",
+				"n|con|public.install_tokens.install_tokens_organization_id_organizations_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.install_tokens",
+				"n|sch|public",
+				"n|tbl|public.organizations",
+				"n|sch|public",
+				"n|col|public.install_tokens.organization_id",
+				"n|col|public.organizations.id",
+				"e|uniqueness|public.organizations.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "server_heartbeats"],
+			"writes": [
+				"s|fk|public.server_heartbeats.server_heartbeats_server_id_servers_id_fkey",
+				"n|fk|public.server_heartbeats.server_heartbeats_server_id_servers_id_fkey",
+				"e|fk|public.server_heartbeats.server_heartbeats_server_id_servers_id_fkey",
+				"n|con|public.server_heartbeats.server_heartbeats_server_id_servers_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.server_heartbeats",
+				"n|sch|public",
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.server_heartbeats.server_id",
+				"n|col|public.servers.id",
+				"e|uniqueness|public.servers.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "servers"],
+			"writes": [
+				"s|fk|public.servers.servers_organization_id_organizations_id_fkey",
+				"n|fk|public.servers.servers_organization_id_organizations_id_fkey",
+				"e|fk|public.servers.servers_organization_id_organizations_id_fkey",
+				"n|con|public.servers.servers_organization_id_organizations_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|tbl|public.organizations",
+				"n|sch|public",
+				"n|col|public.servers.organization_id",
+				"n|col|public.organizations.id",
+				"e|uniqueness|public.organizations.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "deployment_logs",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "deployments",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "install_tokens",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "server_heartbeats",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "servers",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployment_logs",
+				"name": "line",
+				"type": "bigint",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": {
+					"type": "always",
+					"name": "deployment_logs_line_seq",
+					"increment": "1",
+					"startWith": "1",
+					"minValue": "1",
+					"maxValue": "9223372036854775807",
+					"cache": 1,
+					"cycle": false
+				},
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployment_logs",
+				"name": "deployment_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployment_logs",
+				"name": "phase",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployment_logs",
+				"name": "text",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployment_logs",
+				"name": "at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "gen_random_uuid()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "service_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "server_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "image",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "commit",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "status",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "'running'",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "build",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "deploy",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "start",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "error",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "created_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "install_tokens",
+				"name": "token_hash",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "install_tokens",
+				"name": "organization_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "install_tokens",
+				"name": "expires_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "server_heartbeats",
+				"name": "server_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "server_heartbeats",
+				"name": "seen_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "gen_random_uuid()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "organization_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "name",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "provider",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "'own'",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "location",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "''",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "specs",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "''",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "status",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "free_percent",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "100",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "error",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "credential_hash",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "created_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "services",
+				"name": "server_ids",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 1,
+				"default": "'{}'",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "services",
+				"name": "environment",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "'{}'",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "services",
+				"name": "volume_path",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployment_logs",
+				"name": "deployment_logs_deployment_id_line_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "deployment_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					},
+					{
+						"value": "line",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "deployments_service_id_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "service_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "deployments_server_id_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "server_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "servers_organization_id_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "organization_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployment_logs",
+				"name": "deployment_logs_deployment_id_deployments_id_fkey",
+				"nameExplicit": false,
+				"columns": ["deployment_id"],
+				"schemaTo": "public",
+				"tableTo": "deployments",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "deployments_service_id_services_id_fkey",
+				"nameExplicit": false,
+				"columns": ["service_id"],
+				"schemaTo": "public",
+				"tableTo": "services",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "deployments_server_id_servers_id_fkey",
+				"nameExplicit": false,
+				"columns": ["server_id"],
+				"schemaTo": "public",
+				"tableTo": "servers",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "install_tokens",
+				"name": "install_tokens_organization_id_organizations_id_fkey",
+				"nameExplicit": false,
+				"columns": ["organization_id"],
+				"schemaTo": "public",
+				"tableTo": "organizations",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "server_heartbeats",
+				"name": "server_heartbeats_server_id_servers_id_fkey",
+				"nameExplicit": false,
+				"columns": ["server_id"],
+				"schemaTo": "public",
+				"tableTo": "servers",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "servers_organization_id_organizations_id_fkey",
+				"nameExplicit": false,
+				"columns": ["organization_id"],
+				"schemaTo": "public",
+				"tableTo": "organizations",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployment_logs",
+				"name": "deployment_logs_pkey",
+				"columns": ["line"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "deployments_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "install_tokens",
+				"name": "install_tokens_pkey",
+				"columns": ["token_hash"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "server_heartbeats",
+				"name": "server_heartbeats_pkey",
+				"columns": ["server_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "servers_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "servers_credential_hash_key",
+				"nameExplicit": false,
+				"columns": ["credential_hash"],
+				"nullsNotDistinct": false,
+				"entityType": "uniques"
+			}
+		}
+	]
+}

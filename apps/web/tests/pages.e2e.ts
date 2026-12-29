@@ -12,5 +12,5 @@ test("every page opens from its own address", async ({
 
 	expect(await request.get("/p/storefront")).toBeOK();
 	await app.open("/p/storefront");
-	await expect(screen.getByRole("button", "Simulate deploy")).toBeVisible();
+	await expect(screen.getByRole("button", "Servers for web")).toBeVisible();
 });

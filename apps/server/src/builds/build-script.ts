@@ -1,0 +1,51 @@
+export const IMAGE_PORT = 8080;
+
+export const buildScript = `
+set -Eeuo pipefail
+trap 'echo "Failed: $BASH_COMMAND"' ERR
+version=v0.46.2
+archive=railpack-$version-x86_64-unknown-linux-musl.tar.gz
+cd /tmp
+curl -fsSLO "https://github.com/railwayapp/railpack/releases/download/$version/$archive"
+echo "95342c705a29a0bed31108d03726dbdfb9d4e128464926e13430ce2cf3ebca6c  $archive" | sha256sum -c --quiet -
+mkdir ~/bin
+tar xzf "$archive" -C ~/bin railpack
+
+git init -q ~/app
+cd ~/app
+git fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+git checkout -q FETCH_HEAD
+echo "Cloned $REPO at \${SHA:0:7}"
+
+build() {
+	docker buildx build --progress plain --tag "$TAG" --load "$@" . 2>&1 |
+		sed -uE 's/^#[0-9]+ ([0-9.]+ )?//; /^$/d'
+}
+if [ -f Dockerfile ] && [ -z "$BUILD_COMMAND" ]; then
+	build
+else
+	plan=()
+	secrets=()
+	add() {
+		export "$1=$2"
+		plan+=(--env "$1=$2")
+		secrets+=(--secret "id=$1,env=$1")
+	}
+	if [ -n "$OUTPUT_DIRECTORY" ]; then add RAILPACK_SPA_OUTPUT_DIR "$OUTPUT_DIRECTORY"; fi
+	if [ -f package.json ]; then add RAILPACK_PRUNE_DEPS 1; fi
+	if [ -n "$BUILD_COMMAND" ]; then plan+=(--build-cmd "$BUILD_COMMAND"); fi
+	if [ -n "$START_COMMAND" ]; then plan+=(--start-cmd "$START_COMMAND"); fi
+	if ! ~/bin/railpack prepare . --plan-out /tmp/plan.json "\${plan[@]}" >/tmp/plan.log 2>&1; then
+		cat /tmp/plan.log
+		exit 1
+	fi
+	build --build-arg "BUILDKIT_SYNTAX=ghcr.io/railwayapp/railpack-frontend:$version" \\
+		--file /tmp/plan.json "\${secrets[@]}"
+fi
+
+mkdir ~/image
+docker save "$TAG" --output ~/image/image.tar
+docker image inspect "$TAG" --format '{{range $port, $_ := .Config.ExposedPorts}}{{println $port}}{{end}}' >~/image/ports
+echo "Image ready, $(du -m ~/image/image.tar | cut -f1) MB"
+nohup python3 -m http.server ${IMAGE_PORT} --bind 127.0.0.1 --directory ~/image >/dev/null 2>&1 &
+`;

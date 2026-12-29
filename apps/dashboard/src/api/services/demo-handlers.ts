@@ -1,0 +1,622 @@
+import type { Deployment, LogLine, Phase } from "@foliumhq/api/deployment";
+import type { Domain } from "@foliumhq/api/domain";
+import { FoliumRpc } from "@foliumhq/api/folium-rpc";
+import { NotFound } from "@foliumhq/api/not-found";
+import type { Project, Service } from "@foliumhq/api/project";
+import type { Server } from "@foliumhq/api/server";
+import {
+	DateTime,
+	Effect,
+	FiberMap,
+	Predicate,
+	Stream,
+	SubscriptionRef,
+} from "effect";
+import { demoRepos, demoState } from "./demo-state";
+
+export type DemoState = {
+	projects: ReadonlyArray<Project>;
+	servers: ReadonlyArray<Server & { organizationId: string }>;
+	logs: ReadonlyMap<string, ReadonlyArray<LogLine>>;
+	deploymentCount: number;
+};
+
+type PhaseName = LogLine["phase"];
+
+type NewService = Pick<Service, "id" | "name" | "kind" | "source" | "port">;
+
+const pending: Phase = {
+	status: "pending",
+	where: null,
+	startedAt: null,
+	finishedAt: null,
+};
+
+const phaseLogs: Record<PhaseName, ReadonlyArray<string>> = {
+	build: [
+		"Cloned the repo",
+		"Found a Bun app",
+		"bun install --frozen-lockfile",
+		"bun run build",
+		"438 modules transformed",
+		"Image ready, 84 MB",
+	],
+	deploy: ["Sending the image", "84 of 84 MB"],
+	start: ["bun run start", "Listening", "Checking GET /"],
+};
+
+function withProject(
+	state: DemoState,
+	projectId: string,
+	change: (project: Project) => Project,
+): DemoState {
+	return {
+		...state,
+		projects: state.projects.map((project) =>
+			project.id === projectId ? change(project) : project,
+		),
+	};
+}
+
+function withService(
+	state: DemoState,
+	serviceId: string,
+	change: (service: Service) => Service,
+): DemoState {
+	return {
+		...state,
+		projects: state.projects.map((project) => ({
+			...project,
+			services: project.services.map((service) =>
+				service.id === serviceId ? change(service) : service,
+			),
+		})),
+	};
+}
+
+function withDeployment(
+	state: DemoState,
+	serviceId: string,
+	change: (deployment: Deployment) => Deployment,
+): DemoState {
+	return withService(state, serviceId, (service) =>
+		service.deployment === null
+			? service
+			: { ...service, deployment: change(service.deployment) },
+	);
+}
+
+function withDomain(
+	state: DemoState,
+	domainId: string,
+	change: (domain: Domain) => Domain,
+): DemoState {
+	return {
+		...state,
+		projects: state.projects.map((project) => ({
+			...project,
+			services: project.services.map((service) => ({
+				...service,
+				domains: service.domains.map((domain) =>
+					domain.id === domainId ? change(domain) : domain,
+				),
+			})),
+		})),
+	};
+}
+
+function withNewDeployment(
+	state: DemoState,
+	serviceId: string,
+	commit: Deployment["commit"],
+	createdAt: DateTime.Utc,
+): DemoState {
+	const deploymentCount = state.deploymentCount + 1;
+	return withService({ ...state, deploymentCount }, serviceId, (service) => ({
+		...service,
+		deployment: {
+			id: `deployment-${deploymentCount}`,
+			serviceId,
+			commit,
+			status: "running",
+			build: pending,
+			deploy: pending,
+			start: pending,
+			error: null,
+			createdAt,
+		},
+	}));
+}
+
+export const DemoHandlers = FoliumRpc.toLayer(
+	Effect.gen(function* () {
+		const state = yield* SubscriptionRef.make(demoState);
+		const fibers = yield* FiberMap.make<string>();
+
+		const watch = <A>(select: (state: DemoState) => A) =>
+			SubscriptionRef.changes(state).pipe(Stream.map(select), Stream.changes);
+
+		const findProject = Effect.fnUntraced(function* (projectId: string) {
+			const { projects } = yield* SubscriptionRef.get(state);
+			const project = projects.find(({ id }) => id === projectId);
+			if (project === undefined) {
+				return yield* new NotFound({ entity: "project", id: projectId });
+			}
+			return project;
+		});
+
+		const findService = Effect.fnUntraced(function* (serviceId: string) {
+			const { projects } = yield* SubscriptionRef.get(state);
+			const found = projects.flatMap((project) =>
+				project.services
+					.filter(({ id }) => id === serviceId)
+					.map((service) => ({ service, project })),
+			)[0];
+			if (found === undefined) {
+				return yield* new NotFound({ entity: "service", id: serviceId });
+			}
+			return found;
+		});
+
+		const runPhase = Effect.fnUntraced(function* (
+			serviceId: string,
+			deploymentId: string,
+			phase: PhaseName,
+			where: string,
+		) {
+			const startedAt = yield* DateTime.now;
+			yield* SubscriptionRef.update(state, (current) =>
+				withDeployment(current, serviceId, (deployment) => ({
+					...deployment,
+					[phase]: { status: "running", where, startedAt, finishedAt: null },
+				})),
+			);
+			for (const text of phaseLogs[phase]) {
+				yield* Effect.sleep("600 millis");
+				const at = yield* DateTime.now;
+				yield* SubscriptionRef.update(state, (current) => {
+					const lines = current.logs.get(deploymentId) ?? [];
+					return {
+						...current,
+						logs: new Map(current.logs).set(deploymentId, [
+							...lines,
+							{ line: lines.length, phase, at, text },
+						]),
+					};
+				});
+			}
+			const finishedAt = yield* DateTime.now;
+			yield* SubscriptionRef.update(state, (current) =>
+				withDeployment(current, serviceId, (deployment) => ({
+					...deployment,
+					[phase]: { status: "done", where, startedAt, finishedAt },
+				})),
+			);
+		});
+
+		const deploy = Effect.fnUntraced(function* (
+			serviceId: string,
+			deploymentId: string,
+		) {
+			const { project } = yield* findService(serviceId);
+			yield* runPhase(serviceId, deploymentId, "build", "Folium");
+			yield* SubscriptionRef.update(state, (current) =>
+				withDeployment(current, serviceId, (deployment) => ({
+					...deployment,
+					deploy: { ...pending, status: "waiting" },
+				})),
+			);
+			yield* SubscriptionRef.changes(state).pipe(
+				Stream.map(({ servers }) =>
+					servers
+						.filter(
+							({ organizationId, status }) =>
+								organizationId === project.organizationId &&
+								status === "online",
+						)
+						.toSorted((a, b) => b.freePercent - a.freePercent)
+						.at(0),
+				),
+				Stream.filter(Predicate.isNotUndefined),
+				Stream.take(1),
+				Stream.runForEach((server) =>
+					SubscriptionRef.update(state, (current) =>
+						withService(current, serviceId, (service) =>
+							service.placement.serverIds.length > 0
+								? service
+								: {
+										...service,
+										placement: { ...service.placement, serverIds: [server.id] },
+									},
+						),
+					),
+				),
+			);
+			const current = yield* SubscriptionRef.get(state);
+			const { service } = yield* findService(serviceId);
+			const where = current.servers
+				.filter(({ id }) => service.placement.serverIds.includes(id))
+				.map(({ name }) => name)
+				.join(" · ");
+			yield* runPhase(serviceId, deploymentId, "deploy", where);
+			yield* runPhase(serviceId, deploymentId, "start", where);
+			yield* SubscriptionRef.update(state, (latest) =>
+				withService(latest, serviceId, (live) => ({
+					...live,
+					domains:
+						live.kind === "site" && live.domains.length === 0
+							? [
+									{
+										id: `${live.id}-folium`,
+										name: `${project.name}.folium.run`,
+										isFolium: true,
+										status: "live",
+										dnsHost: null,
+										records: [],
+										error: null,
+									},
+								]
+							: live.domains,
+					deployment:
+						live.deployment === null
+							? null
+							: { ...live.deployment, status: "live" },
+				})),
+			);
+		});
+
+		const startDeployment = Effect.fnUntraced(function* (
+			serviceId: string,
+			commit: Deployment["commit"],
+		) {
+			const createdAt = yield* DateTime.now;
+			const { deploymentCount } = yield* SubscriptionRef.updateAndGet(
+				state,
+				(current) => withNewDeployment(current, serviceId, commit, createdAt),
+			);
+			yield* FiberMap.run(
+				fibers,
+				serviceId,
+				deploy(serviceId, `deployment-${deploymentCount}`).pipe(Effect.ignore),
+			);
+		});
+
+		const addServices = Effect.fnUntraced(function* (
+			projectId: string,
+			services: ReadonlyArray<NewService>,
+			commit: Deployment["commit"],
+		) {
+			yield* findProject(projectId);
+			yield* SubscriptionRef.update(state, (current) =>
+				withProject(current, projectId, (project) => ({
+					...project,
+					services: [
+						...project.services,
+						...services.map((service, index) => {
+							const slot = project.services.length + index;
+							return {
+								...service,
+								position: { column: slot % 3, row: Math.floor(slot / 3) },
+								placement: { isAutomatic: true, serverIds: [] },
+								domains: [],
+								deployment: null,
+							};
+						}),
+					],
+				})),
+			);
+			yield* Effect.forEach(services, ({ id }) => startDeployment(id, commit));
+		});
+
+		const readRepo = Effect.fnUntraced(function* (
+			projectId: string,
+			repo: string,
+		) {
+			yield* Effect.sleep("1400 millis");
+			const { services } = yield* findProject(projectId);
+			const site = `${projectId}-site-${services.length}`;
+			const api = `${projectId}-api-${services.length}`;
+			yield* SubscriptionRef.update(state, (current) =>
+				withProject(current, projectId, (project) => ({
+					...project,
+					imports: project.imports.filter((entry) => entry.repo !== repo),
+					connections: [...project.connections, { from: site, to: api }],
+				})),
+			);
+			yield* addServices(
+				projectId,
+				[
+					{
+						id: site,
+						name: "site",
+						kind: "site",
+						source: {
+							_tag: "Repo",
+							repo,
+							branch: "main",
+							directory: "apps/dashboard",
+							summary: "Vite on Bun",
+						},
+						port: 3002,
+					},
+					{
+						id: api,
+						name: "api",
+						kind: "api",
+						source: {
+							_tag: "Repo",
+							repo,
+							branch: "main",
+							directory: "apps/server",
+							summary: "Bun",
+						},
+						port: 3000,
+					},
+				],
+				{
+					sha: "d2a8f1d",
+					message: "Catch Effect mistakes while type-checking",
+					branch: "main",
+				},
+			);
+		});
+
+		const connectServer = Effect.fnUntraced(function* (serverId: string) {
+			for (const status of ["connecting", "online"] as const) {
+				yield* Effect.sleep("1800 millis");
+				yield* SubscriptionRef.update(state, (current) => ({
+					...current,
+					servers: current.servers.map((server) =>
+						server.id === serverId ? { ...server, status } : server,
+					),
+				}));
+			}
+		});
+
+		const issueCertificate = Effect.fnUntraced(function* (domainId: string) {
+			for (const status of ["issuing", "live"] as const) {
+				yield* Effect.sleep("1500 millis");
+				yield* SubscriptionRef.update(state, (current) =>
+					withDomain(current, domainId, (domain) => ({ ...domain, status })),
+				);
+			}
+		});
+
+		return FoliumRpc.of({
+			Session: () =>
+				watch(({ projects }) => ({
+					user: {
+						id: "demo",
+						name: "Demo",
+						email: "demo@foliumhq.com",
+						image: null,
+					},
+					organizations: [
+						{ id: "folium", name: "Folium" },
+						{ id: "acme", name: "Acme" },
+					].map((organization) => ({
+						...organization,
+						projects: projects
+							.filter(
+								({ organizationId }) => organizationId === organization.id,
+							)
+							.map(({ id, name }) => ({ id, name })),
+					})),
+					openProjectId: "website",
+				})),
+			Project: ({ projectId }) =>
+				Stream.fromEffect(findProject(projectId)).pipe(
+					Stream.flatMap(() =>
+						watch(({ projects }) =>
+							projects.find(({ id }) => id === projectId),
+						),
+					),
+					Stream.filter(Predicate.isNotUndefined),
+				),
+			Servers: ({ organizationId }) =>
+				watch(({ servers }) =>
+					servers.filter((server) => server.organizationId === organizationId),
+				),
+			DeploymentLogs: ({ deploymentId }) =>
+				SubscriptionRef.changes(state).pipe(
+					Stream.mapAccum(
+						() => 0,
+						(seen, { logs }) => {
+							const lines = logs.get(deploymentId) ?? [];
+							return [lines.length, lines.slice(seen)] as const;
+						},
+					),
+				),
+			Repos: ({ search }) =>
+				Effect.succeed(
+					demoRepos.filter(({ fullName }) => fullName.includes(search)),
+				),
+			ServerOffers: () =>
+				Effect.succeed([
+					{
+						provider: "vultr" as const,
+						specs: "1 vCPU · 1 GB",
+						location: "Frankfurt",
+						pricePerMonth: 5,
+					},
+					{
+						provider: "digitalocean" as const,
+						specs: "1 vCPU · 1 GB",
+						location: "Frankfurt",
+						pricePerMonth: 6,
+					},
+				]),
+			DeployRepo: Effect.fnUntraced(function* ({ projectId, repo }) {
+				yield* findProject(projectId);
+				yield* SubscriptionRef.update(state, (current) =>
+					withProject(current, projectId, (project) => ({
+						...project,
+						imports: [
+							...project.imports,
+							{ id: repo, repo, status: "reading", error: null },
+						],
+					})),
+				);
+				yield* FiberMap.run(
+					fibers,
+					`${projectId}-${repo}`,
+					readRepo(projectId, repo).pipe(Effect.ignore),
+				);
+			}),
+			AddDatabase: ({ projectId, engine }) =>
+				addServices(
+					projectId,
+					[
+						{
+							id: `${projectId}-${engine}`,
+							name: engine,
+							kind: "database",
+							source: {
+								_tag: "Database",
+								engine,
+								version: engine === "postgres" ? "17.2" : "7.4",
+							},
+							port: engine === "postgres" ? 5432 : 6379,
+						},
+					],
+					null,
+				),
+			AddImage: ({ projectId, image }) =>
+				addServices(
+					projectId,
+					[
+						{
+							id: `${projectId}-${image}`,
+							name: image,
+							kind: "worker",
+							source: { _tag: "Image", image },
+							port: null,
+						},
+					],
+					null,
+				),
+			SetPlacement: Effect.fnUntraced(function* ({ serviceId, placement }) {
+				yield* findService(serviceId);
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (service) => ({
+						...service,
+						placement,
+					})),
+				);
+			}),
+			MoveService: Effect.fnUntraced(function* ({ serviceId, position }) {
+				yield* findService(serviceId);
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (service) => ({
+						...service,
+						position,
+					})),
+				);
+			}),
+			Redeploy: Effect.fnUntraced(function* ({ serviceId }) {
+				const { service } = yield* findService(serviceId);
+				yield* startDeployment(
+					serviceId,
+					service.deployment === null ? null : service.deployment.commit,
+				);
+			}),
+			CancelDeployment: Effect.fnUntraced(function* ({ deploymentId }) {
+				const { projects } = yield* SubscriptionRef.get(state);
+				const service = projects
+					.flatMap(({ services }) => services)
+					.find(({ deployment }) => deployment?.id === deploymentId);
+				if (service === undefined) {
+					return yield* new NotFound({
+						entity: "deployment",
+						id: deploymentId,
+					});
+				}
+				yield* FiberMap.remove(fibers, service.id);
+				yield* SubscriptionRef.update(state, (current) =>
+					withDeployment(current, service.id, (deployment) => ({
+						...deployment,
+						status: "cancelled",
+					})),
+				);
+			}),
+			CreateServer: Effect.fnUntraced(function* ({ organizationId, provider }) {
+				const { servers } = yield* SubscriptionRef.get(state);
+				const count = servers.filter(
+					(server) => server.organizationId === organizationId,
+				).length;
+				const id = `fra-${count + 1}`;
+				yield* SubscriptionRef.update(state, (current) => ({
+					...current,
+					servers: [
+						...current.servers,
+						{
+							id,
+							organizationId,
+							name: id,
+							provider,
+							location: "Frankfurt",
+							specs: "1 vCPU · 1 GB",
+							status: "creating" as const,
+							freePercent: 92,
+							error: null,
+						},
+					],
+				}));
+				yield* FiberMap.run(fibers, id, connectServer(id));
+				return { authorizeUrl: null };
+			}),
+			CreateInstallCommand: () =>
+				Effect.succeed({
+					command: "curl -fsSL foliumhq.com/install | sh -s -- 7Kq2-mXv9",
+				}),
+			AddDomain: Effect.fnUntraced(function* ({ serviceId, name }) {
+				yield* findService(serviceId);
+				const domainId = `${serviceId}-${name}`;
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (service) => ({
+						...service,
+						domains: [
+							...service.domains,
+							{
+								id: domainId,
+								name,
+								isFolium: false,
+								status: "waiting-dns",
+								dnsHost: "cloudflare",
+								records: [
+									{ type: "A", name: "@", value: "203.0.113.24" },
+									{ type: "A", name: "www", value: "203.0.113.24" },
+								],
+								error: null,
+							},
+						],
+					})),
+				);
+				return { domainId };
+			}),
+			ConnectDnsHost: ({ domainId }) =>
+				FiberMap.run(fibers, domainId, issueCertificate(domainId)).pipe(
+					Effect.as({ authorizeUrl: null }),
+				),
+			RemoveImport: ({ importId }) =>
+				SubscriptionRef.update(state, (current) => ({
+					...current,
+					projects: current.projects.map((project) => ({
+						...project,
+						imports: project.imports.filter(({ id }) => id !== importId),
+					})),
+				})),
+			RemoveDomain: ({ domainId }) =>
+				SubscriptionRef.update(state, (current) => ({
+					...current,
+					projects: current.projects.map((project) => ({
+						...project,
+						services: project.services.map((service) => ({
+							...service,
+							domains: service.domains.filter(({ id }) => id !== domainId),
+						})),
+					})),
+				})),
+		});
+	}),
+);
