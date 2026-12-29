@@ -12,9 +12,6 @@ import { WatchVariableList } from "../queries/watch-variable-list";
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
-const isSame = (draft: Variable | null, saved: Variable) =>
-	draft !== null && draft.name === saved.name && draft.value === saved.value;
-
 const VariablesMessage = UiSchema.TaggedEnum({
 	ChangedVariables: { variables: Schema.Array(Variable) },
 	ClickedVariable: { name: Schema.String },
@@ -26,7 +23,7 @@ const VariablesMessage = UiSchema.TaggedEnum({
 		replaces: Schema.NullOr(Schema.String),
 	},
 	ClickedRemove: { name: Schema.String },
-	SucceededEditVariables: { saved: Schema.NullOr(Variable) },
+	SucceededEditVariables: { name: Schema.NullOr(Schema.String) },
 	FailedEditVariables: { reason: Schema.String },
 	ClickedCopy: { value: Schema.String },
 	CompletedCopy: { isCopied: Schema.Boolean },
@@ -63,7 +60,7 @@ const VariablesNoDeps = Html.component({
 		const edit = (
 			set: Record<string, string>,
 			remove: ReadonlyArray<string>,
-			saved: Variable | null,
+			name: string | null,
 		) =>
 			$.evolve({ error: null }).run(
 				EditVariables.make({
@@ -72,7 +69,7 @@ const VariablesNoDeps = Html.component({
 					remove,
 				}).pipe(
 					Command.match({
-						onSuccess: () => VariablesMessage.SucceededEditVariables({ saved }),
+						onSuccess: () => VariablesMessage.SucceededEditVariables({ name }),
 						onFailure: (error) =>
 							VariablesMessage.FailedEditVariables({
 								reason:
@@ -92,10 +89,12 @@ const VariablesNoDeps = Html.component({
 		return VariablesMessage.match(message, {
 			ChangedVariables: ({ variables }) => {
 				const { draft } = $.model;
-				return draft !== null &&
-					variables.some((variable) => isSame(draft, variable))
-					? select(draft.name)
-					: $.model;
+				const isSaved =
+					draft !== null &&
+					variables.some(
+						({ name, value }) => name === draft.name && value === draft.value,
+					);
+				return isSaved ? select(draft.name) : $.model;
 			},
 			ClickedVariable: ({ name }) => select(name),
 			ClickedNew: () => select(null),
@@ -105,13 +104,13 @@ const VariablesNoDeps = Html.component({
 				edit(
 					{ [name]: value },
 					replaces === null || replaces === name ? [] : [replaces],
-					{ name, value },
+					name,
 				),
 			ClickedRemove: ({ name }) =>
 				edit({}, [name], null).evolve({ draft: null }),
-			SucceededEditVariables: ({ saved }) =>
-				saved !== null && isSame($.model.draft, saved)
-					? $.evolve({ selected: saved.name })
+			SucceededEditVariables: ({ name }) =>
+				name !== null && $.model.draft?.name === name
+					? $.evolve({ selected: name })
 					: $.model,
 			FailedEditVariables: ({ reason }) => $.evolve({ error: reason }),
 			ClickedCopy: ({ value }) =>
