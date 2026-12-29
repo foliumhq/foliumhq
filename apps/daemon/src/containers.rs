@@ -314,9 +314,6 @@ async fn start(
     let created = docker.inspect_container(name, None).await?;
     let earlier_restarts = created.restart_count.unwrap_or(0);
     docker.start_container(name, None).await?;
-    if workload.is_live {
-        return Ok(());
-    }
 
     let health = wait_until_healthy(docker, workload, name, earlier_restarts).await;
     for line in read_logs(docker, name).await? {
