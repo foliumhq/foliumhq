@@ -107,6 +107,44 @@ function withDomain(
 	};
 }
 
+function withServerName(
+	state: DemoState,
+	server: DemoState["servers"][number],
+	name: string,
+): DemoState {
+	const renamePhase = (phase: Phase): Phase => ({
+		...phase,
+		where:
+			phase.where === null
+				? null
+				: phase.where
+						.split(" · ")
+						.map((where) => (where === server.name ? name : where))
+						.join(" · "),
+	});
+	return {
+		...state,
+		servers: state.servers.map((other) =>
+			other.id === server.id ? { ...other, name } : other,
+		),
+		projects: state.projects.map((project) =>
+			project.organizationId === server.organizationId
+				? {
+						...project,
+						services: project.services.map((service) => ({
+							...service,
+							deployment: service.deployment && {
+								...service.deployment,
+								deploy: renamePhase(service.deployment.deploy),
+								start: renamePhase(service.deployment.start),
+							},
+						})),
+					}
+				: project,
+		),
+	};
+}
+
 function withNewDeployment(
 	state: DemoState,
 	serviceId: string,
@@ -606,6 +644,29 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				Effect.succeed({
 					command: "curl -fsSL foliumhq.com/install | sh -s -- 7Kq2-mXv9",
 				}),
+			RenameServer: Effect.fnUntraced(function* ({ serverId, name }) {
+				yield* Effect.sleep("300 millis");
+				const { servers } = yield* SubscriptionRef.get(state);
+				const server = servers.find(({ id }) => id === serverId);
+				if (server === undefined) {
+					return yield* new NotFound({ entity: "server", id: serverId });
+				}
+				const { organizationId } = server;
+				const isTaken = servers.some(
+					(other) =>
+						other.organizationId === organizationId &&
+						other.id !== serverId &&
+						other.name === name,
+				);
+				if (isTaken) {
+					return yield* new Unavailable({
+						message: `You already have a server called ${name}`,
+					});
+				}
+				yield* SubscriptionRef.update(state, (current) =>
+					withServerName(current, server, name),
+				);
+			}),
 			AddDomain: Effect.fnUntraced(function* ({ serviceId, name }) {
 				yield* findService(serviceId);
 				const domainId = `${serviceId}-${name}`;
