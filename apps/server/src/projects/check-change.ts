@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { canMove, prepareService } from "./prepare-service";
 import type { StoredService } from "./resolve-variables";
 
-const settle = Effect.fn("settle")(function* (
+export const settle = Effect.fn("settle")(function* (
 	project: ReadonlyArray<StoredService>,
 ) {
 	const settled = [...project];

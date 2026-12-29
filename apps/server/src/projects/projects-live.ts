@@ -11,7 +11,6 @@ import { imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { connections, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
-import { redeployAffected } from "../deployments/redeploy-affected";
 import { redeployCurrent } from "../deployments/redeploy-current";
 import { checkCanBuild } from "../repos/check-can-build";
 import { readRepo } from "../repos/read-repo";
@@ -178,7 +177,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			{ ...service, ...placement },
 			...together.map((other) => ({ ...other, serverIds: [...serverIds] })),
 		];
-		const after = yield* checkChange(before, moved);
+		yield* checkChange(before, moved);
 		for (const { id, isPlacementAutomatic, serverIds } of moved) {
 			yield* db
 				.update(services)
@@ -186,7 +185,6 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 				.where(eq(services.id, id));
 		}
 		for (const { id } of moved) yield* redeployCurrent(id);
-		yield* redeployAffected(before, after, serviceId);
 		return { hasChanged: true };
 	}),
 	Variables: Effect.fn("Variables")(function* ({ serviceId }) {
