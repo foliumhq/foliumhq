@@ -22,7 +22,7 @@ export class ReposUnavailable extends Schema.TaggedError<
 
 export class ReposRpc extends RpcGroup.make(
 	Rpc.make("Repos", {
-		payload: { search: Schema.String },
+		payload: { search: Schema.String, limit: Schema.optional(Schema.Int) },
 		success: RepoList,
 		error: ReposUnavailable,
 	}),

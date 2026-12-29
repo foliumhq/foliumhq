@@ -80,29 +80,33 @@ const make = Effect.gen(function* () {
 	const client = yield* GitHubClient;
 	const { gitHubToken: serverToken } = yield* ServerConfig;
 
+	const listPage = (page: number, token: Token) =>
+		client
+			.get(
+				`/user/repos?sort=pushed&per_page=100&page=${page}`,
+				Schema.Array(RepoRow),
+				token,
+			)
+			.pipe(
+				Effect.map((repos) => {
+					const hasMore = repos.length === 100 && page < 10;
+					return [
+						repos,
+						hasMore ? Option.some(page + 1) : Option.none<number>(),
+					] as const;
+				}),
+			);
+
 	const ownRepos = yield* Cache.make({
 		capacity: 1_000,
 		timeToLive: "30 seconds",
 		lookup: Effect.fnUntraced(function* (userId: string) {
 			const token = yield* client.getUserToken(userId);
-			if (Option.isNone(token)) return [];
-			return yield* Stream.paginate(1, (page) =>
-				client
-					.get(
-						`/user/repos?sort=pushed&per_page=100&page=${page}`,
-						Schema.Array(RepoRow),
-						token,
-					)
-					.pipe(
-						Effect.map((repos) => {
-							const hasMore = repos.length === 100 && page < 10;
-							return [
-								repos,
-								hasMore ? Option.some(page + 1) : Option.none<number>(),
-							] as const;
-						}),
-					),
-			).pipe(Stream.runCollect);
+			if (Option.isNone(token)) return Option.none();
+			const repos = yield* Stream.paginate(1, (page) =>
+				listPage(page, token),
+			).pipe(Stream.runCollect, noneIfRefused);
+			return Option.map(repos, (repos) => ({ repos, token }));
 		}),
 	});
 
@@ -133,20 +137,25 @@ const make = Effect.gen(function* () {
 	});
 
 	const listRepos = Effect.fn("GitHub.listRepos")(
-		function* (userId: string, input: string) {
+		function* (userId: string, input: string, limit: number) {
 			const search = input.trim().toLowerCase();
-			const own = (yield* Cache.get(ownRepos, userId)).filter(({ full_name }) =>
+			const { repos, token } = Option.getOrElse(
+				yield* Cache.get(ownRepos, userId),
+				() => ({ repos: [], token: serverToken }),
+			);
+			const own = repos.filter(({ full_name }) =>
 				full_name.toLowerCase().includes(search),
 			);
-			const userToken = yield* client.getUserToken(userId);
-			const found = yield* searchPublic(
-				search,
-				Option.orElse(userToken, () => serverToken),
+			const found = yield* searchPublic(search, token).pipe(
+				Effect.catchIf(
+					() => own.length > 0,
+					() => Effect.succeed([]),
+				),
 			);
 			const others = found.filter(
 				(repo) => !repo.private && !own.some(({ id }) => id === repo.id),
 			);
-			return [...own, ...others].slice(0, 8);
+			return [...own, ...others].slice(0, limit);
 		},
 		Effect.mapError(
 			() =>
@@ -195,7 +204,7 @@ const make = Effect.gen(function* () {
 		}
 		const row = yield* client
 			.get(`/repos/${repo}`, RepoRow, serverToken)
-			.pipe(noneIfRefused);
+			.pipe(noneIfMissing);
 		if (Option.isSome(row) && !row.value.private) {
 			return { row: row.value, token: serverToken };
 		}
@@ -261,7 +270,7 @@ const make = Effect.gen(function* () {
 		const token = Option.orElse(repoToken, () => serverToken);
 		const found = yield* client
 			.get(`/repositories/${id}`, RepoRow, token)
-			.pipe(noneIfRefused);
+			.pipe(noneIfMissing);
 		if (Option.isNone(found)) return yield* cannotOpen(repo);
 		const { value: row } = found;
 		const deploysOnPush = Option.isSome(repoToken);

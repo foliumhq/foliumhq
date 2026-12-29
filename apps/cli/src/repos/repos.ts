@@ -18,6 +18,7 @@ const list = Command.make(
 		const output = yield* Output;
 		const { repos } = yield* folium.Repos({
 			search: Option.getOrElse(search, () => ""),
+			limit: 1_000,
 		});
 		yield* output.print(
 			{ repos, next: ["folium deploy <owner/repo>", "folium repos add"] },

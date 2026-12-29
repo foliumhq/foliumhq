@@ -6,7 +6,7 @@
 - `API_URL`: the address servers use to reach Folium, when it isn't `PUBLIC_URL`
 - `BOAT_API_KEY`: turns on repo builds. Each build runs in its own [Boat](https://boat.dev) virtual machine, which is deleted afterwards. The only secret it gets is a token that reads one private repo, revoked right after the clone. Make the key with `boat api-key create folium --actions sandbox.create,sandbox.read,sandbox.delete-own,exec,host`
 - `BUILD_EMAILS`: who can deploy a repo, separated by commas, or `*` for everyone. Without it, nobody can. A listed email also has to be verified, which GitHub sign-in does and email sign-up doesn't, so use `*` in development
-- `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN`: give each site a free address, like `my-repo.<APPS_DOMAIN>`. The domain has to be on Cloudflare. The token needs Zone Read and DNS Edit on that domain, and Cloudflare Tunnel Edit on the account
+- `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN`: give each site a free address, like `my-repo.<APPS_DOMAIN>`. The domain has to be on Cloudflare. The token needs Zone Read and DNS Edit on that domain, and Cloudflare Tunnel Edit and Browser Run Edit on the account. Browser Run takes the picture on each site's card
 - `GITHUB_TOKEN`: raises GitHub's limit from 60 to 5,000 requests an hour, for public repos
 - `DASHBOARD_PATH`: the folder with the built dashboard, `dist` and `dist-server`. Without it, only the API is served
 - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`: your GitHub App, if you'd rather keep it here than let Folium create it. Without the last two, GitHub only signs people in

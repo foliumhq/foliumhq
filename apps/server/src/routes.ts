@@ -32,6 +32,8 @@ import { GitHubClient } from "./github/github-client";
 import { GitHubHttp } from "./github/github-http";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
+import { PreviewHttp } from "./previews/preview-http";
+import { Previews } from "./previews/take-next-preview";
 import { ProjectsLive } from "./projects/projects-live";
 import { GitHub } from "./repos/github";
 import { ReadRepoLive } from "./repos/read-repo";
@@ -76,6 +78,8 @@ export const Routes = Layer.mergeAll(
 	OfflineServers,
 	MovedDeployments,
 	DomainChecks,
+	PreviewHttp,
+	Previews,
 	Rpc,
 ).pipe(
 	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer]),

@@ -68,13 +68,6 @@ export const GitHubHttp = HttpRouter.use((router) =>
 			"/api/github/connect",
 			Effect.fnUntraced(function* (request) {
 				const userId = yield* findUserId(request);
-				if (userId === null) return HttpServerResponse.redirect("/sign-in");
-				yield* gitHub.forgetRepos(userId);
-				const isBack = request.url.endsWith("?back");
-				const count = yield* client.countInstallations(userId);
-				if (Option.isSome(count) && !(isBack && count.value > 0)) {
-					return HttpServerResponse.redirect(yield* client.getInstallPage);
-				}
 				if (yield* gitHubApp.canCreate(userId)) {
 					return HttpServerResponse.redirect("/api/github/setup");
 				}
@@ -84,24 +77,34 @@ export const GitHubHttp = HttpRouter.use((router) =>
 						{ status: 404 },
 					);
 				}
+				const isBack = request.url.endsWith("?back");
+				if (userId !== null) {
+					yield* gitHub.forgetRepos(userId);
+					if (yield* client.isConnected(userId)) {
+						return HttpServerResponse.redirect(yield* client.getInstallPage);
+					}
+				}
 				if (isBack) return HttpServerResponse.redirect("/app");
 
 				const auth = yield* betterAuth.current;
+				const options = {
+					body: {
+						provider: "github",
+						callbackURL: "/api/github/connect?back",
+					},
+					headers: new Headers(request.headers),
+					returnHeaders: true,
+				} as const;
 				const { headers, response } = yield* Effect.tryPromise(() =>
-					auth.api.linkSocialAccount({
-						body: {
-							provider: "github",
-							callbackURL: "/api/github/connect?back",
-						},
-						headers: new Headers(request.headers),
-						returnHeaders: true,
-					}),
+					userId === null
+						? auth.api.signInSocial(options)
+						: auth.api.linkSocialAccount(options),
 				);
 				return HttpServerResponse.fromWeb(
 					new Response(null, {
 						status: 302,
 						headers: [
-							["location", response.url],
+							["location", response.url ?? "/app"],
 							...headers
 								.getSetCookie()
 								.map((cookie): [string, string] => ["set-cookie", cookie]),

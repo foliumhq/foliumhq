@@ -12,9 +12,9 @@ export const ReposLive = ReposRpc.toLayer(
 		const { publicUrl } = yield* ServerConfig;
 
 		return {
-			Repos: Effect.fn("Repos")(function* ({ search }) {
+			Repos: Effect.fn("Repos")(function* ({ search, limit = 8 }) {
 				const { id: userId } = yield* CurrentUser;
-				const repos = yield* gitHub.listRepos(userId, search);
+				const repos = yield* gitHub.listRepos(userId, search, limit);
 				const hasApp = Option.isSome(yield* gitHubApp.keys);
 				const canCreate = yield* gitHubApp.canCreate(userId);
 				return {

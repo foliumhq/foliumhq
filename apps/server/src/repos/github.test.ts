@@ -31,7 +31,7 @@ const Client = Layer.succeed(GitHubClient, {
 	getUserToken: () => Effect.succeedNone,
 	getRepoToken: () => Effect.succeedSome(Redacted.make("app")),
 	canRead: (userId) => Effect.succeed(userId === "ana"),
-	countInstallations: () => Effect.succeedNone,
+	isConnected: () => Effect.succeed(false),
 	getInstallPage: Effect.succeed(""),
 });
 

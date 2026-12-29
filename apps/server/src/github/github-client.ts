@@ -169,18 +169,18 @@ const make = Effect.gen(function* () {
 		return permission !== "none";
 	});
 
-	const countInstallations = Effect.fn("GitHubClient.countInstallations")(
-		function* (userId: string) {
-			const token = yield* getUserToken(userId);
-			if (Option.isNone(token)) return Option.none();
-			const installations = yield* get(
-				"/user/installations?per_page=1",
-				Schema.Struct({ total_count: Schema.Int }),
-				token,
-			).pipe(noneIfRefused);
-			return Option.map(installations, ({ total_count: count }) => count);
-		},
-	);
+	const isConnected = Effect.fn("GitHubClient.isConnected")(function* (
+		userId: string,
+	) {
+		const token = yield* getUserToken(userId);
+		if (Option.isNone(token)) return false;
+		const installations = yield* get(
+			"/user/installations?per_page=1",
+			Schema.Struct({ total_count: Schema.Int }),
+			token,
+		).pipe(noneIfRefused);
+		return Option.isSome(installations);
+	});
 
 	const getInstallPage = Effect.gen(function* () {
 		const { html_url: page } = yield* get(
@@ -196,7 +196,7 @@ const make = Effect.gen(function* () {
 		getUserToken,
 		getRepoToken,
 		canRead,
-		countInstallations,
+		isConnected,
 		getInstallPage,
 	};
 });
