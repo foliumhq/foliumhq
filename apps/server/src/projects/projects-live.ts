@@ -1,3 +1,4 @@
+import { CurrentUser } from "@foliumhq/api/auth";
 import { NotFound } from "@foliumhq/api/not-found";
 import { parseRepo } from "@foliumhq/api/parse-repo";
 import { ProjectsRpc } from "@foliumhq/api/project";
@@ -97,14 +98,15 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 				message: "Type a repo as owner/name, or paste its GitHub address",
 			});
 		}
-		const { repo, directory } = parsed;
+		const { repo, tree } = parsed;
+		const { id: userId } = yield* CurrentUser;
 		const [started] = yield* db
 			.insert(imports)
 			.values({ projectId, repo })
 			.returning({ importId: imports.id });
 		if (started === undefined) return yield* Effect.die("No import was saved");
 		const { importId } = started;
-		yield* readRepo.schedule({ importId, projectId, repo, directory });
+		yield* readRepo.schedule({ importId, projectId, userId, repo, tree });
 		return { importId };
 	}),
 	RemoveImport: Effect.fn("RemoveImport")(function* ({ importId: id }) {

@@ -30,4 +30,10 @@ export const ServerConfig = Config.all({
 			clientSecret: Config.Redacted("GITHUB_CLIENT_SECRET"),
 		}),
 	),
+	gitHubKeys: Config.option(
+		Config.all({
+			privateKey: Config.Redacted("GITHUB_PRIVATE_KEY"),
+			webhookSecret: Config.Redacted("GITHUB_WEBHOOK_SECRET"),
+		}),
+	),
 });

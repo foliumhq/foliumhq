@@ -5,7 +5,15 @@ import { StatusDot } from "@foliumhq/ui/components/status-dot";
 import { DateTime } from "effect";
 import type { Html } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
-import { ChevronRight, Database, FolderGit2, Layers, Search } from "lucide";
+import {
+	ChevronRight,
+	Database,
+	FolderGit2,
+	Layers,
+	Lock,
+	Plus,
+	Search,
+} from "lucide";
 
 const databases = [
 	{ engine: "postgres", label: "Postgres", icon: Database },
@@ -15,6 +23,7 @@ const databases = [
 export type RepoPaletteProps<M> = {
 	search: string;
 	repos: ReadonlyArray<Repo> | null;
+	connectUrl: string | null;
 	reposError: string | null;
 	reading: string | null;
 	onUpdateSearch: (search: string) => M;
@@ -28,6 +37,7 @@ export function RepoPalette<M>(
 	{
 		search,
 		repos,
+		connectUrl,
 		reposError,
 		reading,
 		onUpdateSearch,
@@ -77,14 +87,14 @@ export function RepoPalette<M>(
 					.class("palette-rows")
 					.attr("aria-busy", `${repos === null && reposError === null}`)
 					.children(
-						repos?.map(({ fullName, language, pushedAt }) =>
+						repos?.map(({ fullName, language, pushedAt, isPrivate }) =>
 							h.button
 								.key(fullName)
 								.class("palette-row")
 								.attr("type", "button")
 								.on("click", onPressRepo(fullName))
 								.children(
-									Icon(h, { icon: FolderGit2 }),
+									Icon(h, { icon: isPrivate ? Lock : FolderGit2 }),
 									fullName,
 									h.small(language),
 									h.time.children(
@@ -100,6 +110,12 @@ export function RepoPalette<M>(
 							h.p.class("palette-empty").children("No repo matches."),
 						reposError !== null &&
 							h.p.class("palette-empty").children(reposError),
+						connectUrl !== null &&
+							h.a
+								.key("connect")
+								.class("palette-row")
+								.attr("href", connectUrl)
+								.children(Icon(h, { icon: Plus }), "Add repos from GitHub"),
 					),
 				h.div.class("palette-rows").children(
 					databases.map(({ engine, label, icon }) =>

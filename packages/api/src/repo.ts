@@ -10,6 +10,11 @@ export const Repo = Schema.Struct({
 });
 export type Repo = typeof Repo.Type;
 
+export const RepoList = Schema.Struct({
+	repos: Schema.Array(Repo),
+	connectUrl: Schema.NullOr(Schema.String),
+});
+
 export class ReposUnavailable extends Schema.TaggedError<
 	ReposUnavailable,
 	{ readonly brand: unique symbol }
@@ -18,7 +23,7 @@ export class ReposUnavailable extends Schema.TaggedError<
 export class ReposRpc extends RpcGroup.make(
 	Rpc.make("Repos", {
 		payload: { search: Schema.String },
-		success: Schema.Array(Repo),
+		success: RepoList,
 		error: ReposUnavailable,
 	}),
 ).middleware(Auth) {}

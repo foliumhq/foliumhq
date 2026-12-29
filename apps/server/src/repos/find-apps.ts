@@ -4,15 +4,13 @@ import type { App } from "./app";
 
 const Names = Schema.Record(Schema.String, Schema.String);
 
-export const PackageJson = Schema.fromJsonString(
-	Schema.Struct({
-		name: Schema.optional(Schema.String),
-		packageManager: Schema.optional(Schema.String),
-		scripts: Schema.optional(Names),
-		dependencies: Schema.optional(Names),
-		devDependencies: Schema.optional(Names),
-	}),
-);
+export const PackageJson = Schema.Struct({
+	name: Schema.optional(Schema.String),
+	packageManager: Schema.optional(Schema.String),
+	scripts: Schema.optional(Names),
+	dependencies: Schema.optional(Names),
+	devDependencies: Schema.optional(Names),
+});
 
 export type Package = {
 	readonly directory: string;

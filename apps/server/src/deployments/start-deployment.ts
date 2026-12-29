@@ -1,8 +1,9 @@
+import { CurrentUser } from "@foliumhq/api/auth";
 import type { Deployment } from "@foliumhq/api/deployment";
 import type { ServiceSource } from "@foliumhq/api/project";
 import { Writer } from "@foliumhq/live/live";
 import { and, eq } from "drizzle-orm";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { buildImage } from "../builds/build-image";
 import { deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
@@ -28,6 +29,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				eq(deployments.status, "running"),
 			),
 		);
+	const user = yield* Effect.serviceOption(CurrentUser);
 	const found = yield* db
 		.select()
 		.from(services)
@@ -63,7 +65,10 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 		for (const { deploymentId } of started) {
 			yield* buildImage.schedule({
 				deploymentId,
+				serviceId,
+				userId: Option.isSome(user) ? user.value.id : service.userId,
 				repo,
+				repoId: service.repoId,
 				branch,
 				commit,
 				plan,

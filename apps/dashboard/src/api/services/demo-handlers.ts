@@ -431,9 +431,10 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					),
 				),
 			Repos: ({ search }) =>
-				Effect.succeed(
-					demoRepos.filter(({ fullName }) => fullName.includes(search)),
-				),
+				Effect.succeed({
+					repos: demoRepos.filter(({ fullName }) => fullName.includes(search)),
+					connectUrl: null,
+				}),
 			ServerOffers: () =>
 				Effect.succeed([
 					{

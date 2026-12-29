@@ -424,7 +424,10 @@ const ProjectCanvasNoDeps = Html.component({
 							? RepoPalette(h, {
 									search: model.search,
 									repos: AsyncResult.isSuccess(h.queries.repos)
-										? h.queries.repos.value
+										? h.queries.repos.value.repos
+										: null,
+									connectUrl: AsyncResult.isSuccess(h.queries.repos)
+										? h.queries.repos.value.connectUrl
 										: null,
 									reposError: AsyncResult.builder(h.queries.repos)
 										.onErrorTag("ReposUnavailable", ({ message }) => message)

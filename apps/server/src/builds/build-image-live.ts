@@ -1,5 +1,6 @@
+import { CurrentUser } from "@foliumhq/api/auth";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect, FileSystem } from "effect";
 import { ServerConfig } from "../config";
 import { deploymentLogs, deployments } from "../db/deploy-tables";
@@ -7,6 +8,7 @@ import { projects, services } from "../db/project-tables";
 import { endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
 import { repeatEvery } from "../repeat-every";
+import { checkCanBuild } from "../repos/check-can-build";
 import { GitHub } from "../repos/github";
 import { buildImage } from "./build-image";
 import { Builder, BuildFailed } from "./builder";
@@ -45,10 +47,10 @@ const saveOutput = Effect.fn("saveOutput")(function* (
 export const BuildImageLive = buildImage.toLayer({
 	run: Effect.fn("BuildImage")(function* ({
 		deploymentId,
-		repo,
-		branch,
+		serviceId,
 		commit: known,
 		plan,
+		...source
 	}) {
 		const live = yield* Live;
 		const gitHub = yield* GitHub;
@@ -56,7 +58,14 @@ export const BuildImageLive = buildImage.toLayer({
 		const fs = yield* FileSystem.FileSystem;
 		const { imagesPath } = yield* ServerConfig;
 
-		const commit = known ?? (yield* gitHub.readHead(repo, branch));
+		if (source.userId !== null) {
+			yield* live
+				.read(checkCanBuild())
+				.pipe(Effect.provideService(CurrentUser, { id: source.userId }));
+		}
+		const { repo, repoId, needsInstall, cloneToken, ...head } =
+			yield* gitHub.readHead(source);
+		const commit = known ?? head.commit;
 		yield* live.mutation(
 			Effect.gen(function* () {
 				const db = yield* Writer;
@@ -64,19 +73,36 @@ export const BuildImageLive = buildImage.toLayer({
 					.update(deployments)
 					.set({ commit })
 					.where(eq(deployments.id, deploymentId));
+				yield* db
+					.update(services)
+					.set({
+						repoId,
+						userId: source.userId,
+						source: sql`jsonb_set(${services.source}, '{repo}', to_jsonb(${repo}::text))`,
+					})
+					.where(eq(services.id, serviceId));
 			}),
 		);
+		if (needsInstall) {
+			yield* live.mutation(
+				saveOutput(
+					deploymentId,
+					`Pushes won’t deploy by themselves until you add ${repo} from GitHub`,
+				),
+			);
+		}
 		yield* fs.makeDirectory(imagesPath, { recursive: true });
 		const port = yield* builder.build({
 			repo,
 			sha: commit.sha,
+			cloneToken,
 			plan,
 			tag: getImageTag(deploymentId),
 			imagePath: getImagePath(imagesPath, deploymentId),
 			onOutput: (output) => live.mutation(saveOutput(deploymentId, output)),
 		});
 		return { port };
-	}),
+	}, Effect.scoped),
 	onSuccess: Effect.fn("BuildImage.onSuccess")(function* (
 		{ deploymentId },
 		{ port },

@@ -13,7 +13,14 @@ tar xzf "$archive" -C ~/bin railpack
 
 git init -q ~/app
 cd ~/app
-git fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+if [ -n "$CLONE_TOKEN" ]; then
+	git -c credential.helper='!f() { echo username=x-access-token; echo "password=$CLONE_TOKEN"; }; f' \\
+		fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+	curl -fsS -X DELETE -H @- https://api.github.com/installation/token <<<"Authorization: Bearer $CLONE_TOKEN"
+else
+	git fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+fi
+unset CLONE_TOKEN
 git checkout -q FETCH_HEAD
 echo "Cloned $REPO at \${SHA:0:7}"
 

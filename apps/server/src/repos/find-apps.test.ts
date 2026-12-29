@@ -71,7 +71,7 @@ test("a folder's address deploys only its app, even when the repo has a Dockerfi
 	);
 	expect(parsed).toEqual({
 		repo: "foliumhq/foliumhq",
-		directory: "apps/dashboard",
+		tree: "main/apps/dashboard",
 	});
 
 	const files = ["bun.lock", "Dockerfile", "package.json"];

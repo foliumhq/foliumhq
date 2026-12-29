@@ -1,6 +1,7 @@
 import type { ServiceKind, ServiceSource } from "@foliumhq/api/project";
 import { sql } from "drizzle-orm";
 import {
+	bigint,
 	boolean,
 	doublePrecision,
 	index,
@@ -13,7 +14,7 @@ import {
 	unique,
 } from "drizzle-orm/pg-core";
 import type { BuildPlan } from "../repos/app";
-import { organizations } from "./auth-tables";
+import { organizations, users } from "./auth-tables";
 
 const id = text()
 	.primaryKey()
@@ -44,6 +45,8 @@ export const services = snakeCase.table(
 		name: text().notNull(),
 		kind: text().$type<ServiceKind>().notNull(),
 		source: jsonb().$type<ServiceSource>().notNull(),
+		repoId: bigint({ mode: "number" }),
+		userId: text().references(() => users.id, { onDelete: "set null" }),
 		port: integer(),
 		column: doublePrecision().notNull(),
 		row: doublePrecision().notNull(),
@@ -55,7 +58,10 @@ export const services = snakeCase.table(
 		plan: jsonb().$type<BuildPlan>(),
 		createdAt,
 	},
-	(table) => [unique().on(table.projectId, table.name)],
+	(table) => [
+		unique().on(table.projectId, table.name),
+		index().on(table.repoId),
+	],
 );
 
 export const connections = snakeCase.table(
