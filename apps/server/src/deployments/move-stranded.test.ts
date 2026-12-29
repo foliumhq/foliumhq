@@ -8,6 +8,7 @@ import { organizations } from "../db/auth-tables";
 import { Database } from "../db/database";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
+import { toReference } from "../projects/resolve-variables";
 import { moveLive, moveStranded } from "./move-stranded";
 import { beginPhase, pending } from "./phase";
 
@@ -123,7 +124,7 @@ test(
 );
 
 test(
-	"a live app moves off a server that went away, once, and a database stays",
+	"a live app moves off a server that went away, once, unless it has data or another service uses it",
 	() =>
 		Effect.gen(function* () {
 			const live = yield* Live;
@@ -133,7 +134,7 @@ test(
 				const found = yield* db
 					.select()
 					.from(deployments)
-					.where(inArray(deployments.serviceId, ["blog", "data"]))
+					.where(inArray(deployments.serviceId, ["blog", "data", "api"]))
 					.orderBy(asc(deployments.createdAt));
 				return found.map((deployment) => [
 					deployment.serviceId,
@@ -147,6 +148,7 @@ test(
 			yield* live.mutation(
 				saveDeployment("data", "online", { status: "live" }),
 			);
+			yield* live.mutation(saveDeployment("api", "online", { status: "live" }));
 			yield* live.mutation(
 				Effect.gen(function* () {
 					const db = yield* Writer;
@@ -154,12 +156,22 @@ test(
 						.update(services)
 						.set({ volumePath: "/data" })
 						.where(eq(services.id, "data"));
+					yield* db.insert(services).values({
+						projectId: "api",
+						name: "web",
+						kind: "site",
+						source: { _tag: "Image", image: "nginx" },
+						variables: `API_HOST=${toReference("api", "PRIVATE_HOST")}`,
+						column: 1,
+						row: 0,
+					});
 				}),
 			);
 
 			const moved = [
 				["blog", "live", "blog-gone"],
 				["data", "live", "data-gone"],
+				["api", "live", "api-gone"],
 				["blog", "running", "blog-spare"],
 			];
 			expect(yield* live.mutation(sweepLive)).toEqual(moved);
@@ -174,7 +186,7 @@ test(
 				}),
 			);
 			expect(yield* live.mutation(sweepLive)).toEqual([
-				...moved.slice(0, 2),
+				...moved.slice(0, 3),
 				["blog", "failed", "blog-spare"],
 			]);
 		}).pipe(

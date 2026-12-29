@@ -16,6 +16,8 @@ import {
 import { Effect } from "effect";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
 import { services } from "../db/project-tables";
+import { findProjectServices } from "../projects/prepare-service";
+import { findReferenced } from "../projects/resolve-variables";
 import { repeatEvery } from "../repeat-every";
 import { pending, waiting } from "./phase";
 import { placeDeployments } from "./place-deployments";
@@ -82,7 +84,7 @@ export const moveLive = Effect.fn("moveLive")(function* () {
 			),
 		);
 	const lost = yield* db
-		.select({ serviceId: services.id, commit: deployments.commit })
+		.select({ service: services, commit: deployments.commit })
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
 		.innerJoin(servers, eq(servers.id, deployments.serverId))
@@ -97,11 +99,15 @@ export const moveLive = Effect.fn("moveLive")(function* () {
 				notExists(replacements),
 			),
 		);
-	const commits = new Map(
-		lost.map(({ serviceId, commit }) => [serviceId, commit]),
-	);
-	for (const [serviceId, commit] of commits) {
-		yield* startDeployment(serviceId, commit);
+	const found = new Map(lost.map((row) => [row.service.id, row]));
+	for (const { service, commit } of found.values()) {
+		const project = yield* findProjectServices(service.projectId);
+		const isTied =
+			findReferenced(service, project).length > 0 ||
+			project.some((other) =>
+				findReferenced(other, project).some(({ id }) => id === service.id),
+			);
+		if (!isTied) yield* startDeployment(service.id, commit);
 	}
 });
 
