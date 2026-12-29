@@ -222,6 +222,10 @@ const ProjectMenuNoDeps = Html.component({
 															"aria-current":
 																id === project.id ? "page" : undefined,
 														})
+														.on(
+															"click",
+															ProjectMenuMessage.RequestedCloseMenu(),
+														)
 														.children(
 															ProjectDot(h, { status }),
 															h.span(name),

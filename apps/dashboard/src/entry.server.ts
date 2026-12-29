@@ -1,5 +1,6 @@
 import { layerHttp } from "effect/ui/html/HtmlServerHttp";
 import { document } from "virtual:effect/ui/document";
+import { demoState } from "#api/services/demo-state";
 import { App } from "./app";
 import { AppRoute } from "./routes";
 
@@ -9,10 +10,12 @@ export const prerender = [
 	AppRoute.Index.href(),
 	AppRoute.Pricing.href(),
 	AppRoute.App.href(),
-	AppRoute.Organization.href({ params: { id: "acme" } }),
-	AppRoute.Organization.href({ params: { id: "folium" } }),
-	AppRoute.NewProject.href({ params: { id: "acme" } }),
-	AppRoute.Project.href({ params: { id: "website" } }),
-	AppRoute.Project.href({ params: { id: "storefront" } }),
+	...["acme", "folium"].flatMap((id) => [
+		AppRoute.Organization.href({ params: { id } }),
+		AppRoute.NewProject.href({ params: { id } }),
+	]),
+	...demoState.projects.map(({ id }) =>
+		AppRoute.Project.href({ params: { id } }),
+	),
 	"/404",
 ];

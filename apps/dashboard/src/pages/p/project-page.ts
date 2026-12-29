@@ -3,6 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { isLive } from "#api/services/folium";
+import { OpenUrl } from "#components/open-url";
 import { ProjectCanvas } from "#projects/components/canvas/project-canvas";
 import { WatchProject } from "#projects/queries/watch-project";
 import { AppRoute } from "#routes";
@@ -31,7 +32,12 @@ const ProjectPageNoDeps = Html.component({
 }).make({
 	init: () => ({ organizationId: null }),
 	update: {
-		RequestedSite: ($) => $.run(Navigation.Index.push().pipe(Command.asNoop)),
+		RequestedSite: ($) =>
+			$.run(
+				OpenUrl.make({ url: AppRoute.Index.href(), target: "_self" }).pipe(
+					Command.asNoop,
+				),
+			),
 		ChangedProject: ($) => {
 			const { project } = $.queries;
 			if (AsyncResult.isSuccess(project)) {
