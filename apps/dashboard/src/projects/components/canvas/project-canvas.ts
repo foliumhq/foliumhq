@@ -316,7 +316,7 @@ const ProjectCanvasNoDeps = Html.component({
 							MoveService.make({
 								projectId,
 								serviceId: card.id,
-								position: getCanvasPosition(card, model.screen),
+								position: getCanvasPosition(card, services, model.screen),
 							}).pipe(reportFailure),
 						),
 			ClickedZoomIn: () =>
