@@ -3,14 +3,14 @@ title: Organizations
 description: Share projects and servers with teammates and control who manages them.
 ---
 
-Every project and server belongs to an organization. You get one automatically when you sign up, and you can create more. On the projects page, click the organization's name to switch, create, or rename one.
+Every project and server belongs to an organization. You get one on sign-up and can create or switch organizations from the projects page.
 
 ## Inviting members
 
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Open the organization's menu, then **Members** and **Invite someone**. Folium creates a one-time invite link for you to share.
+Open the organization menu → **Members** → **Invite someone** to create a one-time invite link.
 
 </Tab>
 <Tab value="CLI">
@@ -22,25 +22,20 @@ folium members invite
 </Tab>
 </Tabs>
 
-Each invite link lets one person join and expires after 7 days or when you cancel it.
+Invite links work once and expire after 7 days (or when cancelled).
 
 ## Roles
 
-| Role       | Permissions                                                                                     |
-| ---------- | ----------------------------------------------------------------------------------------------- |
-| **Member** | Full access to projects and servers: deploy, read variables, and add or delete servers.         |
-| **Owner**  | Everything a Member can do, plus invite/remove people, change roles, and rename/delete the org. |
+| Role       | Permissions                                                                   |
+| ---------- | ----------------------------------------------------------------------------- |
+| **Member** | Full access to projects and servers (deploy, variables, add/delete servers).  |
+| **Owner**  | Everything a Member can do, plus manage members, roles, and the organization. |
 
-Deploying new code from a repo also checks the acting user's permissions:
-
-- For a private repo, you must be able to read it on GitHub to add it, redeploy it, or change its branch.
-- On a self-hosted Folium, your email must also be listed in [`BUILD_EMAILS`](/self-hosting-config#optional).
-- Changing variables, moving a service, or deleting a server rebuilds the live commit again and works for every member.
-
-An organization always has at least one owner. To leave when you are the only owner, make someone else an owner first.
-
-When someone leaves or is removed, they lose access immediately. Their invite links stop working, and so do the organization's unused server install commands. Services they deployed keep running, and pushes to repos they deployed continue using their GitHub access until someone else redeploys them.
+- Deploying new code from a private repo requires GitHub read access for the person triggering it (and being listed in [`BUILD_EMAILS`](/self-hosting-config#optional) when self-hosting).
+- Variable changes, moves, and server deletions rebuild the live commit and work for any member.
+- An organization always needs at least one owner.
+- Removed members lose access immediately, and their unused invite links and server install tokens stop working. Their previously deployed repos keep running and deploying on push until someone else redeploys them.
 
 ## Deleting an organization
 
-Delete all of the organization's projects and servers first. Because a deleted server can be restored for 7 days, delete it permanently in the **Servers** dialog before deleting the organization.
+Delete all projects and servers first. Permanently delete any servers still in the 7-day restore window from the **Servers** dialog before deleting the organization.

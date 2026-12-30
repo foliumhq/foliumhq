@@ -1,13 +1,13 @@
 ---
 title: Databases and images
-description: Run Postgres or Redis with persistent storage on your own servers, or deploy any public Docker image.
+description: Run Postgres or Redis with persistent storage on your servers, or deploy any public Docker image.
 ---
 
 ## Databases
 
-Folium runs **Postgres** and **Redis** directly on your servers as private services with persistent Docker volumes.
+Folium runs **Postgres** and **Redis** privately on your servers with persistent storage.
 
-| Engine     | Docker image         | Port   | Volume mount          | Password variable   |
+| Engine     | Image                | Port   | Data path             | Password variable   |
 | ---------- | -------------------- | ------ | --------------------- | ------------------- |
 | `postgres` | `postgres:18-alpine` | `5432` | `/var/lib/postgresql` | `POSTGRES_PASSWORD` |
 | `redis`    | `redis:8-alpine`     | `6379` | `/data`               | `REDIS_PASSWORD`    |
@@ -17,7 +17,7 @@ Folium runs **Postgres** and **Redis** directly on your servers as private servi
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Open an empty project or click **Add** in the top bar, then click **Postgres** or **Redis**.
+Click **Add** in the top bar (or open an empty project) and pick **Postgres** or **Redis**.
 
 </Tab>
 <Tab value="CLI">
@@ -30,21 +30,18 @@ folium add redis
 </Tab>
 </Tabs>
 
-If a service with that name already exists in the project, Folium appends a number (`postgres-2`, `postgres-3`).
+Duplicate names are numbered automatically (`postgres-2`, `postgres-3`).
 
-### Storage, redeploys, and recovery
+### Storage and recovery
 
-Each database mounts a named Docker volume (`folium-<serviceId>`) on the server where it first deploys. On redeploy, `foliumd` stops and removes the previous container before starting the new one so the volume is never opened by two containers at once. The database is down for that moment. If the redeploy fails or is cancelled, `foliumd` brings the previous container back within a minute (run the install command again on older servers to update `foliumd`).
+- **Stays on its server**: database files live on the server where it was created. Moving a database to another server isn't supported yet.
+- **Brief restart on redeploy**: databases restart briefly when redeployed. If a redeploy fails or is cancelled, the previous version comes back within a minute (re-run the install command on older servers to enable this).
+- **Private only**: databases never get public URLs or custom domains.
+- **7-day restore**: deleting a database keeps its data for 7 days. Restore it from **Add** or `folium restore`. Apps pointing to a deleted database wait until you restore or replace it.
 
-- Databases stay private: Folium never assigns them a free address, and the canvas hides domain controls for them.
-- Databases stay on the server that holds their volume. Moving a database to another server is not supported yet.
-- Deleting a database stops it and keeps its volume for 7 days. Restore it in that time from **Add** or with `folium restore`, and its data is back. After 7 days, the volume is removed too.
-- An app that uses a deleted database cannot deploy while it is deleted, and says so. Restoring the database, or adding a new one with the same name, deploys the app again.
-
-<Callout type="warn" title="Folium does not back up databases">
-	The volume on that server is the only copy of your data. Set up your own
-	backups, for example with `pg_dump`, before you store anything you cannot
-	lose.
+<Callout type="warn" title="No automatic backups">
+	Your server holds the only copy of your data. Back up anything important
+	yourself (for example with `pg_dump`).
 </Callout>
 
 ### Connect an app
@@ -52,7 +49,7 @@ Each database mounts a named Docker volume (`folium-<serviceId>`) on the server 
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Open **Variables** on the app, click **New variable**, name it `DATABASE_URL`, and pick `postgres DATABASE_URL` as its value (for Redis, name it `REDIS_URL` and pick `redis REDIS_URL`).
+Open **Variables** on your app, add `DATABASE_URL` (or `REDIS_URL`), and pick `postgres DATABASE_URL` (or `redis REDIS_URL`).
 
 </Tab>
 <Tab value="CLI">
@@ -64,26 +61,22 @@ folium connect api postgres
 </Tab>
 </Tabs>
 
-The app gets a `DATABASE_URL` (or `REDIS_URL`) with the random password Folium generated for that database. See [Service references](/variables#service-references) for all available database values.
+Folium injects the connection URL with its generated password. See [Service references](/variables#service-references).
 
 ## Docker images
 
-You can deploy any public Docker image using the CLI (the canvas **Add** palette currently lists GitHub repos, Postgres, and Redis):
+Deploy any public Docker image from the CLI:
 
 ```bash
 folium add nginx:latest
 folium add ghcr.io/acme/worker:2
 ```
 
-If you omit a tag, `foliumd` pulls `:latest`. The service name is taken from the image name without the registry path or tag (for example `worker` from `ghcr.io/acme/worker:2`).
+Omitting a tag defaults to `:latest`. The service name comes from the image name (`worker` for `ghcr.io/acme/worker:2`).
 
-### Ports, configuration, and limits
-
-When `foliumd` starts an image container, it runs the same [health check](/builds#start-command-and-health-check) as for a repo on the lowest `EXPOSE` TCP port declared in the image. A server that does not speak HTTP passes once its port opens. If the image exposes no TCP ports, the deployment goes live after a few seconds as long as the container stays running.
-
-Image services cannot have a domain or a persistent volume yet, so anything they write to disk is lost on the next deployment.
-
-To pass configuration to an image container, set [environment variables](/variables) on the service:
+- Health checks run on the image's lowest `EXPOSE` port (non-HTTP ports pass once open; images with no exposed port pass if they stay running).
+- Custom domains and persistent storage aren't supported on standalone image services yet.
+- Pass config with [environment variables](/variables):
 
 ```bash
 folium env set worker CONCURRENCY=4

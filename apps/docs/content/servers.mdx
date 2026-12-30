@@ -1,25 +1,22 @@
 ---
 title: Servers
-description: Machine requirements, connecting a Linux server, what Folium installs, and deleting or restoring servers.
+description: Server requirements, connecting a Linux machine, and deleting or restoring servers.
 ---
 
 ## Requirements
 
-- **Architecture**: `x86_64` (`amd64`) Linux. The install script exits on other architectures.
-- **Init system**: `systemd` (used to run and restart `foliumd`).
-- **Privileges and tools**: `root` (or `sudo`) and `curl`.
-- **Outbound network**: HTTPS and WebSocket access to your Folium control plane, HTTPS to `https://get.docker.com` if Docker is not already installed, Docker registry access for images, and HTTPS to `https://1.1.1.1/cdn-cgi/trace` so `foliumd` can detect the server's public IPv4 address. Free Folium addresses also need outbound port `7844` (TCP and UDP) for the Cloudflare Tunnel.
-- **Inbound ports**: None required for connecting a server or serving free Folium addresses. If you attach [your own domain](/domains#your-own-domain) to a service on that server, ports `80/tcp`, `443/tcp`, and `443/udp` must be open and unused by other software.
-- **Private network between servers**: Linux 5.6 or newer, plus the `ip`, `bridge`, and `tc` commands (`iproute2`; the install script adds `tc` on Fedora and Rocky Linux). Servers also need outbound UDP to each other on port `51840`. See [Private networking](/networking).
+- `x86_64` (`amd64`) Linux with `systemd`, `curl`, and root (`sudo`) access.
+- **No open inbound ports needed** to connect or serve free URLs. Open ports `80` and `443` only if you attach [custom domains](/domains#your-own-domain).
+- Cross-server [private networking](/networking) needs Linux 5.6+ and outbound UDP `51840`.
 
 ## Connecting a server
 
-Provisioning servers through a cloud provider from Folium is not ready yet. Create any Linux machine yourself, then connect it with the install command.
+Create any Linux server at your provider, then connect it with the install command:
 
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Click **Add a server** (or the server count button in the top bar) to open the **Servers** dialog and copy the install command.
+Click **Add a server** in the top bar and copy the install command.
 
 </Tab>
 <Tab value="CLI">
@@ -31,25 +28,21 @@ folium servers add
 </Tab>
 </Tabs>
 
-Run the command as root on the machine. If you are not root, insert `sudo` before `sh`:
+Run it as root on the machine (add `sudo` before `sh` if needed):
 
 ```bash
 curl -fsSL https://app.foliumhq.com/install | sudo sh -s -- <token>
 ```
 
-Each install token works once, expires after 24 hours, and stops working if someone leaves or is removed from the [organization](/organizations). Check connection status in the dialog or with:
+Each token works once, expires after 24 hours, and stops working if a member leaves the [organization](/organizations). Check status with:
 
 ```bash
 folium servers list
 ```
 
-The server registers its hostname, hardware vendor, CPU count, and total memory, then transitions from **Connecting** to **Online**.
-
 ## Naming a server
 
-A server is named after its hostname. AWS hostnames, `localhost`, and plain numbers are replaced with the host's name, like `aws` or `hetzner`, or `server` when Folium cannot tell.
-
-To rename a server, click its name in the **Servers** dialog, or run:
+Servers are named automatically from their hostname or provider. Rename one in the **Servers** dialog or with:
 
 ```bash
 folium servers rename aws tokyo-1
@@ -57,40 +50,20 @@ folium servers rename aws tokyo-1
 
 ## What gets installed
 
-Running the install script changes the following on your machine:
+Running the install script sets up:
 
-| Path or component                     | Purpose                                                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Docker                                | Installed via `https://get.docker.com` only if `docker` is not already in `PATH`.                                    |
-| `/usr/local/bin/foliumd`              | The Rust daemon binary downloaded from your Folium server.                                                           |
-| `/etc/folium/env`                     | Created with `umask 077` (root-only). Stores `FOLIUM_URL` and the one-time `FOLIUM_TOKEN`.                           |
-| `/etc/systemd/system/foliumd.service` | Systemd unit started after `docker.service` and `network-online.target`, set to `Restart=always` (`RestartSec=5`).   |
-| `/var/lib/folium/credential`          | Mode `0600` file holding the server's permanent credential after registration (override folder with `FOLIUM_STATE`). |
-| `/var/lib/folium/used-token`          | The last install token, so a new install command is noticed.                                                         |
-| `/var/lib/folium/mesh-key`            | Mode `0600` file holding the server's WireGuard private key for the private network.                                 |
-| `/var/lib/folium/desired.json`        | Mode `0600` file saving the last desired state (without secrets) so the private network survives restarts.           |
-
-Once connected, `foliumd` manages these Docker resources on the machine:
-
-- Per-project bridge networks named `folium-<projectId>`.
-- Networks named `folium-private-<projectId>`, for projects with services on more than one server.
-- Service containers named `folium-<service>-<short-deployment-id>`, restarted with `unless-stopped`.
-- Persistent Docker volumes named `folium-<serviceId>` for databases.
-- `folium-proxy` (Caddy) and `folium-tunnel` (`cloudflared`) when a free Folium address is active.
-- `folium-public` (Caddy) bound to host ports `80/tcp`, `443/tcp`, and `443/udp` when a custom domain is active.
-
-`foliumd` removes replaced service containers and unused `folium/*` built images automatically.
+- **Docker** (only if not already installed).
+- **The Folium agent** running as a background service, kept up to date when you re-run the install command.
+- **Managed app containers, database storage, and HTTPS routing**, with old containers and unused build images cleaned up automatically.
 
 ## Deleting and restoring a server
 
-In the **Servers** dialog, click the bin next to a server, or run `folium servers delete`. Folium shows what runs on it first:
+Delete a server from the **Servers** dialog or with `folium servers delete`:
 
-- **Apps and images** stop, then start on another online server, or wait until one is online. An app from a repo is built again first, so it is down until that finishes.
-- **Databases** are deleted with the server, because their data lives only there. Any app that uses one stops until you restore it.
+- **Apps and images** move to another online server (or wait until one is online).
+- **Databases** stop and are deleted with the server, since their data lives on that machine.
 
-The server stops running your services, and its volumes stay on disk. For 7 days you can restore it—with its databases—from the same dialog or with `folium servers restore`. After 7 days, Folium forgets it and can no longer clean up what is on the machine.
-
-To connect the machine again, run a new install command on it. Within the 7 days it comes back as the same server with its databases; later, it registers as a new server.
+Restore the server (and its databases) within 7 days from the **Servers** dialog, `folium servers restore`, or a new install command. After 7 days, Folium forgets the server, and its volumes stay on disk until you remove them yourself.
 
 ## Next steps
 
@@ -98,11 +71,11 @@ To connect the machine again, run a new install command on it. Within the 7 days
 	<Card
 		title="Placement and failover"
 		href="/placement"
-		description="Automatic placement, pinning services, moving between servers, and offline failover."
+		description="Automatic placement, pinning, moving, and offline failover."
 	/>
 	<Card
 		title="Private networking"
 		href="/networking"
-		description="How servers form an encrypted WireGuard mesh automatically."
+		description="Automatic encrypted networking between servers."
 	/>
 </Cards>
