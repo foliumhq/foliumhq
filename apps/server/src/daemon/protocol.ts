@@ -79,6 +79,15 @@ export const Desired = Schema.Struct({
 	workloads: Schema.Array(Workload),
 	tunnelToken: Schema.NullOr(Schema.String),
 	mesh: Mesh,
+	opensPorts: Schema.optional(Schema.Boolean),
+	relay: Schema.optional(
+		Schema.Struct({
+			address: Schema.String,
+			domains: Schema.Array(
+				Schema.Struct({ name: Schema.String, permission: Schema.String }),
+			),
+		}),
+	),
 	removedVolumes: Schema.optional(Schema.Array(Schema.String)),
 	watchedLogs: Schema.optional(Schema.Array(Schema.String)),
 });

@@ -8,8 +8,8 @@ description: Machine requirements, connecting a Linux server, what Folium instal
 - **Architecture**: `x86_64` (`amd64`) Linux. The install script exits on other architectures.
 - **Init system**: `systemd` (used to run and restart `foliumd`).
 - **Privileges and tools**: `root` (or `sudo`) and `curl`.
-- **Outbound network**: HTTPS and WebSocket access to your Folium control plane, HTTPS to `https://get.docker.com` if Docker is not already installed, Docker registry access for images, and HTTPS to `https://1.1.1.1/cdn-cgi/trace` so `foliumd` can detect the server's public IPv4 address. Free Folium addresses also need outbound port `7844` (TCP and UDP) for the Cloudflare Tunnel.
-- **Inbound ports**: None required for connecting a server or serving free Folium addresses. If you attach [your own domain](/domains#your-own-domain) to a service on that server, ports `80/tcp`, `443/tcp`, and `443/udp` must be open and unused by other software.
+- **Outbound network**: HTTPS and WebSocket access to your Folium control plane, HTTPS to `https://get.docker.com` if Docker is not already installed, Docker registry access for images, and HTTPS to `https://1.1.1.1/cdn-cgi/trace` so `foliumd` can detect the server's public IPv4 address. Free Folium addresses also need outbound port `7844` (TCP and UDP) for the Cloudflare Tunnel. Custom domains use outbound port `443` to reach the relay.
+- **Inbound ports**: None. Only a self-hosted Folium [without a relay](/self-hosting#relay) needs ports `80/tcp`, `443/tcp`, and `443/udp` open, for [your own domains](/domains#your-own-domain).
 - **Private network between servers**: Linux 5.6 or newer, plus the `ip`, `bridge`, and `tc` commands (`iproute2`; the install script adds `tc` on Fedora and Rocky Linux). Servers also need outbound UDP to each other on port `51840`. See [Private networking](/networking).
 
 ## Connecting a server
@@ -77,7 +77,7 @@ Once connected, `foliumd` manages these Docker resources on the machine:
 - Service containers named `folium-<service>-<short-deployment-id>`, restarted with `unless-stopped`.
 - Persistent Docker volumes named `folium-<serviceId>` for databases.
 - `folium-proxy` (Caddy) and `folium-tunnel` (`cloudflared`) when a free Folium address is active.
-- `folium-public` (Caddy) bound to host ports `80/tcp`, `443/tcp`, and `443/udp` when a custom domain is active.
+- `folium-public` (Caddy) and `folium-relay` (`frpc`) when a custom domain is active. Without a relay, `folium-public` binds host ports `80/tcp`, `443/tcp`, and `443/udp` instead.
 
 `foliumd` removes replaced service containers and unused `folium/*` built images automatically.
 

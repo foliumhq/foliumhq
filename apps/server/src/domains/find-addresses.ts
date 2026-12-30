@@ -31,9 +31,7 @@ const askAll = Effect.fn("askAll")(function* (lookups: ReadonlyArray<Lookup>) {
 	return found;
 });
 
-export const findAddresses = Effect.fn("findAddresses")(function* (
-	name: string,
-) {
+const openResolver = Effect.fn("openResolver")(function* (name: string) {
 	const resolver = new Resolver();
 	const labels = name.split(".");
 	const zones = labels.slice(0, -1).map((_, index) => labels.slice(index));
@@ -43,12 +41,31 @@ export const findAddresses = Effect.fn("findAddresses")(function* (
 	const hosts = yield* askAll(
 		nameServers.map((host) => () => resolver.resolve4(host)),
 	);
-	if (hosts.length === 0) return [];
-
+	if (hosts.length === 0) return undefined;
 	resolver.setServers(hosts.flat());
+	return resolver;
+});
+
+export const findAddresses = Effect.fn("findAddresses")(function* (
+	name: string,
+) {
+	const resolver = yield* openResolver(name);
+	if (resolver === undefined) return [];
 	const addresses = yield* askAll([
 		() => resolver.resolve4(name),
 		() => resolver.resolve6(name),
 	]);
 	return addresses.flat();
+});
+
+export const findTexts = Effect.fn("findTexts")(function* (name: string) {
+	const resolver = yield* openResolver(name);
+	if (resolver === undefined) return [];
+	const texts = yield* askAll([
+		() =>
+			resolver
+				.resolveTxt(name)
+				.then((records) => records.map((parts) => parts.join(""))),
+	]);
+	return texts.flat();
 });

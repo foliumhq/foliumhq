@@ -32,7 +32,7 @@ Every project gets its own Docker bridge network on the server (`folium-<project
 
 Your apps and databases run in Docker on your own machines with the `unless-stopped` restart policy, so they keep running and serving traffic if the Folium control plane is unreachable or down.
 
-- **Web traffic**: Caddy runs on your server with its last saved configuration (`--resume`). Custom domains keep serving HTTPS directly from ports 80 and 443, and sites with a free Folium address keep serving through the local `cloudflared` tunnel container.
+- **Web traffic**: Caddy runs on your server with its last saved configuration (`--resume`). Custom domains keep serving through the relay, which checks each server's permission without asking Folium, and sites with a free Folium address keep serving through the local `cloudflared` tunnel container.
 - **Private networking**: services on different servers keep reaching each other, also after a server restarts, because each server saves the last desired state and remembers its peers.
 - **Automatic recovery**: while Folium is unreachable, you cannot trigger new deploys, change variables, or see updated status in the dashboard. Once Folium comes back, `foliumd` reconnects automatically every two seconds, and builds, repo imports, and domain setups that were in progress continue by themselves.
 

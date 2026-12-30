@@ -16,15 +16,11 @@ Traffic to a free address flows through a Cloudflare Tunnel opened outbound by `
 
 ## Your own domain
 
-You can attach a custom domain to any deployed HTTP service that has a configured port, as long as its server has reported a public IPv4 address. On the canvas, domain controls are hidden for databases.
+You can attach a custom domain to any deployed HTTP service that has a configured port. On the canvas, domain controls are hidden for databases.
 
-Custom domains point straight at your server instead of going through a Cloudflare Tunnel. Caddy (`folium-public`) binds host ports `80/tcp`, `443/tcp`, and `443/udp` on that server and obtains and renews TLS certificates automatically.
+Your server needs no public IP and no open ports. Your domain points at a Folium relay, and `folium-relay` on your server connects out to that relay on port `443`. The relay passes traffic on still encrypted: Caddy (`folium-public`) on your server holds the certificate, so Folium can't read what your visitors send. Visitors who type `http://` are sent to `https://`.
 
-<Callout type="warn" title="Ports 80 and 443 must be open and free">
-	Before adding a custom domain, open ports `80` and `443` in your server's
-	firewall and stop any other program listening on them (such as nginx or
-	Apache). If either port is in use or blocked, certificate issuance fails.
-</Callout>
+On a self-hosted Folium, this needs [your own relay](/self-hosting#relay). Without one, domains point straight at your server, which then needs a public IPv4 address and ports `80/tcp`, `443/tcp`, and `443/udp` open and unused by other software.
 
 ### Add a domain
 
@@ -43,17 +39,19 @@ folium domains add web example.com
 </Tab>
 </Tabs>
 
-Folium prints the `A` record pointing to your server's public IPv4 address. Add that record at your DNS provider. If your DNS is on Cloudflare, set the record to **DNS only**: with the proxy on, the domain resolves to Cloudflare instead of your server and Folium keeps waiting.
+Folium prints an `A` record. Add it at your DNS provider. If your DNS is on Cloudflare, set the record to **DNS only**: with the proxy on, the domain resolves to Cloudflare instead of Folium's relay and Folium keeps waiting.
+
+If someone in another organization added the same domain, Folium also prints a `TXT` record. Add it to show the domain is yours. It then moves to your service.
 
 ### DNS verification and certificates
 
 Folium checks your domain's authoritative nameservers every 5 seconds:
 
-1. **Waiting for DNS**: Folium checks both `A` and `AAAA` records. Make sure the domain resolves only to the server IP shown by Folium, with no extra `A` or `AAAA` records left over.
-2. **Getting the certificate**: Once DNS matches, `folium-public` starts on your server and requests a TLS certificate. Folium verifies that `https://<domain>/.well-known/folium` answers from your server.
-3. **Live**: Traffic is served over HTTPS directly from your server.
+1. **Waiting for DNS**: Folium checks both `A` and `AAAA` records. Make sure the domain resolves only to the IP shown by Folium, with no extra `A` or `AAAA` records left over.
+2. **Getting the certificate**: Once DNS matches, your server connects to the relay and requests a TLS certificate. Folium verifies that `https://<domain>/.well-known/folium` answers from your server.
+3. **Live**: Your server answers visitors over HTTPS.
 
-If the certificate is not live within 5 minutes after DNS verifies, or if another process holds port `80` or `443`, the domain status changes to **Failed** with the reason. Once you open the ports or stop the conflicting process, Folium retries every 5 seconds and finishes automatically.
+If the certificate is not live within 5 minutes after DNS verifies, the domain status changes to **Failed** with the reason. The most common one is a server connected before relays existed: run the install command on it again. Folium checks every 5 seconds and finishes automatically.
 
 When another service in the same project calls your custom domain, the call routes privately instead of crossing the internet. See [Calls between your own services](/networking#calls-between-your-own-services).
 
@@ -76,4 +74,4 @@ folium domains remove example.com
 When you [move a service](/placement#pinning-and-moving-a-service) to another server:
 
 - **Free Folium addresses** switch over to the new server's tunnel automatically, and the old container stays up for 6 minutes after the new server is live.
-- **Custom domains** reset to **Waiting for DNS** with the new server's IP. Update the `A` record at your DNS provider; the old server keeps serving traffic until 1 hour after the domain goes live on the new server.
+- **Custom domains** follow the service, and your DNS records stay the same. The site is usually down for a few seconds, and sometimes for up to a minute, while the new server takes over and gets its certificate. On a self-hosted Folium without a relay, the domain resets to **Waiting for DNS** with the new server's IP instead, and the old server keeps serving traffic until 1 hour after the domain goes live on the new one.

@@ -1,11 +1,13 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, isNull } from "drizzle-orm";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
+import { RelayConfig } from "../config";
 import { servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { services } from "../db/project-tables";
 import { repeatEvery } from "../repeat-every";
 import { findAddresses } from "./find-addresses";
+import { getTarget } from "./get-target";
 
 const findLive = Effect.fn("findLive")(function* () {
 	const db = yield* Reader;
@@ -13,6 +15,7 @@ const findLive = Effect.fn("findLive")(function* () {
 		.select({
 			id: domains.id,
 			name: domains.name,
+			isDirect: domains.isDirect,
 			pointsHere: domains.pointsHere,
 			address: servers.address,
 		})
@@ -34,17 +37,26 @@ const checkDirect = Effect.fn("checkDirect")(function* ({
 	id,
 	name,
 	address,
+	isDirect: wasDirect,
 	pointsHere: before,
 }: LiveDomain) {
 	const live = yield* Live;
+	const relay = yield* RelayConfig;
 	const found = yield* findAddresses(name);
+	const pointsTo = (target: string | null) =>
+		found.length > 0 && found.every((other) => other === target);
+	const isRelayed = Option.exists(relay, (relay) => pointsTo(relay.address));
+	const isDirect = wasDirect && !isRelayed;
 	const pointsHere =
-		found.length > 0 && found.every((other) => other === address);
-	if (pointsHere === before) return;
+		isRelayed || pointsTo(getTarget({ isDirect, address, relay }));
+	if (pointsHere === before && isDirect === wasDirect) return;
 	yield* live.mutation(
 		Effect.gen(function* () {
 			const db = yield* Writer;
-			yield* db.update(domains).set({ pointsHere }).where(eq(domains.id, id));
+			yield* db
+				.update(domains)
+				.set({ pointsHere, isDirect })
+				.where(eq(domains.id, id));
 		}),
 	);
 });

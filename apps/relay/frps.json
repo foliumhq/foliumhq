@@ -1,0 +1,13 @@
+{
+	"bindPort": 443,
+	"vhostHTTPSPort": 443,
+	"transport": { "tls": { "force": true } },
+	"httpPlugins": [
+		{
+			"name": "permission",
+			"addr": "127.0.0.1:80",
+			"path": "/.well-known/folium-relay",
+			"ops": ["NewProxy"]
+		}
+	]
+}

@@ -40,7 +40,7 @@ Moving a service starts a new deployment on the target server:
 
 - A repo service is built again from the commit that is currently live.
 - Automatic services that reference it follow it. If you pin an app to a different server than a database it uses, Folium refuses and says why.
-- If the service has a domain, the old server keeps serving traffic during switchover—6 minutes for free Folium addresses, and 1 hour after DNS goes live on the new server for custom domains. See [Moving a service with domains](/domains#moving-a-service-with-domains).
+- If the service has a domain, the old server keeps serving traffic during switchover—6 minutes for free Folium addresses. A custom domain is usually down for a few seconds, and sometimes for up to a minute, while the new server takes over. See [Moving a service with domains](/domains#moving-a-service-with-domains).
 
 <Callout type="warn" title="Databases cannot be moved yet">
 	A database stores its data in a local Docker volume on the server where it

@@ -1,0 +1,37 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "0e70925e-718f-4428-8741-893e324f4865",
+	"prevIds": ["d138136f-7297-44c5-b19c-2e7cebc5ecde"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "domains", "is_direct"],
+			"writes": [
+				"s|col|public.domains.is_direct",
+				"n|col|public.domains.is_direct",
+				"e|col|public.domains.is_direct"
+			],
+			"reads": ["n|tbl|public.domains", "n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "is_direct",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "true",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		}
+	]
+}

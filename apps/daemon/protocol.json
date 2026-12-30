@@ -197,6 +197,32 @@
 					"required": ["address", "peers", "networks"],
 					"additionalProperties": true
 				},
+				"opensPorts": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+				"relay": {
+					"anyOf": [
+						{
+							"type": "object",
+							"properties": {
+								"address": { "type": "string" },
+								"domains": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"name": { "type": "string" },
+											"permission": { "type": "string" }
+										},
+										"required": ["name", "permission"],
+										"additionalProperties": true
+									}
+								}
+							},
+							"required": ["address", "domains"],
+							"additionalProperties": true
+						},
+						{ "type": "null" }
+					]
+				},
 				"removedVolumes": {
 					"anyOf": [
 						{ "type": "array", "items": { "type": "string" } },

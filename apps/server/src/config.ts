@@ -1,5 +1,12 @@
 import { Config } from "effect";
 
+export const RelayConfig = Config.option(
+	Config.all({
+		address: Config.String("RELAY_ADDRESS"),
+		secret: Config.Redacted("RELAY_SECRET"),
+	}),
+);
+
 export const ServerConfig = Config.all({
 	publicUrl: Config.URL("PUBLIC_URL"),
 	apiUrl: Config.URL("API_URL").pipe(

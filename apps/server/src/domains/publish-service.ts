@@ -1,8 +1,8 @@
 import { Writer } from "@foliumhq/live/live";
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { ServerConfig } from "../config";
+import { RelayConfig, ServerConfig } from "../config";
 import { domains } from "../db/domain-tables";
 import { services } from "../db/project-tables";
 import { publishDomain } from "./publish-domain";
@@ -53,13 +53,28 @@ export const publishService = Effect.fn("publishService")(function* (
 ) {
 	const db = yield* Writer;
 	yield* addFoliumAddress(serviceId);
+	const relay = yield* RelayConfig.pipe(Effect.orDie);
+	const isRelayed = Option.isSome(relay);
 	const addresses = yield* db
 		.select()
 		.from(domains)
 		.where(eq(domains.serviceId, serviceId));
+	const isProven = and(
+		eq(domains.isDirect, false),
+		ne(domains.status, "waiting-dns"),
+	);
 	yield* db
 		.update(domains)
-		.set({ serverId, status: "waiting-dns", error: null })
+		.set({
+			serverId,
+			isDirect: !isRelayed,
+			status: isRelayed
+				? sql`case when ${isProven} then 'issuing' else 'waiting-dns' end`
+				: "waiting-dns",
+			verifiedAt: sql`now()`,
+			publishedAt: sql`case when ${domains.isDirect} then null else ${domains.publishedAt} end`,
+			error: null,
+		})
 		.where(
 			and(
 				eq(domains.serviceId, serviceId),

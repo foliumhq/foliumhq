@@ -25,6 +25,7 @@ export const domains = snakeCase.table(
 		name: text().notNull(),
 		isFolium: boolean().notNull(),
 		status: text().$type<Domain["status"]>().notNull(),
+		isDirect: boolean().notNull().default(true),
 		pointsHere: boolean().notNull().default(false),
 		error: text(),
 		verifiedAt: timestamp({ withTimezone: true }),

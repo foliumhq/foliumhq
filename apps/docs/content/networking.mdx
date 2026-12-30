@@ -41,7 +41,7 @@ ip netns exec folium wg
 
 When a service calls the [custom domain](/domains#your-own-domain) of another service in the same project—like `https://api.example.com`—the request skips the public internet. It routes straight to `folium-public`, over the private WireGuard network if that service runs on another server. The TLS certificate stays the same and requires no code changes.
 
-- This applies only while the domain points straight at your server. If you point DNS elsewhere or enable Cloudflare's proxy, calls follow public DNS again within about a minute.
+- This applies only while the domain points where Folium told you to. If you point DNS elsewhere or enable Cloudflare's proxy, calls follow public DNS again within about a minute.
 - If the private path stops answering, calls fail for about ten seconds, then fall back to the public route.
 - The receiving service sees a private address as the visitor's IP rather than your server's public IP.
 - Only ports `80` and `443` answer on the domain from peer services. If they also reach a non-Folium service on that host (such as a database on `example.com:5432`), use the server's IP address instead.

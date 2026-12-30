@@ -5,9 +5,9 @@ import { Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { and, eq, getTableColumns, isNull } from "drizzle-orm";
 import { Effect, Option } from "effect";
-import { ServerConfig } from "../config";
+import { RelayConfig, ServerConfig } from "../config";
 import { domains } from "../db/domain-tables";
-import { services } from "../db/project-tables";
+import { projects, services } from "../db/project-tables";
 import { findProjectServers, findService } from "../projects/find-owned";
 import { parseDomain } from "./parse-domain";
 
@@ -15,6 +15,8 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 	AddDomain: Effect.fn("AddDomain")(function* ({ serviceId, name: input }) {
 		const db = yield* Writer;
 		const { apps } = yield* ServerConfig.pipe(Effect.orDie);
+		const relay = yield* RelayConfig.pipe(Effect.orDie);
+		const isDirect = Option.isNone(relay);
 		const service = yield* findService(serviceId);
 		const name = parseDomain(input);
 		const isFolium = Option.exists(apps, ({ domain }) =>
@@ -34,7 +36,7 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 			service.projectId,
 			service.serverIds,
 		);
-		const server = owned.find(({ address }) => address !== null);
+		const server = owned.find(({ address }) => !isDirect || address !== null);
 		if (server === undefined) {
 			return yield* new Unavailable({
 				message: "Deploy it first, so the domain has a server to point to",
@@ -45,10 +47,13 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 			.select(getTableColumns(domains))
 			.from(domains)
 			.innerJoin(services, eq(services.id, domains.serviceId))
+			.innerJoin(projects, eq(projects.id, services.projectId))
 			.where(
 				and(
 					eq(domains.name, name),
-					eq(domains.serverId, server.id),
+					isDirect
+						? eq(domains.serverId, server.id)
+						: eq(projects.organizationId, server.organizationId),
 					isNull(services.purgeAt),
 				),
 			);
@@ -63,6 +68,7 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 				serverId: server.id,
 				name,
 				isFolium: false,
+				isDirect,
 				status: "waiting-dns",
 			})
 			.returning();

@@ -92,6 +92,24 @@ To make a GitHub organization own the app, open `<PUBLIC_URL>/api/github/setup?o
 	`GITHUB_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`.
 </Callout>
 
+## Relay
+
+A relay lets people put their own domains on servers with no open ports. It runs on any small Linux machine with a public IPv4 address, ideally in the same region as your servers, with ports `80/tcp` and `443/tcp` open and free. It can't share a machine with Folium or anything else on those ports.
+
+Build the image from the root of the repo on that machine, then start it:
+
+```bash
+docker build -f apps/relay/Dockerfile -t folium-relay .
+docker run -d --name folium-relay --restart unless-stopped \
+  -p 80:80 -p 443:443 \
+  -e RELAY_SECRET="<output of openssl rand -hex 32>" \
+  folium-relay
+```
+
+Then start Folium with `RELAY_ADDRESS` set to that machine's IP and the same `RELAY_SECRET`, and run the install command again on each server.
+
+Domains that already point straight at a server keep working. Point each one's `A` record at the relay when you're ready, and Folium closes the server's ports once none of its domains need them.
+
 ## Run Folium on Folium
 
 Once your external Postgres database is running (with `BOAT_API_KEY` and `BUILD_EMAILS` configured so Folium can build repos), Folium can deploy and update itself from its own repository:

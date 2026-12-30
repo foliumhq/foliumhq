@@ -1,6 +1,8 @@
+import { signPermission } from "@foliumhq/api/relay-permission";
 import { Reader } from "@foliumhq/live/live";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
+import { RelayConfig } from "../config";
 import { deployments, servers, volumeRemovals } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
@@ -135,9 +137,39 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			return [workload];
 		},
 	);
+	const relay = yield* RelayConfig.pipe(Effect.orDie);
+	const ownDomains = addresses.filter(
+		(domain) =>
+			!domain.isFolium &&
+			domain.serverId === serverId &&
+			domain.status !== "waiting-dns" &&
+			workloads.some(
+				({ serviceId, isLive }) => isLive && serviceId === domain.serviceId,
+			),
+	);
+	const relayed = yield* Effect.transposeOption(
+		Option.map(relay, ({ address, secret }) =>
+			Effect.forEach(ownDomains, ({ name }) =>
+				signPermission(secret, { serverId, name }).pipe(
+					Effect.map((permission) => ({ name, permission })),
+				),
+			).pipe(
+				Effect.map((relayedDomains) => ({ address, domains: relayedDomains })),
+			),
+		),
+	);
+	const isLeavingPorts = addresses.some(
+		({ isFolium, serverId: movedTo, publishedAt }) =>
+			!isFolium && movedTo !== serverId && publishedAt === null,
+	);
 	return {
 		serverId,
 		workloads,
+		opensPorts:
+			Option.isNone(relay) ||
+			isLeavingPorts ||
+			ownDomains.some(({ isDirect }) => isDirect),
+		relay: Option.getOrUndefined(relayed),
 		tunnelToken: tunnel?.token ?? null,
 		mesh: yield* findMesh(serverId),
 		removedVolumes: removals.map(({ serviceId }) => serviceId),
