@@ -10,7 +10,7 @@ mod register;
 
 use std::{env, error::Error, time::Duration};
 
-use tokio::sync::watch;
+use tokio::{sync::watch, task::JoinSet};
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -28,10 +28,13 @@ async fn main() -> Result<()> {
     tokio::spawn(mesh::keep_applied(saved.key, desired.subscribe()));
     tokio::spawn(mesh::keep_saved(state_dir, desired.subscribe()));
 
+    let mut applying = JoinSet::new();
     loop {
-        if let Err(error) = connection::run(&folium, &public_key, &desired).await {
+        let connection = connection::run(&folium, &public_key, &desired, &mut applying);
+        if let Err(error) = connection.await {
             eprintln!("Disconnected from Folium: {error}");
         }
+        while applying.join_next().await.is_some() {}
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
 }
