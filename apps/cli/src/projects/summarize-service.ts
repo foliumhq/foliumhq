@@ -13,6 +13,7 @@ const labels: Record<ServiceStatus, string> = {
 	build: "Building",
 	deploy: "Deploying",
 	start: "Starting",
+	moving: "Moving",
 	live: "Live",
 	offline: "Offline",
 	failed: "Failed",
@@ -37,6 +38,7 @@ export const summarizeService = (service: Service) => {
 		error: getServiceError(service),
 		source: service.source,
 		port: service.port,
+		hosting: service.hosting,
 		serverIds: service.placement.serverIds,
 		commit: service.deployment?.commit ?? null,
 	};

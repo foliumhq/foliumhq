@@ -21,6 +21,12 @@ export const ServerConfig = Config.all({
 			cloudflareToken: Config.Redacted("CLOUDFLARE_API_TOKEN"),
 		}),
 	),
+	planetScale: Config.option(
+		Config.all({
+			clientId: Config.String("PLANETSCALE_CLIENT_ID"),
+			clientSecret: Config.Redacted("PLANETSCALE_CLIENT_SECRET"),
+		}),
+	),
 	databaseUrl: Config.Redacted("DATABASE_URL"),
 	hasPasswordSignIn: Config.Boolean("PASSWORD_SIGN_IN").pipe(
 		Config.withDefault(false),

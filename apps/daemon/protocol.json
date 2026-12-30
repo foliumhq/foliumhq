@@ -108,6 +108,38 @@
 							},
 							"privateAddress": {
 								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"gateway": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"image": { "type": "string" },
+											"command": {
+												"type": "array",
+												"items": { "type": "string" }
+											},
+											"environment": {
+												"type": "object",
+												"additionalProperties": { "type": "string" }
+											},
+											"redirectImage": { "type": "string" },
+											"redirectCommand": {
+												"type": "array",
+												"items": { "type": "string" }
+											}
+										},
+										"required": [
+											"image",
+											"command",
+											"environment",
+											"redirectImage",
+											"redirectCommand"
+										],
+										"additionalProperties": true
+									},
+									{ "type": "null" }
+								]
 							}
 						},
 						"required": [
@@ -203,6 +235,39 @@
 						{ "type": "null" }
 					]
 				},
+				"jobs": {
+					"anyOf": [
+						{
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"id": { "type": "string" },
+									"deploymentId": { "type": "string" },
+									"isCancelled": { "type": "boolean" },
+									"neverFails": { "type": "boolean" },
+									"image": { "type": "string" },
+									"command": { "type": "array", "items": { "type": "string" } },
+									"environment": {
+										"type": "object",
+										"additionalProperties": { "type": "string" }
+									}
+								},
+								"required": [
+									"id",
+									"deploymentId",
+									"isCancelled",
+									"neverFails",
+									"image",
+									"command",
+									"environment"
+								],
+								"additionalProperties": true
+							}
+						},
+						{ "type": "null" }
+					]
+				},
 				"watchedLogs": {
 					"anyOf": [
 						{ "type": "array", "items": { "type": "string" } },
@@ -224,6 +289,16 @@
 							"type": "integer",
 							"minimum": -9007199254740991,
 							"maximum": 9007199254740991
+						},
+						"version": {
+							"oneOf": [
+								{
+									"type": "integer",
+									"minimum": -9007199254740991,
+									"maximum": 9007199254740991
+								},
+								{ "type": "null" }
+							]
 						}
 					},
 					"required": ["_tag", "freePercent"],
@@ -263,6 +338,25 @@
 						"serviceId": { "type": "string" }
 					},
 					"required": ["_tag", "serviceId"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["JobDone"] },
+						"jobId": { "type": "string" }
+					},
+					"required": ["_tag", "jobId"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["JobFailed"] },
+						"jobId": { "type": "string" },
+						"error": { "type": "string" }
+					},
+					"required": ["_tag", "jobId", "error"],
 					"additionalProperties": false
 				},
 				{

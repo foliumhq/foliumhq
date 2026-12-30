@@ -2,6 +2,8 @@ mod app_logs;
 mod connection;
 mod containers;
 mod folium;
+mod gateway;
+mod jobs;
 mod link;
 mod mesh;
 mod protocol;

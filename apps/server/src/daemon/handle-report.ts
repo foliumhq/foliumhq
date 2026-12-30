@@ -14,6 +14,7 @@ import { placeDeployments } from "../deployments/place-deployments";
 import { redeployAffected } from "../deployments/redeploy-affected";
 import { failDomains } from "../domains/fail-domains";
 import { publishService } from "../domains/publish-service";
+import { failGateway, finishMove } from "../hosting/finish-move";
 import { findProjectServices } from "../projects/prepare-service";
 import type { Report } from "./protocol";
 import { saveMesh } from "./save-mesh";
@@ -38,6 +39,7 @@ const findRunning = Effect.fn("findRunning")(function* (
 const saveLoad = Effect.fn("saveLoad")(function* (
 	serverId: string,
 	freePercent: number,
+	daemonVersion: number,
 ) {
 	const db = yield* Writer;
 	yield* db
@@ -54,10 +56,11 @@ const saveLoad = Effect.fn("saveLoad")(function* (
 	if (server === undefined) return;
 
 	const hasMoved = Math.abs(server.freePercent - freePercent) >= 5;
-	if (server.status === "online" && !hasMoved) return;
+	const isSameDaemon = server.daemonVersion === daemonVersion;
+	if (server.status === "online" && !hasMoved && isSameDaemon) return;
 	yield* db
 		.update(servers)
-		.set({ status: "online", freePercent })
+		.set({ status: "online", freePercent, daemonVersion })
 		.where(eq(servers.id, serverId));
 	if (server.status !== "online") {
 		yield* placeDeployments(server.organizationId);
@@ -119,7 +122,7 @@ export const handleReport = Effect.fn("handleReport")(function* (
 	if (active === undefined) return;
 
 	if (report._tag === "Load") {
-		return yield* saveLoad(serverId, report.freePercent);
+		return yield* saveLoad(serverId, report.freePercent, report.version ?? 0);
 	}
 
 	if (report._tag === "Address") {
@@ -128,6 +131,9 @@ export const handleReport = Effect.fn("handleReport")(function* (
 	if (report._tag === "Mesh") {
 		const { publicKey: meshKey, localAddress } = report;
 		return yield* saveMesh(serverId, { meshKey, localAddress });
+	}
+	if (report._tag === "JobDone" || report._tag === "JobFailed") {
+		return yield* finishMove(serverId, report);
 	}
 	if (report._tag === "PortsTaken") return yield* failDomains(serverId);
 	if (report._tag === "VolumeRemoved") {
@@ -166,6 +172,7 @@ export const handleReport = Effect.fn("handleReport")(function* (
 					? { start: yield* endPhase(start, "failed") }
 					: { deploy: yield* endPhase(deploy, "failed") }),
 			});
+			yield* failGateway(deploymentId, error);
 			yield* placeWaiting(serverId);
 			continue;
 		}

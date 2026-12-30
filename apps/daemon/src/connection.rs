@@ -20,16 +20,19 @@ use tokio_tungstenite::{
 use crate::{
     Result, app_logs, containers,
     folium::Folium,
-    mesh,
+    jobs, mesh,
     protocol::{ProtocolDesired, Report},
     proxy::Proxy,
 };
+
+const VERSION: i64 = 1;
 
 fn get_load(system: &mut System) -> Report {
     system.refresh_memory();
     let free_percent = system.available_memory() * 100 / system.total_memory().max(1);
     Report::Load {
         free_percent: free_percent as i64,
+        version: Some(VERSION),
     }
 }
 
@@ -82,6 +85,7 @@ pub async fn run(
     let mut tasks = JoinSet::new();
     let mut deploys: HashMap<String, AbortHandle> = HashMap::new();
     let mut followed: HashMap<String, AbortHandle> = HashMap::new();
+    let mut jobs: HashMap<(String, bool), AbortHandle> = HashMap::new();
     let mut system = System::new().map_err(|error| error.to_string())?;
     tasks.spawn(report_address(public_key.into(), reports.clone()));
     let mut load = interval(Duration::from_secs(10));
@@ -113,6 +117,25 @@ pub async fn run(
                         tasks.spawn(containers::keep_restored(docker.clone(), folium.clone(), receiver.clone()));
                         tasks.spawn(containers::keep_applied(docker.clone(), proxy.clone(), receiver, reports.clone()));
                         latest = Some(sender);
+                    }
+                    let wanted_jobs = desired.jobs.clone().unwrap_or_default();
+                    jobs.retain(|(id, is_cancelled), job| {
+                        let is_wanted = wanted_jobs
+                            .iter()
+                            .any(|wanted| wanted.id == *id && wanted.is_cancelled == *is_cancelled);
+                        if !is_wanted {
+                            job.abort();
+                        }
+                        is_wanted
+                    });
+                    for job in wanted_jobs {
+                        let mut workloads = desired.workloads.iter();
+                        let Some(workload) = workloads.find(|workload| workload.deployment_id == job.deployment_id) else {
+                            continue;
+                        };
+                        jobs.entry((job.id.clone(), job.is_cancelled)).or_insert_with(|| {
+                            tasks.spawn(jobs::run(docker.clone(), job, workload.clone(), reports.clone()))
+                        });
                     }
                     let watched = desired.watched_logs.unwrap_or_default();
                     followed.retain(|id, follower| {

@@ -3,6 +3,7 @@ import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { servers, volumeRemovals } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
+import { hostings } from "../db/hosting-tables";
 import { services } from "../db/project-tables";
 import { Cloudflare } from "../domains/cloudflare";
 import { repeatEvery } from "../repeat-every";
@@ -32,13 +33,40 @@ const findDue = Effect.fn("findDue")(function* () {
 	};
 });
 
+const removeOldCopies = Effect.fn("removeOldCopies")(function* () {
+	const db = yield* Writer;
+	const due = and(
+		eq(hostings.status, "live"),
+		lte(hostings.oldCopyUntil, sql`now()`),
+	);
+	const copies = yield* db.select().from(hostings).where(due);
+	for (const { serviceId, oldServerId: serverId } of copies) {
+		if (serverId === null) continue;
+		yield* db.insert(volumeRemovals).values({ serviceId, serverId });
+	}
+	yield* db
+		.update(hostings)
+		.set({ oldServerId: null, oldCopyUntil: null })
+		.where(due);
+});
+
 const removeService = Effect.fn("removeService")(function* (id: string) {
 	const db = yield* Writer;
+	const copies = yield* db
+		.select()
+		.from(hostings)
+		.where(eq(hostings.serviceId, id));
 	const removed = yield* db
 		.delete(services)
 		.where(and(eq(services.id, id), lte(services.purgeAt, sql`now()`)))
 		.returning();
 	for (const { id: serviceId, volumePath, serverIds } of removed) {
+		for (const { oldServerId } of copies) {
+			if (volumePath !== null || oldServerId === null) continue;
+			yield* db
+				.insert(volumeRemovals)
+				.values({ serviceId, serverId: oldServerId });
+		}
 		if (volumePath === null) continue;
 		const holders = yield* db
 			.select({ serverId: servers.id })
@@ -71,6 +99,7 @@ export const purgeDeleted = Effect.fn("purgeDeleted")(function* () {
 	const { dueServices, addresses, dueServers, ownTunnelIds } =
 		yield* live.read(findDue());
 
+	yield* attempt("old database copies", live.mutation(removeOldCopies()));
 	for (const { id } of dueServices) {
 		const purge = Effect.gen(function* () {
 			yield* Effect.forEach(

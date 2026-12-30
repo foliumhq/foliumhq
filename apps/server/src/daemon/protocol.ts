@@ -30,8 +30,28 @@ export const Workload = Schema.Struct({
 	tunnelDomains: Schema.Array(Schema.String),
 	publicDomains: Schema.Array(Schema.String),
 	privateAddress: Schema.NullOr(Schema.String),
+	gateway: Schema.optional(
+		Schema.Struct({
+			image: Schema.String,
+			command: Schema.Array(Schema.String),
+			environment: Schema.Record(Schema.String, Schema.String),
+			redirectImage: Schema.String,
+			redirectCommand: Schema.Array(Schema.String),
+		}),
+	),
 });
 export type Workload = typeof Workload.Type;
+
+export const Job = Schema.Struct({
+	id: Schema.String,
+	deploymentId: Schema.String,
+	isCancelled: Schema.Boolean,
+	neverFails: Schema.Boolean,
+	image: Schema.String,
+	command: Schema.Array(Schema.String),
+	environment: Schema.Record(Schema.String, Schema.String),
+});
+export type Job = typeof Job.Type;
 
 export const Registration = Schema.Struct({
 	token: Schema.String,
@@ -80,11 +100,15 @@ export const Desired = Schema.Struct({
 	tunnelToken: Schema.NullOr(Schema.String),
 	mesh: Mesh,
 	removedVolumes: Schema.optional(Schema.Array(Schema.String)),
+	jobs: Schema.optional(Schema.Array(Job)),
 	watchedLogs: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const Report = Schema.Union([
-	Schema.TaggedStruct("Load", { freePercent: Schema.Int }),
+	Schema.TaggedStruct("Load", {
+		freePercent: Schema.Int,
+		version: Schema.optional(Schema.Int),
+	}),
 	Schema.TaggedStruct("Address", { address: Address }),
 	Schema.TaggedStruct("Mesh", {
 		publicKey: Schema.String.check(
@@ -94,6 +118,11 @@ export const Report = Schema.Union([
 	}),
 	Schema.TaggedStruct("PortsTaken", {}),
 	Schema.TaggedStruct("VolumeRemoved", { serviceId: Schema.String }),
+	Schema.TaggedStruct("JobDone", { jobId: Schema.String }),
+	Schema.TaggedStruct("JobFailed", {
+		jobId: Schema.String,
+		error: Schema.String,
+	}),
 	Schema.TaggedStruct("Progress", {
 		deploymentId: Schema.String,
 		step: Schema.Literals(["pulling", "starting", "live"]),

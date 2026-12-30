@@ -1,6 +1,7 @@
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Effect } from "effect";
 import type { services } from "../db/project-tables";
+import { getHostedUrl } from "../hosting/is-hosted";
 import { databases } from "./databases";
 import { parseVariables } from "./parse-variables";
 
@@ -23,7 +24,24 @@ const splitReference = (reference: string) => {
 	};
 };
 
-const getReadyValues = ({ name, port, source, environment }: StoredService) => {
+const getHostedValues = (urlVariable: string, url: string) => {
+	const { username, password, hostname, port, pathname } = new URL(url);
+	return {
+		[urlVariable]: url,
+		USER: decodeURIComponent(username),
+		PASSWORD: decodeURIComponent(password),
+		DATABASE: pathname.slice(1),
+		PRIVATE_HOST: hostname,
+		PRIVATE_PORT: port,
+	};
+};
+
+const getReadyValues = (service: StoredService) => {
+	const { name, port, source, environment } = service;
+	const hostedUrl = getHostedUrl(service);
+	if (source._tag === "Database" && hostedUrl !== undefined) {
+		return getHostedValues(databases[source.engine].urlVariable, hostedUrl);
+	}
 	const address = {
 		PRIVATE_HOST: name,
 		...(port !== null && { PRIVATE_PORT: `${port}` }),

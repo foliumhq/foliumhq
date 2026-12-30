@@ -9,6 +9,7 @@
 - `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN`: give each site a free address, like `my-repo.<APPS_DOMAIN>`. The domain has to be on Cloudflare. The token needs Zone Read and DNS Edit on that domain, and Cloudflare Tunnel Edit and Browser Run Edit on the account. Browser Run takes the picture on each site's card
 - `GITHUB_TOKEN`: raises GitHub's limit from 60 to 5,000 requests an hour, for public repos
 - `OPENROUTER_API_KEY`: lets [Jev](https://typesafe.ai) spot hostnames a machine made up, like `vps-3f2a1b9c`, so the server is named after its host instead. It sends the hostname of each new server to OpenRouter. Without it, only AWS's own hostnames, `localhost` and numbers are replaced
+- `PLANETSCALE_CLIENT_ID` and `PLANETSCALE_CLIENT_SECRET`: let people move a Postgres database to their PlanetScale account. Create an OAuth application in PlanetScale under Settings, with `<PUBLIC_URL>/api/planetscale/done` as its redirect URI and the scopes `read_organizations`, `read_databases`, `create_databases`, `read_branches`, `manage_passwords` and `manage_production_branch_passwords`. Without them, the canvas doesn’t offer PlanetScale
 - `DASHBOARD_PATH`: the folder with the built dashboard, `dist` and `dist-server`. Without it, only the API is served
 - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`: your GitHub App, if you'd rather keep it here than let Folium create it. Without the last two, GitHub only signs people in
 

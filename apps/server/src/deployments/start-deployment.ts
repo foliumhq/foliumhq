@@ -7,6 +7,7 @@ import { Effect, Option } from "effect";
 import { buildImage } from "../builds/build-image";
 import { deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
+import { isMoving, isHosted } from "../hosting/is-hosted";
 import {
 	findProjectServices,
 	prepareService,
@@ -24,6 +25,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 	commit: Deployment["commit"] = null,
 ) {
 	const db = yield* Writer;
+	if (yield* isMoving(serviceId)) return;
 	yield* db
 		.update(deployments)
 		.set({ status: "cancelled" })
@@ -41,6 +43,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 		.where(and(eq(services.id, serviceId), isNull(services.purgeAt)));
 
 	for (const { services: service, projects: project } of found) {
+		if (isHosted(service)) continue;
 		const { source, plan, startCommand, userId: deployerId } = service;
 		const isKnownCode = commit !== null && deployerId !== null;
 		const { variables, error } = yield* prepareService(
@@ -64,6 +67,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				serviceId,
 				startCommand,
 				image: getImage(source),
+				hasChangeLog: source._tag === "Database",
 				variables,
 				build: { ...pending, status: "done" },
 				deploy: waiting,

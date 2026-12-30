@@ -107,6 +107,7 @@ folium logs api
 | `folium servers delete <server>`           | Delete a server. Add `--with-services` if services run on it. Alias: `rm`.                         |
 | `folium servers restore [<server>]`        | Bring back a server deleted in the last 7 days. Leave it out to list them.                         |
 | `folium move <service> [<server>]`         | Pin a service to a server. Leave the server out to go back to automatic.                           |
+| `folium move <database> planetscale`       | Move a Postgres database to PlanetScale.                                                           |
 
 ```bash
 folium env set api LOG_LEVEL=debug WORKERS=4

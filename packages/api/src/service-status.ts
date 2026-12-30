@@ -1,5 +1,6 @@
 import { DateTime, Duration } from "effect";
 import type { Deployment, Phase } from "./deployment";
+import { databaseHostNames, type Hosting } from "./hosting";
 import type { Service } from "./project";
 
 export type ServiceStatus =
@@ -7,6 +8,7 @@ export type ServiceStatus =
 	| "build"
 	| "deploy"
 	| "start"
+	| "moving"
 	| "live"
 	| "offline"
 	| "failed";
@@ -22,7 +24,34 @@ export const deploymentLabels: Record<Deployment["status"], string> = {
 	replaced: "Replaced",
 };
 
-export function getServiceStatus({ deployment }: Service): ServiceStatus {
+const moveLabels: Record<Hosting["status"], string | null> = {
+	creating: "Creating",
+	copying: "Copying the data",
+	cancelling: "Cancelling the move",
+	switching: "Restarting its apps",
+	leaving: "Waiting for old connections",
+	live: null,
+	failed: null,
+};
+
+export function isHosted({ hosting }: Service) {
+	return (
+		hosting?.status === "switching" ||
+		hosting?.status === "leaving" ||
+		hosting?.status === "live"
+	);
+}
+
+export function getMoveLabel({ hosting }: Service) {
+	if (hosting === null) return null;
+	return hosting.status === "creating"
+		? `Creating on ${databaseHostNames[hosting.host]}`
+		: moveLabels[hosting.status];
+}
+
+export function getServiceStatus(service: Service): ServiceStatus {
+	const { deployment } = service;
+	if (isHosted(service)) return "live";
 	if (deployment === null) return "idle";
 	if (deployment.status === "cancelled") return "idle";
 	if (deployment.status === "replaced") return "idle";
@@ -34,6 +63,7 @@ export function getServiceStatus({ deployment }: Service): ServiceStatus {
 }
 
 export function getShownStatus(service: Service): ServiceStatus {
+	if (getMoveLabel(service) !== null) return "moving";
 	const status = getServiceStatus(service);
 	const isWaiting =
 		status === "deploy" && service.deployment?.deploy.status === "waiting";
@@ -93,6 +123,9 @@ export function getServiceDomain({ domains }: Service) {
 }
 
 export function getServiceDetail(service: Service) {
+	const move = getMoveLabel(service);
+	if (move !== null) return move;
+	if (isHosted(service)) return getSourceSummary(service);
 	if (getShownStatus(service) === "offline") return "Its server is offline";
 	const progress =
 		service.deployment === null

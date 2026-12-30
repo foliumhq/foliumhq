@@ -4,6 +4,7 @@ import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
 import { Deployment } from "./deployment";
 import { Domain } from "./domain";
+import { DatabaseHost, Hosting } from "./hosting";
 import { NotFound } from "./not-found";
 import { Unavailable } from "./unavailable";
 
@@ -79,7 +80,13 @@ export const Service = Schema.Struct({
 	internalAddress: Schema.NullOr(Schema.String).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	hosting: Schema.NullOr(Hosting).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	deployment: Schema.NullOr(Deployment),
+	restartsToMove: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 	isServing: Schema.Boolean.pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(false)),
 	),
@@ -130,6 +137,9 @@ export const DeletedService = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	kind: ServiceKind,
+	host: Schema.NullOr(DatabaseHost).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	purgeAt: Schema.DateTimeUtcFromMillis,
 });
 export type DeletedService = typeof DeletedService.Type;
@@ -163,6 +173,13 @@ export const ProjectStart = Schema.Union([
 	Schema.TaggedStruct("Empty", { name: ProjectName }),
 ]);
 export type ProjectStart = typeof ProjectStart.Type;
+
+export const HostOffer = Schema.Struct({
+	host: DatabaseHost,
+	engine: DatabaseEngine,
+	pricePerMonth: Schema.Finite,
+});
+export type HostOffer = typeof HostOffer.Type;
 
 const Changed = Schema.Struct({ hasChanged: Schema.Boolean });
 
@@ -261,6 +278,16 @@ export class ProjectsRpc extends RpcGroup.make(
 		payload: { serviceId: Schema.String, databaseId: Schema.String },
 		success: VariablesChanged,
 		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	Rpc.make("HostOffers", { success: Schema.Array(HostOffer) }),
+	Rpc.make("MoveDatabase", {
+		payload: { serviceId: Schema.String, host: DatabaseHost },
+		success: Schema.Struct({ authorizeUrl: Schema.NullOr(Schema.String) }),
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	Rpc.make("CancelMove", {
+		payload: { serviceId: Schema.String },
+		error: NotFound,
 	}),
 	Rpc.make("MoveService", {
 		payload: { serviceId: Schema.String, position: CanvasPosition },

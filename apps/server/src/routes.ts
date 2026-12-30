@@ -37,6 +37,10 @@ import { GitHubApp } from "./github/github-app";
 import { GitHubClient } from "./github/github-client";
 import { GitHubHttp } from "./github/github-http";
 import { HealthHttp } from "./health/health-http";
+import { CreateHostedDatabaseLive } from "./hosting/create-hosted-database";
+import { PlanetScale } from "./hosting/planet-scale";
+import { PlanetScaleHttp } from "./hosting/planet-scale-http";
+import { DatabaseMoves } from "./hosting/settle-moves";
 import { InstallHttp } from "./install/install-http";
 import { OrganizationsLive } from "./organizations/organizations-live";
 import { PreviewHttp } from "./previews/preview-http";
@@ -87,6 +91,8 @@ export const Routes = Layer.mergeAll(
 	DashboardHttp,
 	DaemonSocket.pipe(HttpRouter.provideRequest(DaemonActions)),
 	GitHubHttp,
+	PlanetScaleHttp,
+	DatabaseMoves,
 	ImageHttp,
 	ImageCleanup,
 	OfflineServers,
@@ -100,8 +106,18 @@ export const Routes = Layer.mergeAll(
 	Previews,
 	Rpc,
 ).pipe(
-	Layer.provide([BuildImageLive, PublishDomainLive]),
-	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer, AppLogs.layer]),
+	Layer.provide([
+		BuildImageLive,
+		PublishDomainLive,
+		CreateHostedDatabaseLive.pipe(Layer.provide(BuildImageLive)),
+	]),
+	Layer.provide([
+		GitHub.layer,
+		Builder.layer,
+		Cloudflare.layer,
+		PlanetScale.layer,
+		AppLogs.layer,
+	]),
 	Layer.provide(GitHubClient.layer),
 	Layer.provide(BetterAuth.layer),
 	Layer.provide(GitHubApp.layer),

@@ -10,10 +10,11 @@ import {
 	isNull,
 	sql,
 } from "drizzle-orm";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 import { toInternalName } from "../daemon/to-internal-name";
 import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
+import { hostings } from "../db/hosting-tables";
 import { previews } from "../db/preview-tables";
 import { connections, type projects, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
@@ -67,12 +68,18 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.from(previews)
 		.innerJoin(services, eq(services.id, previews.serviceId))
 		.where(and(isWanted, isNotNull(previews.image)));
+	const hosted = yield* db
+		.select(getTableColumns(hostings))
+		.from(hostings)
+		.innerJoin(services, eq(services.id, hostings.serviceId))
+		.where(isWanted);
 	const latest = yield* findLatestDeployments(projectIds);
 	const serving = yield* db
 		.select({
 			serviceId: deployments.serviceId,
 			server: servers.status,
 			internalPort: deployments.internalPort,
+			hasChangeLog: deployments.hasChangeLog,
 		})
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
@@ -129,8 +136,19 @@ export const readProjects = Effect.fn("readProjects")(function* (
 												},
 											],
 							})),
+						hosting:
+							hosted
+								.filter(({ serviceId }) => serviceId === service.id)
+								.map(({ oldCopyUntil, ...hosting }) => ({
+									...hosting,
+									oldCopyUntil:
+										oldCopyUntil === null
+											? null
+											: DateTime.fromDateUnsafe(oldCopyUntil),
+								}))[0] ?? null,
 						deployment:
 							latest.find(({ serviceId }) => serviceId === service.id) ?? null,
+						restartsToMove: copies.some(({ hasChangeLog }) => !hasChangeLog),
 						isServing: copies.length > 0,
 						isServerOffline:
 							copies.length > 0 &&

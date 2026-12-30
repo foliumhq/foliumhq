@@ -8,6 +8,7 @@ import {
 	HttpServerResponse,
 } from "effect/http";
 import { BetterAuth } from "../auth/better-auth";
+import { findUserId as findSessionUserId } from "../auth/find-user-id";
 import { ServerConfig } from "../config";
 import { GitHub } from "../repos/github";
 import { deployPush, Push } from "./deploy-push";
@@ -32,15 +33,10 @@ export const GitHubHttp = HttpRouter.use((router) =>
 		const { publicUrl } = yield* ServerConfig;
 		const actions = yield* Effect.context<Handler<"BuildImage">>();
 
-		const findUserId = Effect.fnUntraced(function* ({
-			headers,
-		}: HttpServerRequest.HttpServerRequest) {
-			const auth = yield* betterAuth.current;
-			const session = yield* Effect.tryPromise(() =>
-				auth.api.getSession({ headers: new Headers(headers) }),
+		const findUserId = (request: HttpServerRequest.HttpServerRequest) =>
+			findSessionUserId(request).pipe(
+				Effect.provideService(BetterAuth, betterAuth),
 			);
-			return session?.user.id ?? null;
-		});
 
 		const returnCookie = {
 			path: "/api/github",

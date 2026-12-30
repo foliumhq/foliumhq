@@ -32,7 +32,7 @@ use crate::{
     Result,
     app_logs::cut,
     folium::Folium,
-    mesh,
+    gateway, jobs, mesh,
     protocol::{
         PrivateNetwork, ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step,
         Report, Workload,
@@ -46,6 +46,7 @@ const START_TIMEOUT: Duration = Duration::from_secs(60);
 const HEALTHY_CHECKS: u32 = 3;
 const PROXY_RETRIES: u32 = 5;
 const RESTORE_WAIT: Duration = Duration::from_secs(60);
+const GATEWAY_WAIT: Duration = Duration::from_secs(3);
 const LONGEST_RESTORE_WAIT: Duration = Duration::from_secs(3600);
 const RUN_COMMAND: &str =
     r#"if [ -x /bin/bash ]; then exec /bin/bash -c "$0"; else exec /bin/sh -c "$0"; fi"#;
@@ -211,6 +212,8 @@ pub async fn keep_applied(
                 reports.clone(),
             );
             spawn(applying).await??;
+            jobs::remove_unwanted(&docker, &latest).await?;
+            gateway::remove_unwanted(&docker, &latest).await?;
             remove_unwanted(&docker, &latest, &desired).await?;
             remove_volumes(&docker, &latest, &reports).await
         };
@@ -283,7 +286,11 @@ pub async fn keep_restored(docker: Docker, folium: Folium, mut desired: Receiver
             {
                 continue;
             }
-            match restore(&docker, &folium, workload, &desired).await {
+            let restored = match restore(&docker, &folium, workload, &desired).await {
+                Ok(()) => gateway::ensure(&docker, workload).await,
+                Err(error) => Err(error),
+            };
+            match restored {
                 Ok(()) => {
                     failed.remove(id);
                 }
@@ -297,7 +304,16 @@ pub async fn keep_restored(docker: Docker, folium: Folium, mut desired: Receiver
                 }
             }
         }
-        let changed = timeout(RESTORE_WAIT, desired.changed());
+        let has_gateway = latest
+            .workloads
+            .iter()
+            .any(|workload| workload.gateway.is_some());
+        let wait = if has_gateway {
+            GATEWAY_WAIT
+        } else {
+            RESTORE_WAIT
+        };
+        let changed = timeout(wait, desired.changed());
         if let Ok(Err(_)) = changed.await {
             return;
         }
@@ -624,7 +640,7 @@ async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
     })
 }
 
-async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {
+pub async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {
     let options = LogsOptionsBuilder::new()
         .stdout(true)
         .stderr(true)

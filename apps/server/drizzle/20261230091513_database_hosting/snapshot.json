@@ -1,0 +1,541 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "6b9d99df-9270-4473-b91d-af45ae641e28",
+	"prevIds": ["d138136f-7297-44c5-b19c-2e7cebc5ecde"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "host_accounts"],
+			"writes": [
+				"s|tbl|public.host_accounts",
+				"n|tbl|public.host_accounts",
+				"e|tbl|public.host_accounts",
+				"n|rel|public.host_accounts",
+				"n|type|public.host_accounts",
+				"n|rel|public.host_accounts_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "hostings"],
+			"writes": [
+				"s|tbl|public.hostings",
+				"n|tbl|public.hostings",
+				"e|tbl|public.hostings",
+				"n|rel|public.hostings",
+				"n|type|public.hostings",
+				"n|rel|public.hostings_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "deployments", "has_change_log"],
+			"writes": [
+				"s|col|public.deployments.has_change_log",
+				"n|col|public.deployments.has_change_log",
+				"e|col|public.deployments.has_change_log"
+			],
+			"reads": ["n|tbl|public.deployments", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "servers", "daemon_version"],
+			"writes": [
+				"s|col|public.servers.daemon_version",
+				"n|col|public.servers.daemon_version",
+				"e|col|public.servers.daemon_version"
+			],
+			"reads": ["n|tbl|public.servers", "n|sch|public"]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "host_accounts"],
+			"writes": [
+				"s|fk|public.host_accounts.host_accounts_organization_id_organizations_id_fkey",
+				"n|fk|public.host_accounts.host_accounts_organization_id_organizations_id_fkey",
+				"e|fk|public.host_accounts.host_accounts_organization_id_organizations_id_fkey",
+				"n|con|public.host_accounts.host_accounts_organization_id_organizations_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.host_accounts",
+				"n|sch|public",
+				"n|tbl|public.organizations",
+				"n|sch|public",
+				"n|col|public.host_accounts.organization_id",
+				"n|col|public.organizations.id",
+				"e|uniqueness|public.organizations.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "hostings"],
+			"writes": [
+				"s|fk|public.hostings.hostings_service_id_services_id_fkey",
+				"n|fk|public.hostings.hostings_service_id_services_id_fkey",
+				"e|fk|public.hostings.hostings_service_id_services_id_fkey",
+				"n|con|public.hostings.hostings_service_id_services_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.hostings",
+				"n|sch|public",
+				"n|tbl|public.services",
+				"n|sch|public",
+				"n|col|public.hostings.service_id",
+				"n|col|public.services.id",
+				"e|uniqueness|public.services.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "hostings"],
+			"writes": [
+				"s|fk|public.hostings.hostings_old_server_id_servers_id_fkey",
+				"n|fk|public.hostings.hostings_old_server_id_servers_id_fkey",
+				"e|fk|public.hostings.hostings_old_server_id_servers_id_fkey",
+				"n|con|public.hostings.hostings_old_server_id_servers_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.hostings",
+				"n|sch|public",
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.hostings.old_server_id",
+				"n|col|public.servers.id",
+				"e|uniqueness|public.servers.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "hostings"],
+			"writes": [
+				"s|fk|public.hostings.hostings_gateway_deployment_id_deployments_id_fkey",
+				"n|fk|public.hostings.hostings_gateway_deployment_id_deployments_id_fkey",
+				"e|fk|public.hostings.hostings_gateway_deployment_id_deployments_id_fkey",
+				"n|con|public.hostings.hostings_gateway_deployment_id_deployments_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.hostings",
+				"n|sch|public",
+				"n|tbl|public.deployments",
+				"n|sch|public",
+				"n|col|public.hostings.gateway_deployment_id",
+				"n|col|public.deployments.id",
+				"e|uniqueness|public.deployments.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "host_accounts",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "hostings",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "has_change_log",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "false",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "daemon_version",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "0",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "host_accounts",
+				"name": "organization_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "host_accounts",
+				"name": "host",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "host_accounts",
+				"name": "encrypted_tokens",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "host_accounts",
+				"name": "created_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "service_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "host",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "status",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "move_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "database",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "url",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "connection_url",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "old_server_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "old_copy_until",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "gateway_deployment_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "gateway_password",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "error",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "updated_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "host_accounts",
+				"name": "host_accounts_organization_id_organizations_id_fkey",
+				"nameExplicit": false,
+				"columns": ["organization_id"],
+				"schemaTo": "public",
+				"tableTo": "organizations",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "hostings_service_id_services_id_fkey",
+				"nameExplicit": false,
+				"columns": ["service_id"],
+				"schemaTo": "public",
+				"tableTo": "services",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "hostings_old_server_id_servers_id_fkey",
+				"nameExplicit": false,
+				"columns": ["old_server_id"],
+				"schemaTo": "public",
+				"tableTo": "servers",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "hostings_gateway_deployment_id_deployments_id_fkey",
+				"nameExplicit": false,
+				"columns": ["gateway_deployment_id"],
+				"schemaTo": "public",
+				"tableTo": "deployments",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "host_accounts",
+				"name": "host_accounts_pkey",
+				"columns": ["organization_id", "host"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "hostings_pkey",
+				"columns": ["service_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		}
+	]
+}

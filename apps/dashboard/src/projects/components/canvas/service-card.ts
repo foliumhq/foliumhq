@@ -1,8 +1,11 @@
+import { databaseHostNames } from "@foliumhq/api/hosting";
 import type { Service } from "@foliumhq/api/project";
 import {
 	getShownStatus,
 	getPhaseStatus,
 	getServiceDetail,
+	isHosted,
+	type PhaseName,
 	phaseNames,
 	type ServiceStatus,
 } from "@foliumhq/api/service-status";
@@ -15,6 +18,7 @@ import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import type { Html } from "effect/ui/html";
 import { Server } from "lucide";
 import type { ServerWait } from "#servers/get-server-wait";
+import { HostLogo } from "../host-logo";
 import { serviceIcons } from "./service-icons";
 
 const statusDots: Record<ServiceStatus, StatusDotProps | null> = {
@@ -22,16 +26,34 @@ const statusDots: Record<ServiceStatus, StatusDotProps | null> = {
 	build: { status: "pending", label: "Building" },
 	deploy: { status: "pending", label: "Deploying" },
 	start: { status: "pending", label: "Starting" },
+	moving: { status: "pending", label: "Moving" },
 	live: { status: "online", label: "Live" },
 	offline: { status: "idle", label: "Offline" },
 	failed: { status: "failed", label: "Failed" },
 };
+
+const movePhases = {
+	build: "creating",
+	deploy: "copying",
+	start: "switching",
+} as const;
+
+function getMovePhase({ hosting }: Service, phase: PhaseName) {
+	if (hosting?.status === "leaving") return "done";
+	const steps = Object.values(movePhases);
+	const step = steps.findIndex((name) => name === hosting?.status);
+	if (step === -1) return "pending";
+	const own = steps.indexOf(movePhases[phase]);
+	if (own === step) return "running";
+	return own < step ? "done" : "pending";
+}
 
 export type ServiceCardProps<M> = {
 	service: Service;
 	node: FlowNode;
 	servers: string;
 	serverWait: ServerWait;
+	canMove: boolean;
 	isSelected: boolean;
 	isMenuOpen: boolean;
 	onPress: M;
@@ -45,6 +67,7 @@ export function ServiceCard<M>(
 		node,
 		servers,
 		serverWait,
+		canMove,
 		isSelected,
 		isMenuOpen,
 		onPress,
@@ -58,6 +81,11 @@ export function ServiceCard<M>(
 	const placement = needsServer
 		? "Needs a server"
 		: (comingServer?.name ?? servers);
+	const { hosting } = service;
+	const place =
+		hosting !== null && isHosted(service)
+			? [HostLogo(h, { host: hosting.host }), databaseHostNames[hosting.host]]
+			: [Icon(h, { icon: Server }), placement];
 
 	return h.div
 		.key(service.id)
@@ -102,25 +130,28 @@ export function ServiceCard<M>(
 									.key(phase)
 									.attr(
 										"data-status",
-										service.deployment === null
-											? undefined
-											: getPhaseStatus(service.deployment, phase),
+										status === "moving"
+											? getMovePhase(service, phase)
+											: service.deployment === null
+												? undefined
+												: getPhaseStatus(service.deployment, phase),
 									),
 							),
 						),
 				),
-			service.kind === "database"
-				? h.span
-						.class("placement", needsServer && "needed")
-						.children(Icon(h, { icon: Server }), placement)
+			!canMove
+				? h.span.class("placement", needsServer && "needed").children(place)
 				: h.button
 						.class("placement", needsServer && "needed")
 						.attrs({
 							type: "button",
 							"aria-expanded": `${isMenuOpen}`,
-							"aria-label": `Servers for ${service.name}`,
+							"aria-label":
+								service.kind === "database"
+									? `Where ${service.name} runs`
+									: `Servers for ${service.name}`,
 						})
 						.on("click", onPressServers)
-						.children(Icon(h, { icon: Server }), placement),
+						.children(place),
 		);
 }
