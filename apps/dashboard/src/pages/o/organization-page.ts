@@ -46,6 +46,7 @@ const OrganizationPageNoDeps = Html.component({
 	name: "OrganizationPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
+		wasMember: Schema.Boolean,
 		isStranger: Schema.Boolean,
 		search: Schema.String,
 		isServersOpen: Schema.Boolean,
@@ -69,6 +70,7 @@ const OrganizationPageNoDeps = Html.component({
 	},
 }).make({
 	init: () => ({
+		wasMember: false,
 		isStranger: false,
 		search: "",
 		isServersOpen: false,
@@ -82,7 +84,7 @@ const OrganizationPageNoDeps = Html.component({
 				({ id }) => id === $.props.id,
 			);
 			return isMember
-				? $.run(
+				? $.evolve({ wasMember: true }).run(
 						SaveLastOrganization.make({ organizationId: $.props.id }).pipe(
 							Command.asNoop,
 						),
@@ -98,7 +100,7 @@ const OrganizationPageNoDeps = Html.component({
 					);
 		},
 		CompletedReadLastOrganization: ($, { lastId }) =>
-			lastId === $.props.id
+			$.model.wasMember || lastId === $.props.id
 				? $.run(Navigation.App.replace().pipe(Command.asNoop))
 				: $.evolve({ isStranger: true }),
 		UpdatedSearch: ($, { search }) => $.evolve({ search }),
