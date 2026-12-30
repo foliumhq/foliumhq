@@ -1,49 +1,31 @@
 ---
 title: Private networking
-description: Reach services in the same project by internal address, across servers over WireGuard, and over private custom-domain routing.
+description: Reach services in the same project by internal address, across servers, and over private custom-domain calls.
 ---
 
 ## Internal addresses
 
-Every project gets its own Docker bridge network (`folium-<projectId>`). Every service with a port gets an internal address, like `api.folium.internal:3000` or `postgres.folium.internal:5432`.
+Every service with a port gets a private address like `api.folium.internal:3000` or `postgres.folium.internal:5432`.
 
-Services in the same project reach each other at `<service>.folium.internal:<port>`—or by short name, like `http://api:3000`—whether they run on the same server or on different servers. Services in other projects cannot reach them, and neither can the public internet.
+Services in the same project reach each other at `<service>.folium.internal:<port>`—or by short name like `http://api:3000`—whether they're on the same server or different servers. Other projects and the public internet can't reach them (cross-server isolation assumes your connected servers are trusted).
 
-- **Canvas**: Click a service card, then open **Settings** to copy its internal address (shown once the service is live).
-- **CLI**: Run `folium list --json` to read `internalAddress` for each service, or use [service references](/variables#service-references) like `${{api.PRIVATE_URL}}`.
+- **Canvas**: open the service's **Settings** tab to copy its internal address.
+- **CLI**: run `folium list --json` (see `internalAddress`), or use [service references](/variables#service-references) like `${{api.PRIVATE_URL}}`.
 
-If a service was already running before Folium added internal addresses, run the install command again on each server, then redeploy the service.
+If a service was running before internal addresses were added, re-run the install command on your servers and redeploy it.
 
 ## Private network between servers
 
-When a project has services on more than one server, Folium connects those servers automatically with [WireGuard](https://www.wireguard.com) (`folium-private-<projectId>`). There is nothing to configure.
+When a project spans multiple servers, Folium connects them automatically over an encrypted peer-to-peer link. Nothing to configure—traffic goes straight between your servers and never through Folium.
 
-- Traffic goes straight from one server to the other, encrypted, and never passes through Folium.
-- Each server generates its own private key (`/var/lib/folium/mesh-key`) and never sends it; Folium only exchanges public keys.
-- Only services in the same project reach each other. They cannot reach the host servers themselves (such as SSH or a database running outside Folium).
-- Keeping projects apart relies on trusting your servers: someone with root on a connected server could reach services of other projects on peer servers, though not the host OS of those servers.
-- Folium decides which servers belong to the network, so whoever controls your Folium control plane controls mesh membership.
-
-### Network requirements and diagnostics
-
-Both servers can keep every inbound port closed as long as they can reach each other—this works when they have a public address, share a local network, or sit behind a router that preserves outbound UDP port `51840`. If both servers sit behind stricter routers, they cannot connect yet. See [Server requirements](/servers#requirements) for kernel and `iproute2` prerequisites.
-
-To inspect the mesh on a server, run:
-
-```bash
-journalctl -u foliumd
-ip netns exec folium wg
-```
-
-(`wg` is provided by the `wireguard-tools` package.)
+- Inbound ports can stay closed as long as servers have a public IP, share a local network, or allow outbound UDP `51840`.
+- Two servers both behind strict routers can't connect yet. See [Server requirements](/servers#requirements).
 
 ## Calls between your own services
 
-When a service calls the [custom domain](/domains#your-own-domain) of another service in the same project—like `https://api.example.com`—the request skips the public internet. It routes straight to `folium-public`, over the private WireGuard network if that service runs on another server. The TLS certificate stays the same and requires no code changes.
+When a service calls the [custom domain](/domains#your-own-domain) of another service in the same project (like `https://api.example.com`), Folium routes the request privately instead of over the public internet. Same URL and HTTPS—no code changes needed.
 
-- This applies only while the domain points straight at your server. If you point DNS elsewhere or enable Cloudflare's proxy, calls follow public DNS again within about a minute.
-- If the private path stops answering, calls fail for about ten seconds, then fall back to the public route.
-- The receiving service sees a private address as the visitor's IP rather than your server's public IP.
-- Only ports `80` and `443` answer on the domain from peer services. If they also reach a non-Folium service on that host (such as a database on `example.com:5432`), use the server's IP address instead.
-- Both servers need an up-to-date `foliumd`. Re-running the install command updates it, restarting the proxies once and pausing sites for a couple of seconds.
-- Free Folium addresses and domains belonging to other projects always route over the public internet.
+- Works while DNS points straight to your server (not behind Cloudflare's proxy), on ports `80` and `443`.
+- Falls back to public DNS automatically if the private path fails or DNS changes.
+- Free Folium addresses and domains from other projects always route over the public internet.
+- Both servers need an up-to-date install command.
