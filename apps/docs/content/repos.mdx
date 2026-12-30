@@ -76,7 +76,9 @@ That reads only `<folder>/package.json` and deploys that single app.
 
 ## How builds and ports work
 
-Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine, which gets the service's variables. For a private repo, it also gets a token that reads only that repo and is revoked right after the clone, before any of your code runs. The build has a 15-minute timeout, and the VM is deleted as soon as the image is fetched or the build fails. If Folium restarts during a build, it reconnects to the same VM and resumes the logs (or retries the build once if the VM is gone), and if a built image is lost before a server fetches it, Folium rebuilds the same commit automatically.
+Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine, which gets the service's variables. For a private repo, it also gets a token that reads only that repo and is revoked right after the clone, before any of your code runs. The build has a 15-minute timeout, and the VM is deleted when the build fails or once its image is fetched and its cache, if any, is saved. If Folium restarts during a build, it reconnects to the same VM and resumes the logs (or retries the build once if the VM is gone), and if a built image is lost before a server fetches it, Folium rebuilds the same commit automatically.
+
+When a build takes over 90 seconds, Folium keeps its cache for the next push to that service, so what didn't change isn't built again. Saving it doesn't hold up the deploy. Redeploying the commit the cache came from, or changing a variable, builds from scratch. On a self-hosted Folium, [this needs a bucket](/self-hosting#build-cache).
 
 - With a root `Dockerfile` (and no generated workspace build/start commands), Folium runs `docker buildx build`.
 - Otherwise, Folium prepares a build plan with Railpack and builds it with BuildKit. Development dependencies are left out of the final image.

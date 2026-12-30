@@ -197,7 +197,12 @@ test(
 			Effect.provide(
 				buildImage
 					.toLayer({
-						run: () => Effect.succeed({ port: null }),
+						run: () =>
+							Effect.succeed({
+								port: null,
+								sandboxId: "test",
+								savesCache: false,
+							}),
 						onFailure: () => Effect.void,
 					})
 					.pipe(Layer.provideMerge(Database), Layer.provide(Config)),

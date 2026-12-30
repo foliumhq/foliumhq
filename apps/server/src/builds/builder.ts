@@ -25,6 +25,7 @@ import {
 import { ServerConfig } from "../config";
 import type { BuildPlan } from "../repos/app";
 import { buildScript, IMAGE_PORT } from "./build-script";
+import { saveCacheScript } from "./save-cache-script";
 
 export class BuildFailed extends Data.TaggedError("BuildFailed")<{
 	readonly message: string;
@@ -57,11 +58,16 @@ type Build = {
 	readonly plan: BuildPlan;
 	readonly startCommand: string | null;
 	readonly variables: Readonly<Record<string, string>>;
+	readonly cacheLinks: Option.Option<{
+		readonly downloads: string;
+		readonly uploads: string;
+	}>;
 };
 
 type Finish<E, R> = RunningBuild & {
 	readonly offsets: Offsets;
 	readonly imagePath: string;
+	readonly savesCache: boolean;
 	readonly onOutput: (
 		text: string,
 		offsets: Offsets,
@@ -108,7 +114,7 @@ const make = Effect.gen(function* () {
 			.createSandbox({
 				noEnv: true,
 				snapshots: false,
-				ttlSeconds: 20 * 60,
+				ttlSeconds: 30 * 60,
 				labels: { app: "folium-build", deployment: deploymentId },
 			})
 			.pipe(
@@ -120,9 +126,35 @@ const make = Effect.gen(function* () {
 		return sandbox.id;
 	});
 
+	const run = Effect.fnUntraced(function* (
+		sandboxId: string,
+		command: string,
+		env: Record<string, string>,
+	) {
+		const started = yield* boat.executeSandboxCommand({
+			sandboxId,
+			command,
+			detached: true,
+			env,
+		});
+		if (!("processId" in started)) {
+			return yield* Effect.die("Boat didn’t start the command");
+		}
+		return started.processId;
+	});
+
 	const startScript = Effect.fnUntraced(function* (
 		sandboxId: string,
-		{ repo, sha, cloneToken, tag, plan, startCommand, variables }: Build,
+		{
+			repo,
+			sha,
+			cloneToken,
+			tag,
+			plan,
+			startCommand,
+			variables,
+			cacheLinks,
+		}: Build,
 	) {
 		yield* boat.getSandbox({ sandboxId }).pipe(
 			Effect.repeat({
@@ -137,30 +169,28 @@ const make = Effect.gen(function* () {
 				.filter(([name]) => /^[a-z_]\w*$/i.test(name))
 				.map(([name, value]) => [`VARIABLE_${name}`, value]),
 		);
-		const started = yield* boat.executeSandboxCommand({
-			sandboxId,
-			command: buildScript,
-			detached: true,
-			env: {
-				...buildVariables,
-				REPO: repo,
-				SHA: sha,
-				CLONE_TOKEN: Option.match(cloneToken, {
-					onNone: () => "",
-					onSome: Redacted.value,
-				}),
-				TAG: tag,
-				BUILD_COMMAND: plan.buildCommand ?? "",
-				START_COMMAND: plan.startCommand ?? "",
-				OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
-				CUSTOM_START_COMMAND: startCommand ?? "",
-			},
+		const cache = Option.getOrElse(cacheLinks, () => ({
+			downloads: "",
+			uploads: "",
+		}));
+		const processId = yield* run(sandboxId, buildScript, {
+			...buildVariables,
+			REPO: repo,
+			SHA: sha,
+			CLONE_TOKEN: Option.match(cloneToken, {
+				onNone: () => "",
+				onSome: Redacted.value,
+			}),
+			TAG: tag,
+			BUILD_COMMAND: plan.buildCommand ?? "",
+			START_COMMAND: plan.startCommand ?? "",
+			OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
+			CUSTOM_START_COMMAND: startCommand ?? "",
+			CACHE_DOWNLOADS: cache.downloads,
+			CACHE_UPLOADS: cache.uploads,
 		});
-		if (!("processId" in started)) {
-			return yield* Effect.die("Boat didn’t start the build");
-		}
 		const startedAt = yield* Clock.currentTimeMillis;
-		return { sandboxId, processId: started.processId, startedAt };
+		return { sandboxId, processId, startedAt };
 	});
 
 	const start = Effect.fn("Builder.start")(function* (build: Build) {
@@ -268,14 +298,50 @@ const make = Effect.gen(function* () {
 				orElse: tookTooLong,
 			}),
 			Effect.onExit((exit) =>
-				Exit.hasInterrupts(exit)
+				Exit.hasInterrupts(exit) || (Exit.isSuccess(exit) && build.savesCache)
 					? Effect.void
 					: Effect.provideContext(deleteMachine(build.sandboxId), context),
 			),
 		);
 	});
 
-	return { start, finish };
+	const startSaving = Effect.fn("Builder.startSaving")(
+		(sandboxId: string) =>
+			run(sandboxId, saveCacheScript, {}).pipe(
+				Effect.onError((cause) =>
+					Cause.hasInterrupts(cause) ? Effect.void : deleteMachine(sandboxId),
+				),
+			),
+		Effect.provideContext(context),
+	);
+
+	const finishSaving = Effect.fn("Builder.finishSaving")(function* ({
+		sandboxId,
+		processId,
+	}: Omit<RunningBuild, "startedAt">) {
+		const { exitCode, stdout, stderr } = yield* boat
+			.getCommandStatus({ sandboxId, processId })
+			.pipe(
+				Effect.repeat({
+					until: ({ running }) => !running,
+					schedule: Schedule.spaced("2 seconds"),
+				}),
+				Effect.timeout("10 minutes"),
+				Effect.onExit((exit) =>
+					Exit.hasInterrupts(exit) ? Effect.void : deleteMachine(sandboxId),
+				),
+			);
+		if (exitCode !== 0) {
+			return yield* Effect.logWarning(
+				"Couldn’t save the cache",
+				stdout,
+				stderr,
+			);
+		}
+		yield* Effect.log(stdout.trim());
+	}, Effect.provideContext(context));
+
+	return { start, finish, startSaving, finishSaving };
 });
 
 export class Builder extends Context.Service<

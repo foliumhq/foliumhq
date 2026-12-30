@@ -1,4 +1,7 @@
 export const IMAGE_PORT = 8080;
+export const CACHE_PARTS = 8;
+export const CACHE_BUILDER = "folium";
+export const CACHE_VOLUME = `buildx_buildkit_${CACHE_BUILDER}0_state`;
 
 export const buildScript = `
 set -Eeuo pipefail
@@ -23,6 +26,33 @@ fi
 unset CLONE_TOKEN
 git checkout -q FETCH_HEAD
 echo "Cloned $REPO at \${SHA:0:7}"
+
+unpack_cache() {
+	mkdir ~/cache
+	docker volume create ${CACHE_VOLUME} >/dev/null
+	head -n ${CACHE_PARTS} <<<"$CACHE_DOWNLOADS" |
+		paste -d ' ' <(printf -- '-o %s\\n' ~/cache/{1..${CACHE_PARTS}}) - |
+		xargs curl -fsS --parallel --fail-early --max-time 60 2>/dev/null &&
+		cat ~/cache/* | zstd -dcq 2>/dev/null |
+		sudo tar --xattrs --xattrs-include='*' --numeric-owner -xpf - \\
+			-C /var/lib/docker/volumes/${CACHE_VOLUME}/_data 2>/dev/null
+}
+if [ -n "$CACHE_UPLOADS" ]; then
+	echo "$CACHE_UPLOADS" >~/cache-uploads
+	variables=$({ env -0 | grep -z '^VARIABLE_' || true; } | sort -z | sha256sum | cut -d' ' -f1)
+	echo "$variables $SHA" >~/cache-build
+	last=$(curl -fsS "$(tail -n 1 <<<"$CACHE_DOWNLOADS")" 2>/dev/null || true)
+	if [ "\${last% *}" = "$variables" ] && [ "\${last#* }" != "$SHA" ]; then
+		if unpack_cache; then
+			echo "Reusing the cache of the last build"
+		else
+			docker volume rm ${CACHE_VOLUME} >/dev/null
+		fi
+		rm -r ~/cache
+	fi
+	docker buildx create --name ${CACHE_BUILDER} --driver docker-container --use --bootstrap >/dev/null 2>&1 ||
+		docker buildx use default
+fi
 
 build() {
 	docker buildx build --progress plain "$@" \\

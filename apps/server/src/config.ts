@@ -15,6 +15,14 @@ export const ServerConfig = Config.all({
 	openRouterApiKey: Config.option(Config.Redacted("OPENROUTER_API_KEY")),
 	buildEmails: Config.option(Config.String("BUILD_EMAILS")),
 	imagesPath: Config.String("IMAGES_PATH").pipe(Config.withDefault("images")),
+	buildCache: Config.option(
+		Config.all({
+			endpoint: Config.URL("BUILD_CACHE_ENDPOINT"),
+			bucket: Config.String("BUILD_CACHE_BUCKET"),
+			accessKeyId: Config.String("BUILD_CACHE_ACCESS_KEY_ID"),
+			secretAccessKey: Config.Redacted("BUILD_CACHE_SECRET_ACCESS_KEY"),
+		}),
+	),
 	apps: Config.option(
 		Config.all({
 			domain: Config.String("APPS_DOMAIN"),

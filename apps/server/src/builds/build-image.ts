@@ -14,5 +14,9 @@ export const buildImage = Action.make("BuildImage", {
 		userId: Schema.optional(Schema.NullOr(Schema.String)),
 		startCommand: Schema.optional(Schema.NullOr(Schema.String)),
 	},
-	success: Schema.Struct({ port: Schema.NullOr(Schema.Int) }),
+	success: Schema.Struct({
+		port: Schema.NullOr(Schema.Int),
+		sandboxId: Schema.String,
+		savesCache: Schema.Boolean,
+	}),
 });

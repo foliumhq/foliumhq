@@ -43,6 +43,19 @@ description: Build and run the Folium control plane with Docker, configure envir
 | `IMAGES_PATH`          | `images`                        | Directory where built repo `.tar` images are stored until their deployment finishes (cleaned up every minute).                                                                                                                                                  |
 | `PASSWORD_SIGN_IN`     | `false`                         | Enables email/password auth on the backend API (the production UI does not display an email form).                                                                                                                                                              |
 
+### Build cache
+
+Every repo build starts from scratch unless you give Folium a private bucket to keep each service's build cache in. Any S3-compatible storage works, like Cloudflare R2 or Tigris. Set all four:
+
+| Variable                        | Description                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `BUILD_CACHE_ENDPOINT`          | S3 endpoint, like `https://<account>.r2.cloudflarestorage.com` or `https://t3.storage.dev`.          |
+| `BUILD_CACHE_BUCKET`            | Name of the bucket. Use one only for this.                                                           |
+| `BUILD_CACHE_ACCESS_KEY_ID`     | Access key that can read, write and delete files in that bucket. It never reaches the build machine. |
+| `BUILD_CACHE_SECRET_ACCESS_KEY` | Its secret.                                                                                          |
+
+A cache takes about 2 to 3 GB for each service with slow builds, and goes away with the service. Give the bucket a lifecycle rule that deletes files after 14 days, so services nobody pushes to don't keep one.
+
 ## Build and run with Docker
 
 Clone the repository and build the image for `linux/amd64`:

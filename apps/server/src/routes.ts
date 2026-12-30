@@ -9,8 +9,10 @@ import { Api } from "./api";
 import { AuthHttp } from "./auth/auth-http";
 import { AuthLive } from "./auth/auth-live";
 import { BetterAuth } from "./auth/better-auth";
+import { BuildCache } from "./builds/build-cache";
 import { BuildImageLive, ImageCleanup } from "./builds/build-image-live";
 import { Builder } from "./builds/builder";
+import { SaveCacheLive } from "./builds/save-cache";
 import {
 	DaemonSocket,
 	ImageHttp,
@@ -101,7 +103,14 @@ export const Routes = Layer.mergeAll(
 	Rpc,
 ).pipe(
 	Layer.provide([BuildImageLive, PublishDomainLive]),
-	Layer.provide([GitHub.layer, Builder.layer, Cloudflare.layer, AppLogs.layer]),
+	Layer.provide(SaveCacheLive),
+	Layer.provide([
+		GitHub.layer,
+		Builder.layer,
+		BuildCache.layer,
+		Cloudflare.layer,
+		AppLogs.layer,
+	]),
 	Layer.provide(GitHubClient.layer),
 	Layer.provide(BetterAuth.layer),
 	Layer.provide(GitHubApp.layer),

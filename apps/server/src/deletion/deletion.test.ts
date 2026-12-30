@@ -13,6 +13,7 @@ import {
 } from "effect/http";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
+import { BuildCache } from "../builds/build-cache";
 import { buildImage } from "../builds/build-image";
 import { findDesired } from "../daemon/find-desired";
 import { handleReport } from "../daemon/handle-report";
@@ -116,6 +117,7 @@ const Server = Layer.mergeAll(
 	ProjectsLive,
 	ServersLive,
 	Cloudflare.layer.pipe(Layer.provide(Http)),
+	BuildCache.layer,
 ).pipe(
 	Layer.provideMerge(Workers),
 	Layer.provideMerge(Database),

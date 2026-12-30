@@ -1,6 +1,7 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { BuildCache } from "../builds/build-cache";
 import { servers, volumeRemovals } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
 import { services } from "../db/project-tables";
@@ -68,6 +69,7 @@ const attempt = <A, E, R>(name: string, purge: Effect.Effect<A, E, R>) =>
 export const purgeDeleted = Effect.fn("purgeDeleted")(function* () {
 	const live = yield* Live;
 	const cloudflare = yield* Cloudflare;
+	const buildCache = yield* BuildCache;
 	const { dueServices, addresses, dueServers, ownTunnelIds } =
 		yield* live.read(findDue());
 
@@ -78,6 +80,7 @@ export const purgeDeleted = Effect.fn("purgeDeleted")(function* () {
 				({ name }) => cloudflare.removeAddress(name, ownTunnelIds),
 				{ discard: true },
 			);
+			yield* buildCache.remove(id);
 			yield* live.mutation(removeService(id));
 		});
 		yield* attempt(`service ${id}`, purge);
