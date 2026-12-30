@@ -1,6 +1,6 @@
 ---
-title: Domains and certificates
-description: How free Folium addresses and custom domains route HTTPS traffic to your services.
+title: Domains and HTTPS
+description: Route HTTPS traffic to your services with free Folium addresses or your own custom domains.
 ---
 
 ## Free Folium addresses
@@ -9,7 +9,7 @@ When the Folium control plane is configured with an apps domain and Cloudflare t
 
 Traffic to a free address flows through a Cloudflare Tunnel opened outbound by `folium-tunnel` (`cloudflared`) on your server to the local `folium-proxy` Caddy container on port `8080`. Your server needs no public IP and no open inbound ports for this to work.
 
-- HTTP requests are redirected to HTTPS (`308`).
+- HTTP requests redirect to HTTPS (`308`).
 - The subdomain is derived from the repository name. If the name is already taken or reserved (`account`, `admin`, `api`, `app`, `auth`, `billing`, `dashboard`, `docs`, `folium`, `login`, `mail`, `status`, `support`, `www`), Folium appends a 6-character random suffix.
 - Free addresses stay attached to the site and cannot be removed.
 - Services detected as `api` (including `Dockerfile` repos) and Docker images do not receive a free address automatically.
@@ -28,14 +28,22 @@ Custom domains point straight at your server instead of going through a Cloudfla
 
 ### Add a domain
 
-- **Canvas**: Click the service card, open the **Domains** tab, click **New domain**, enter your domain (such as `example.com` or `api.example.com`), and click **Add domain**.
-- **CLI**:
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Click the service card, open the **Domains** tab, click **New domain**, enter your domain (such as `example.com` or `api.example.com`), and click **Add domain**.
+
+</Tab>
+<Tab value="CLI">
 
 ```bash
 folium domains add web example.com
 ```
 
-Folium prints the `A` record pointing to your server's public IPv4 address. Add that record at your DNS provider. If your DNS is on Cloudflare, set the record to **DNS only**: with the proxy on, the domain resolves to Cloudflare instead of your server, and Folium keeps waiting.
+</Tab>
+</Tabs>
+
+Folium prints the `A` record pointing to your server's public IPv4 address. Add that record at your DNS provider. If your DNS is on Cloudflare, set the record to **DNS only**: with the proxy on, the domain resolves to Cloudflare instead of your server and Folium keeps waiting.
 
 ### DNS verification and certificates
 
@@ -45,18 +53,9 @@ Folium checks your domain's authoritative nameservers every 5 seconds:
 2. **Getting the certificate**: Once DNS matches, `folium-public` starts on your server and requests a TLS certificate. Folium verifies that `https://<domain>/.well-known/folium` answers from your server.
 3. **Live**: Traffic is served over HTTPS directly from your server.
 
-If the certificate is not live within 5 minutes after DNS verifies, or if another process holds port 80 or 443, the domain status changes to **Failed** with the reason. Once you open the ports or stop the conflicting process, Folium retries every 5 seconds and finishes automatically.
+If the certificate is not live within 5 minutes after DNS verifies, or if another process holds port `80` or `443`, the domain status changes to **Failed** with the reason. Once you open the ports or stop the conflicting process, Folium retries every 5 seconds and finishes automatically.
 
-### Calls between your own services
-
-When a service calls the domain of another service in the same project, like `https://api.example.com`, the call skips the internet. It goes straight to `folium-public`, over the [private network](/servers#private-network-between-servers) if that service is on another server. The certificate stays the same, and there is nothing to change in your code.
-
-- It only happens while the domain points straight at your server. If you point it somewhere else or turn on Cloudflare's proxy, calls follow your DNS again within about a minute.
-- If the private way stops answering, calls fail for about ten seconds, then go back to the public one.
-- The service that gets the call sees a private address as the visitor's IP, not your server's public one.
-- Only ports 80 and 443 answer on the domain from those services. If they also use it for something Folium doesn't run, like a database on `example.com:5432`, use the server's IP address there.
-- Both servers need an up-to-date `foliumd`. Run the install command again to update it, which restarts the proxies once and pauses your sites for a couple of seconds.
-- Free Folium addresses and domains from other projects still go through the internet.
+When another service in the same project calls your custom domain, the call routes privately instead of crossing the internet. See [Calls between your own services](/networking#calls-between-your-own-services).
 
 ### List and remove domains
 
@@ -74,7 +73,7 @@ folium domains remove example.com
 
 ## Moving a service with domains
 
-When you [move a service](/servers#placement-and-moving-a-service) to another server:
+When you [move a service](/placement#pinning-and-moving-a-service) to another server:
 
-- Free Folium addresses switch over to the new server's tunnel automatically, and the old container stays up for 6 minutes after the new server is live.
-- Custom domains reset to **Waiting for DNS** with the new server's IP. Update the `A` record at your DNS provider; the old server keeps serving traffic until 1 hour after the domain goes live on the new server.
+- **Free Folium addresses** switch over to the new server's tunnel automatically, and the old container stays up for 6 minutes after the new server is live.
+- **Custom domains** reset to **Waiting for DNS** with the new server's IP. Update the `A` record at your DNS provider; the old server keeps serving traffic until 1 hour after the domain goes live on the new server.

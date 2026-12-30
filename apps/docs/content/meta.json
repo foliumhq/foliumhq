@@ -1,18 +1,30 @@
 {
 	"title": "Folium docs",
 	"pages": [
+		"---Get started---",
 		"index",
 		"quickstart",
+		"fundamentals",
+		"agents",
 		"---Deploy---",
 		"repos",
+		"builds",
+		"deployments",
 		"databases-and-images",
+		"---Configure & network---",
 		"variables",
+		"networking",
 		"domains",
 		"---Operate---",
 		"servers",
+		"placement",
 		"organizations",
+		"---Self-host---",
+		"self-hosting",
+		"self-hosting-config",
+		"---Reference---",
 		"cli",
-		"agents",
-		"self-hosting"
+		"errors",
+		"limits"
 	]
 }

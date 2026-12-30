@@ -1,3 +1,5 @@
+import { Step, Steps } from "fumadocs-ui/components/steps";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import {
 	DocsBody,
 	DocsDescription,
@@ -38,7 +40,7 @@ export default async function Page({ params }: PageProps<"/[[...slug]]">) {
 	const markdownUrl = `/llms.mdx${page.url === "/" ? "/index" : page.url}.md`;
 
 	return (
-		<DocsPage toc={toc} full={full}>
+		<DocsPage toc={toc} full={full} breadcrumb={{ includeSeparator: true }}>
 			<DocsTitle>{title}</DocsTitle>
 			<DocsDescription className="mb-0">{description}</DocsDescription>
 			<div className="flex items-center gap-2 border-b pb-6">
@@ -52,6 +54,10 @@ export default async function Page({ params }: PageProps<"/[[...slug]]">) {
 				<Content
 					components={{
 						...defaultMdxComponents,
+						Step,
+						Steps,
+						Tab,
+						Tabs,
 						a: createRelativeLink(source, page),
 					}}
 				/>
