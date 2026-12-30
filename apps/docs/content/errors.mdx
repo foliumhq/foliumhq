@@ -1,11 +1,11 @@
 ---
 title: Error codes and API
-description: Structured CLI error codes, recovery actions, and calling Folium's canvas RPC API directly.
+description: CLI error codes, recovery actions, and calling Folium's API directly.
 ---
 
 ## Error format
 
-Failed [CLI](/cli) commands exit with status `1`. In JSON mode (when stdout is not a terminal or `--json` is passed), stderr receives a single-line JSON object (formatted here for readability):
+Failed [CLI](/cli) commands exit with `1`. In JSON mode, stderr receives single-line JSON:
 
 ```json
 {
@@ -17,39 +17,32 @@ Failed [CLI](/cli) commands exit with status `1`. In JSON mode (when stdout is n
 }
 ```
 
-The `next` array suggests commands that can inspect or recover from the error.
+`next` lists commands to inspect or fix the error.
 
 ## Error codes
 
-| Code            | Meaning                                                                                                                             | Typical next step                                                     |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `bad_usage`     | Invalid arguments, flags, or ambiguous project/organization selection.                                                              | Run `folium <command> --help` or pass `--project` / `--organization`. |
-| `not_logged_in` | No local credentials or expired session.                                                                                            | Run `folium login`.                                                   |
-| `login_failed`  | Device code expired or already used.                                                                                                | Start a fresh `folium login`.                                         |
-| `unreachable`   | Control plane could not be reached or disconnected while waiting.                                                                   | Retry or check control plane availability.                            |
-| `not_found`     | Project, service, server, domain, or deployment was not found.                                                                      | List resources (`folium list`, `folium servers list`, etc.).          |
-| `unavailable`   | Operation is rejected or not supported (for example moving a database, domain already in use, or builds disabled for your account). | Check the error message and [Limits and status](/limits).             |
-| `deploy_failed` | Repo import, build, startup check, or free address setup failed.                                                                    | Run `folium logs <service>` to inspect the failure.                   |
-| `no_server`     | No eligible server is online to place the deployment.                                                                               | Check `folium servers list` or connect one with `folium servers add`. |
-| `file_exists`   | `folium env pull` target file already exists without `--force`.                                                                     | Pass `--force` or choose a different file path.                       |
-| `has_services`  | Services run on the server you want to delete. The message says what happens to each.                                               | Confirm impact and re-run with `--with-services`.                     |
-| `unexpected`    | Unhandled client or server error.                                                                                                   | Retry and inspect control plane logs if self-hosting.                 |
+| Code            | Meaning                                                                    | Next step                                                             |
+| --------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `bad_usage`     | Invalid args, flags, or ambiguous project/org.                             | Run `folium <command> --help` or pass `--project` / `--organization`. |
+| `not_logged_in` | Missing or expired login.                                                  | Run `folium login`.                                                   |
+| `login_failed`  | Device code expired or already used.                                       | Run `folium login` again.                                             |
+| `unreachable`   | Can't reach Folium or disconnected while waiting.                          | Retry or check server availability.                                   |
+| `not_found`     | Project, service, server, domain, or deploy not found.                     | List resources (`folium list`, `folium servers list`).                |
+| `unavailable`   | Action not allowed or unsupported (e.g. moving a database, domain in use). | Check the message and [Limits and status](/limits).                   |
+| `deploy_failed` | Import, build, health check, or URL setup failed.                          | Run `folium logs <service>`.                                          |
+| `no_server`     | No online server available.                                                | Run `folium servers list` or `folium servers add`.                    |
+| `file_exists`   | `folium env pull` target file already exists.                              | Pass `--force` or use another path.                                   |
+| `has_services`  | Server still has running services.                                         | Review impact and re-run with `--with-services`.                      |
+| `unexpected`    | Unexpected error.                                                          | Retry (or check server logs if self-hosting).                         |
 
-## Direct RPC API (`folium api`)
+## Direct API (`folium api`)
 
-Every RPC call the Folium canvas uses is also callable from the CLI, authenticated with your saved login.
-
-List all available calls:
+Every canvas action is available through `folium api`:
 
 ```bash
 folium api
-```
-
-Inspect the JSON Schema for a call's request payload and response before invoking it:
-
-```bash
 folium api Repos --schema
 folium api Repos '{"search":"foliumhq/"}'
 ```
 
-See [Coding agents](/agents) for how agents combine `--json`, structured errors, and `folium api`.
+See [Coding agents](/agents).

@@ -3,67 +3,65 @@ title: Introduction
 description: Deploy GitHub repositories, Postgres, Redis, and Docker images to Linux servers you already own.
 ---
 
-Folium is a deployment platform for your own Linux servers. Connect any machine with one command, then deploy GitHub repositories, databases, and container images from a visual canvas, the CLI, or a coding agent.
+Deploy GitHub repos, Postgres, Redis, and Docker images to your own Linux servers—from the canvas, the CLI, or a coding agent.
 
 <Cards>
 	<Card
 		title="Quickstart"
 		href="/quickstart"
-		description="Sign in, connect a Linux server, and deploy your first GitHub repo."
+		description="Connect a Linux server and deploy your first repo."
 	/>
 	<Card
 		title="Use with coding agents"
 		href="/agents"
-		description="Install the agent skill, read docs as Markdown, and automate deploys in JSON."
+		description="Install the skill, read docs as Markdown, and run JSON deploys."
 	/>
 	<Card
 		title="Fundamentals"
 		href="/fundamentals"
-		description="How the control plane, foliumd daemon, and server resilience work."
+		description="How projects, services, servers, and uptime work."
 	/>
 	<Card
 		title="Self-host Folium"
 		href="/self-hosting"
-		description="Run the open-source control plane on your own infrastructure with Docker."
+		description="Run Folium on your own infrastructure with Docker."
 	/>
 </Cards>
 
 ## What you can run
 
-| Capability                                    | What Folium handles                                                                                |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| [GitHub repositories](/repos)                 | Auto-detects frameworks, monorepos, and Dockerfiles, builds in isolated VMs, and deploys on push.  |
-| [Databases and images](/databases-and-images) | Runs Postgres and Redis with persistent volumes, or pulls any public Docker image on your servers. |
-| [Environment variables](/variables)           | Manages `.env` variables, build secrets, and `${{service.NAME}}` references between services.      |
-| [Private networking](/networking)             | Connects services in a project at `<service>.folium.internal`, also across servers over WireGuard. |
-| [Domains and HTTPS](/domains)                 | Assigns free HTTPS addresses to web sites and manages TLS certificates for your own domains.       |
-| [Servers and placement](/servers)             | Places services on the server with the most free memory, moves them, and recovers offline hosts.   |
-| [CLI and coding agents](/cli)                 | Exposes every canvas action from the terminal with automatic single-line JSON output for agents.   |
+| Capability                                    | What Folium handles                                                                 |
+| --------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [GitHub repositories](/repos)                 | Auto-detects frameworks, monorepos, and Dockerfiles, and deploys on push.           |
+| [Databases and images](/databases-and-images) | Runs Postgres and Redis with persistent storage, or any public Docker image.        |
+| [Environment variables](/variables)           | Manages `.env` variables, build secrets, and `${{service.NAME}}` references.        |
+| [Private networking](/networking)             | Connects services in a project at `<service>.folium.internal`, even across servers. |
+| [Domains and HTTPS](/domains)                 | Gives web apps a free HTTPS URL and handles TLS for custom domains.                 |
+| [Servers and placement](/servers)             | Places services on the server with the most free memory and recovers offline hosts. |
+| [CLI and coding agents](/cli)                 | Every canvas action from the terminal, with JSON output for agents.                 |
 
 ## How it works
 
-Every deploy follows the same three steps, whether you start it from the canvas, the CLI, or an agent.
-
 ### 1. Connect a server
 
-Run a one-time install command on any `x86_64` Linux machine. It installs Docker if needed and starts `foliumd`, a small Rust daemon that connects outbound to Folium—no open inbound ports required.
+Run one install command on any `x86_64` Linux machine. No open inbound ports required.
 
 ### 2. Deploy your code or database
 
-Push to GitHub and deploy a repo, add Postgres or Redis, or pull a Docker image. Repo builds run in isolated [Boat](https://boat.dev) VMs; your server downloads the image, runs a health check, and swaps containers without dropping traffic.
+Pick a GitHub repo, add Postgres or Redis, or pull a Docker image. App deploys switch over with zero downtime.
 
-### 3. Route and operate
+### 3. Share and operate
 
-Services in the same project reach each other privately on `<service>.folium.internal`—even across servers. Attach a custom domain for automatic HTTPS, or move services between machines as your stack grows. Your apps keep serving on your own machines even if Folium itself goes down.
+Web apps get a free HTTPS URL, services talk privately at `<service>.folium.internal`, and custom domains get automatic HTTPS. Your apps keep serving on your servers even if Folium goes down.
 
-See [Fundamentals](/fundamentals) for the full architecture and resilience model.
+See [Fundamentals](/fundamentals) for how projects, services, and downtime work.
 
 ## Current status
 
-Hosted Folium at [app.foliumhq.com](https://app.foliumhq.com) is in early access. You can try the interactive storefront demo on [foliumhq.com](https://foliumhq.com), write to [hello@foliumhq.com](mailto:hello@foliumhq.com) to request access, or [self-host Folium](/self-hosting) today.
+Hosted Folium at [app.foliumhq.com](https://app.foliumhq.com) is in early access. Try the demo at [foliumhq.com](https://foliumhq.com), email [hello@foliumhq.com](mailto:hello@foliumhq.com) for access, or [self-host Folium](/self-hosting).
 
-See [Limits and status](/limits) for current constraints and what is not supported yet.
+See [Limits and status](/limits) for current limits and what isn't supported yet.
 
 ## For AI agents
 
-Every page on this site is available as Markdown—click **Copy Markdown** at the top of any page, read the index at `/llms.txt`, fetch the full documentation at `/llms-full.txt`, or install the agent skill with `folium agent install`. See [Coding agents](/agents).
+Click **Copy Markdown** on any page, read `/llms.txt` or `/llms-full.txt`, or install the skill with `folium agent install`. See [Coding agents](/agents).

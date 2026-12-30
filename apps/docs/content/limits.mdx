@@ -1,39 +1,37 @@
 ---
 title: Limits and status
-description: Current platform status, timeouts, retention windows, and features that are not supported yet.
+description: Current status, timeouts, limits, and features not supported yet.
 ---
 
 ## Current status
 
-Hosted Folium at [app.foliumhq.com](https://app.foliumhq.com) is in early access. Anyone can try the interactive storefront demo on [foliumhq.com](https://foliumhq.com), and you can email [hello@foliumhq.com](mailto:hello@foliumhq.com) to request access to connect your own servers and build repos.
-
-You can also [self-host Folium](/self-hosting) today under `AGPL-3.0-only`.
+Hosted Folium at [app.foliumhq.com](https://app.foliumhq.com) is in early access. Try the demo at [foliumhq.com](https://foliumhq.com), email [hello@foliumhq.com](mailto:hello@foliumhq.com) for access, or [self-host Folium](/self-hosting) (`AGPL-3.0-only`).
 
 ## Platform limits
 
-| Area                                                               | Limit or timeout                                                                   |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| [Environment variables](/variables)                                | 100 KB per service.                                                                |
-| [Repo scanning](/builds)                                           | Up to 50 `package.json` files, up to 3 directories deep (skipping `node_modules`). |
-| [GitHub repo import](/deployments)                                 | 2-minute timeout.                                                                  |
-| [Repo build VM](/builds)                                           | 15-minute build timeout.                                                           |
-| [Deploy and Start phases](/deployments)                            | Up to 1 hour per phase (including large image transfers on updated daemons).       |
-| [Startup health check](/builds#start-command-and-health-check)     | 60 seconds; requires 3 consecutive healthy responses.                              |
-| [App logs](/deployments#log-retention)                             | 30 MB retained on your server; canvas **Logs** tab opens on the last 500 lines.    |
-| [Deployment history](/deployments)                                 | Last 50 deployments per service.                                                   |
-| [Server install token](/servers)                                   | Single use, expires after 24 hours (or earlier if a member leaves/is removed).     |
-| [Organization invite link](/organizations)                         | Single use, expires after 7 days.                                                  |
-| [Deleted services & servers](/servers)                             | Restorable for 7 days (including database volumes).                                |
-| [Server offline failover](/placement)                              | Marked **Offline** after 30 s; eligible standalone services move after 5 minutes.  |
-| [Custom domain certificate](/domains)                              | DNS checked every 5 s; fails if certificate is not live within 5 minutes of DNS.   |
-| [Domain move grace window](/domains#moving-a-service-with-domains) | 6 minutes for free addresses; 1 hour after DNS switch for custom domains.          |
-| [Free sites on Cloudflare](/self-hosting-config#optional)          | 200 sites on a free Cloudflare plan when self-hosting `APPS_DOMAIN`.               |
+| Area                                                          | Limit or timeout                                                     |
+| ------------------------------------------------------------- | -------------------------------------------------------------------- |
+| [Environment variables](/variables)                           | 100 KB per service.                                                  |
+| [Monorepo scan](/builds)                                      | Up to 50 `package.json` files, 3 folders deep.                       |
+| [GitHub repo import](/deployments)                            | 2 minutes.                                                           |
+| [Repo build](/builds)                                         | 15 minutes.                                                          |
+| [Deploy and Start phases](/deployments)                       | Up to 1 hour each.                                                   |
+| [Health check](/builds#start-command-and-health-check)        | 60 seconds; 3 healthy responses in a row.                            |
+| [App logs](/deployments#log-retention)                        | 30 MB kept on your server; canvas opens on last 500 lines.           |
+| [Deployment history](/deployments)                            | Last 50 deploys per service.                                         |
+| [Server install token](/servers)                              | Single use, expires in 24 hours (or if a member leaves).             |
+| [Org invite link](/organizations)                             | Single use, expires in 7 days.                                       |
+| [Deleted services & servers](/servers)                        | Restorable for 7 days (including database data).                     |
+| [Offline failover](/placement)                                | Offline after 30 s; eligible services move after 5 minutes.          |
+| [Custom domain HTTPS](/domains)                               | Fails if not live within 5 minutes of DNS; auto-retries when fixed.  |
+| [Domain move overlap](/domains#moving-a-service-with-domains) | 6 minutes for free URLs; 1 hour after DNS switch for custom domains. |
+| [Free sites on Cloudflare](/self-hosting-config#optional)     | 200 sites on a free Cloudflare plan when self-hosting `APPS_DOMAIN`. |
 
 ## Not supported yet
 
-- Private Docker image registries
-- Running a service on more than one server at a time (multi-replica)
-- Private traffic between two servers that are both behind strict routers
-- Moving or backing up a database (set up your own backups such as `pg_dump`)
-- Creating servers directly through a cloud provider from Folium
-- Custom domains or persistent volumes on standalone Docker image services
+- Private Docker registries
+- Multi-replica services (running one service on multiple servers at once)
+- Private networking between two servers both behind strict routers
+- Moving or backing up databases (use your own backups like `pg_dump`)
+- Provisioning cloud servers directly from Folium
+- Custom domains or persistent storage on standalone Docker image services
