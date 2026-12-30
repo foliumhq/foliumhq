@@ -8,6 +8,7 @@ import { projects, services } from "../db/project-tables";
 import { repeatEvery } from "../repeat-every";
 import { findAddresses } from "./find-addresses";
 import { findContested } from "./find-contested";
+import { getProofName } from "./get-records";
 import { getTarget } from "./get-target";
 import { hasProof } from "./has-proof";
 
@@ -19,6 +20,7 @@ const findLive = Effect.fn("findLive")(function* () {
 			name: domains.name,
 			isDirect: domains.isDirect,
 			pointsHere: domains.pointsHere,
+			error: domains.error,
 			serverId: domains.serverId,
 			directServerId: domains.directServerId,
 			hasSettled: sql<boolean>`${domains.publishedAt} < now() - interval '1 hour'`,
@@ -50,7 +52,8 @@ const canLeavePorts = Effect.fn("canLeavePorts")(function* ({
 });
 
 const checkDirect = Effect.fn("checkDirect")(function* (domain: LiveDomain) {
-	const { id, name, address, serverId, isDirect: wasDirect } = domain;
+	const { id, name, address, serverId, organizationId } = domain;
+	const { isDirect: wasDirect } = domain;
 	const live = yield* Live;
 	const relay = yield* RelayConfig;
 	const found = yield* findAddresses(name);
@@ -59,13 +62,20 @@ const checkDirect = Effect.fn("checkDirect")(function* (domain: LiveDomain) {
 	const pointsToRelay = Option.exists(relay, ({ address }) =>
 		pointsTo(address),
 	);
-	const leavesPorts =
-		wasDirect && pointsToRelay && (yield* canLeavePorts(domain));
+	const wantsRelay = wasDirect && pointsToRelay;
+	const leavesPorts = wantsRelay && (yield* canLeavePorts(domain));
+	const error =
+		wantsRelay && !leavesPorts
+			? `Someone else added this domain too. To show it’s yours, add a TXT record named ${getProofName(name)} with the value ${organizationId}`
+			: null;
 	const isDirect = wasDirect && !leavesPorts;
 	const pointsHere = pointsTo(getTarget({ isDirect, address, relay }));
 	const closesPorts = domain.directServerId !== null && domain.hasSettled;
 	const isUnchanged =
-		pointsHere === domain.pointsHere && !leavesPorts && !closesPorts;
+		pointsHere === domain.pointsHere &&
+		error === domain.error &&
+		!leavesPorts &&
+		!closesPorts;
 	if (isUnchanged) return;
 	yield* live.mutation(
 		Effect.gen(function* () {
@@ -75,6 +85,7 @@ const checkDirect = Effect.fn("checkDirect")(function* (domain: LiveDomain) {
 				.set({
 					pointsHere,
 					isDirect,
+					error,
 					...(closesPorts && { directServerId: null }),
 					...(leavesPorts && {
 						directServerId: serverId,

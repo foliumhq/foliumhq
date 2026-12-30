@@ -94,6 +94,19 @@ export const PublicPortsLive = LiveHandlers.toLayer(PublicPortsRpc)({
 			return { portId: closed.id };
 		}
 
+		const held = yield* db.$count(
+			publicPorts,
+			and(
+				eq(publicPorts.organizationId, organizationId),
+				eq(publicPorts.protocol, protocol),
+			),
+		);
+		if (held >= 100) {
+			return yield* new Unavailable({
+				message:
+					"Your deleted services still hold their ports. They free up 7 days after you delete a service",
+			});
+		}
 		const publicPort = yield* findFreePort(protocol);
 		const [added] = yield* db
 			.insert(publicPorts)

@@ -49,6 +49,8 @@ Calls from other services in the same project to your custom domain stay private
 
 A domain that points straight at your server keeps working. To stop needing open ports, point its `A` record at the relay's address, the one Folium shows when you add a new domain. Folium switches it within a minute, and the server closes its ports an hour later.
 
+If someone else added the same domain to their Folium, it also needs the `TXT` record. Add that one first to avoid downtime: it has the same value for all your domains.
+
 ### List and remove domains
 
 ```bash
