@@ -20,6 +20,7 @@ import {
 	SubscriptionRef,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
+import { demoDeployments, phaseLogs } from "./demo-deployments";
 import {
 	type DemoOrganizations,
 	demoUser,
@@ -39,6 +40,7 @@ export type DemoState = DemoOrganizations & {
 		purgeAt: DateTime.Utc;
 	}>;
 	deletedServers: ReadonlyArray<{ server: DemoServer; purgeAt: DateTime.Utc }>;
+	pastDeployments: ReadonlyArray<Deployment>;
 	logs: ReadonlyMap<string, ReadonlyArray<LogLine>>;
 	variables: ReadonlyMap<string, string>;
 	deploymentCount: number;
@@ -65,19 +67,6 @@ const pending: Phase = {
 	where: null,
 	startedAt: null,
 	finishedAt: null,
-};
-
-const phaseLogs: Record<PhaseName, ReadonlyArray<string>> = {
-	build: [
-		"Cloned the repo",
-		"Found a Bun app",
-		"bun install --frozen-lockfile",
-		"bun run build",
-		"438 modules transformed",
-		"Image ready, 84 MB",
-	],
-	deploy: ["Sending the image", "84 of 84 MB"],
-	start: ["bun run start", "Listening", "Checking GET /"],
 };
 
 function getProjectName(start: ProjectStart) {
@@ -189,6 +178,29 @@ function withServerName(
 	};
 }
 
+function getDeployments(
+	{ projects, pastDeployments }: DemoState,
+	serviceId: string,
+) {
+	return [
+		...projects
+			.flatMap(({ services }) => services)
+			.flatMap(({ deployment }) => deployment ?? []),
+		...pastDeployments,
+	].filter((deployment) => deployment.serviceId === serviceId);
+}
+
+function withReplaced(state: DemoState, serviceId: string): DemoState {
+	return {
+		...state,
+		pastDeployments: state.pastDeployments.map((deployment) =>
+			deployment.serviceId === serviceId && deployment.status === "live"
+				? { ...deployment, status: "replaced" }
+				: deployment,
+		),
+	};
+}
+
 function withNewDeployment(
 	state: DemoState,
 	serviceId: string,
@@ -196,7 +208,17 @@ function withNewDeployment(
 	createdAt: DateTime.Utc,
 ): DemoState {
 	const deploymentCount = state.deploymentCount + 1;
-	return withService({ ...state, deploymentCount }, serviceId, (service) => ({
+	const replaced = getDeployments(state, serviceId).slice(0, 1);
+	const pastDeployments = [
+		...replaced.map((deployment) =>
+			deployment.status === "running"
+				? { ...deployment, status: "cancelled" as const }
+				: deployment,
+		),
+		...state.pastDeployments,
+	];
+	const next = { ...state, deploymentCount, pastDeployments };
+	return withService(next, serviceId, (service) => ({
 		...service,
 		deployment: {
 			id: `deployment-${deploymentCount}`,
@@ -260,7 +282,10 @@ function withRestoredServices(
 
 export const DemoHandlers = FoliumRpc.toLayer(
 	Effect.gen(function* () {
-		const state = yield* SubscriptionRef.make(demoState);
+		const state = yield* SubscriptionRef.make<DemoState>({
+			...demoState,
+			...demoDeployments,
+		});
 		const fibers = yield* FiberMap.make<string>();
 
 		const watch = <A>(select: (state: DemoState) => A) =>
@@ -371,7 +396,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			yield* runPhase(serviceId, deploymentId, "deploy", where);
 			yield* runPhase(serviceId, deploymentId, "start", where);
 			yield* SubscriptionRef.update(state, (latest) =>
-				withService(latest, serviceId, (live) => ({
+				withService(withReplaced(latest, serviceId), serviceId, (live) => ({
 					...live,
 					...(live.kind === "site" &&
 						live.domains.length === 0 && {
@@ -685,6 +710,8 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				watch(({ servers }) =>
 					servers.filter((server) => server.organizationId === organizationId),
 				),
+			Deployments: ({ serviceId }) =>
+				watch((current) => getDeployments(current, serviceId)),
 			DeploymentLogs: ({ deploymentId }) =>
 				SubscriptionRef.changes(state).pipe(
 					Stream.mapAccum(

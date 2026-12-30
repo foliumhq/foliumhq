@@ -93,10 +93,7 @@ export const deployments = snakeCase.table(
 		startCommand: text(),
 		commit: jsonb().$type<Deployment["commit"]>(),
 		variables: jsonb().$type<Record<string, string>>(),
-		status: text()
-			.$type<Deployment["status"] | "replaced">()
-			.notNull()
-			.default("running"),
+		status: text().$type<Deployment["status"]>().notNull().default("running"),
 		build: jsonb().$type<StoredPhase>().notNull(),
 		deploy: jsonb().$type<StoredPhase>().notNull(),
 		start: jsonb().$type<StoredPhase>().notNull(),

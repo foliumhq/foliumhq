@@ -41,6 +41,29 @@ test("a visitor opens the workspace, redeploys a service and goes back", async (
 	await expect(screen.getByRole("button", "Open workspace")).toBeVisible();
 });
 
+test("logs follow the live app while a new deployment builds", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^web Live/).tap();
+	const deployments = screen.getByRole("group", "Deployments");
+	const log = screen.getByRole("list", "Log");
+	await deployments.getByRole("button", /Try the new cart/).tap();
+	await expect(log).toContainText("bun run build");
+
+	await screen.getByRole("button", "Redeploy").tap();
+	await expect(log).toContainText("Found a Bun app");
+	await expect(log).not.toContainText("GET /cart");
+	await screen.getByRole("tab", "Logs").tap();
+	await expect(log).toContainText("GET /cart 200");
+	await expect(log).not.toContainText("Found a Bun app");
+	await expect(screen.getByRole("button", /^web Live/)).toBeVisible({
+		timeout: 30_000,
+	});
+	await expect(log).toContainText("Checking GET /");
+});
+
 test("a renamed server keeps its new name everywhere", async ({
 	app,
 	screen,
@@ -78,6 +101,7 @@ test("a deleted database and a deleted server come back", async ({
 }) => {
 	await app.open("/p/storefront");
 	await screen.getByRole("button", /^redis Live/).tap();
+	await screen.getByRole("tab", "Settings").tap();
 	await screen.getByRole("button", "Delete redis").tap();
 	await screen
 		.getByRole("dialog", "Delete redis?")
@@ -104,24 +128,14 @@ test("a deleted database and a deleted server come back", async ({
 	});
 });
 
-test("connecting a database writes a reference, and typing one is completed", async ({
+test("a typed reference to another service is completed", async ({
 	app,
 	screen,
 }) => {
 	await app.open("/p/storefront");
 	await screen.getByRole("button", /^web Live/).tap();
-	await screen.getByRole("button", "Connect postgres").tap();
-	await expect(screen.getByRole("button", /^web Building/)).toBeVisible();
-	await expect(
-		screen.getByRole("button", "Connect postgres"),
-	).not.toBeVisible();
-
 	await screen.getByRole("tab", "Variables").tap();
 	const value = screen.getByRole("textbox", "Value");
-	await screen.getByRole("button", "DATABASE_URL").tap();
-	await expect(value).toHaveValue(`\${{postgres.DATABASE_URL}}`);
-
-	await screen.getByRole("button", "New variable").tap();
 	await screen.getByRole("textbox", "Name").fill("REDIS_URL");
 	await value.tap();
 	await expect(screen.getByRole("option").first()).toHaveText(

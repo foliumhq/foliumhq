@@ -9,6 +9,7 @@ import { api } from "./api/api";
 import { add } from "./deployments/add";
 import { cancel } from "./deployments/cancel";
 import { deploy } from "./deployments/deploy";
+import { deployments } from "./deployments/deployments";
 import { logs } from "./deployments/logs";
 import { redeploy } from "./deployments/redeploy";
 import { domains } from "./domains/domains";
@@ -40,6 +41,7 @@ const folium = Command.make("folium").pipe(
 				deploy,
 				add,
 				list,
+				deployments,
 				logs,
 				redeploy,
 				cancel,
