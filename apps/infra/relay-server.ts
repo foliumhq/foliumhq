@@ -18,7 +18,7 @@ echo '/swap none swap sw 0 0' >> /etc/fstab
 apt-get update && apt-get install -y docker.io
 docker run -d --name folium-relay --restart unless-stopped --network host \\
   --log-opt max-size=10m --log-opt max-file=3 \\
-  -v folium-relay:/relay/data \\
+  -v folium-relay:/relay/data -e MONTHLY_GB=100 \\
   -e RELAY_SECRET=${Redacted.value(secret)} ${image}
 `;
 
