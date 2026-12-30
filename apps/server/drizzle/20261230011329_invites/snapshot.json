@@ -1,0 +1,237 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "d138136f-7297-44c5-b19c-2e7cebc5ecde",
+	"prevIds": ["e687d28a-2e03-4109-a07f-5fcdfb8fe7b0"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "invites"],
+			"writes": [
+				"s|tbl|public.invites",
+				"n|tbl|public.invites",
+				"e|tbl|public.invites",
+				"n|rel|public.invites",
+				"n|type|public.invites",
+				"n|rel|public.invites_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"invites",
+				"invites_organization_id_index"
+			],
+			"writes": [
+				"s|idx|public.invites_organization_id_index",
+				"n|idx|public.invites_organization_id_index",
+				"e|idx|public.invites_organization_id_index",
+				"n|rel|public.invites_organization_id_index"
+			],
+			"reads": [
+				"n|tbl|public.invites",
+				"n|sch|public",
+				"n|col|public.invites.organization_id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "invites"],
+			"writes": [
+				"s|fk|public.invites.invites_organization_id_organizations_id_fkey",
+				"n|fk|public.invites.invites_organization_id_organizations_id_fkey",
+				"e|fk|public.invites.invites_organization_id_organizations_id_fkey",
+				"n|con|public.invites.invites_organization_id_organizations_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.invites",
+				"n|sch|public",
+				"n|tbl|public.organizations",
+				"n|sch|public",
+				"n|col|public.invites.organization_id",
+				"n|col|public.organizations.id",
+				"e|uniqueness|public.organizations.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "invites"],
+			"writes": [
+				"s|fk|public.invites.invites_inviter_id_users_id_fkey",
+				"n|fk|public.invites.invites_inviter_id_users_id_fkey",
+				"e|fk|public.invites.invites_inviter_id_users_id_fkey",
+				"n|con|public.invites.invites_inviter_id_users_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.invites",
+				"n|sch|public",
+				"n|tbl|public.users",
+				"n|sch|public",
+				"n|col|public.invites.inviter_id",
+				"n|col|public.users.id",
+				"e|uniqueness|public.users.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "invites",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "invites",
+				"name": "id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "invites",
+				"name": "organization_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "invites",
+				"name": "inviter_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "invites",
+				"name": "expires_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "invites",
+				"name": "created_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "invites",
+				"name": "invites_organization_id_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "organization_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "invites",
+				"name": "invites_organization_id_organizations_id_fkey",
+				"nameExplicit": false,
+				"columns": ["organization_id"],
+				"schemaTo": "public",
+				"tableTo": "organizations",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "invites",
+				"name": "invites_inviter_id_users_id_fkey",
+				"nameExplicit": false,
+				"columns": ["inviter_id"],
+				"schemaTo": "public",
+				"tableTo": "users",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "invites",
+				"name": "invites_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		}
+	]
+}

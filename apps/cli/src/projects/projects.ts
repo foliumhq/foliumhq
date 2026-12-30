@@ -4,8 +4,11 @@ import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/cli";
 import { Folium, readNow } from "../folium";
 import { formatTable } from "../format-table";
+import {
+	findOrganization,
+	organizationFlag,
+} from "../organizations/find-organization";
 import { Output } from "../output";
-import { findOrganization } from "./find-organization";
 import { openProject } from "./open-project";
 
 const labels: Record<ProjectStatus, string> = {
@@ -30,19 +33,28 @@ const list = Command.make(
 		const folium = yield* Folium;
 		const output = yield* Output;
 		const { organizations } = yield* readNow(folium.Session({}));
-		const found = yield* Effect.forEach(organizations, ({ id }) =>
-			readNow(folium.Projects({ organizationId: id })),
+		const found = yield* Effect.forEach(organizations, (organization) =>
+			readNow(folium.Projects({ organizationId: organization.id })).pipe(
+				Effect.map((projects) =>
+					projects.map(({ id, name, status, detail }) => ({
+						id,
+						name,
+						organization: organization.name,
+						status,
+						detail,
+					})),
+				),
+			),
 		);
-		const projects = found
-			.flat()
-			.map(({ id, name, status, detail }) => ({ id, name, status, detail }));
+		const projects = found.flat();
 		yield* output.print(
 			{ projects },
 			projects.length === 0
 				? "No projects yet. Run folium projects create <name>"
 				: formatTable(
-						projects.map(({ name, status, detail }) => [
+						projects.map(({ name, organization, status, detail }) => [
 							name,
+							organization,
 							labels[status],
 							detail,
 						]),
@@ -57,11 +69,11 @@ const list = Command.make(
 
 const create = Command.make(
 	"create",
-	{ name: nameArgument },
-	Effect.fn("projects.create")(function* ({ name }) {
+	{ name: nameArgument, organization: organizationFlag },
+	Effect.fn("projects.create")(function* ({ name, organization }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const organizationId = yield* findOrganization(Option.none());
+		const { id: organizationId } = yield* findOrganization(organization);
 		const { projectId } = yield* folium.CreateProject({
 			organizationId,
 			start: { _tag: "Empty", name },

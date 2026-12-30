@@ -6,6 +6,8 @@ export class NotFound extends Schema.TaggedError<
 >()("NotFound", {
 	entity: Schema.Literals([
 		"organization",
+		"member",
+		"invite",
 		"project",
 		"service",
 		"server",

@@ -10,6 +10,9 @@ export const prerender = [
 	AppRoute.Index.href(),
 	AppRoute.Pricing.href(),
 	AppRoute.App.href(),
+	...demoState.invites.map(({ id }) =>
+		AppRoute.Invite.href({ params: { token: id } }),
+	),
 	...["acme", "folium"].flatMap((id) => [
 		AppRoute.Organization.href({ params: { id } }),
 		AppRoute.NewProject.href({ params: { id } }),

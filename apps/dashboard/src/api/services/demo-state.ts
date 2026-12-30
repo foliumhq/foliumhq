@@ -3,6 +3,7 @@ import type { Domain } from "@foliumhq/api/domain";
 import type { Service, ServiceSource } from "@foliumhq/api/project";
 import { DateTime } from "effect";
 import type { DemoState } from "./demo-handlers";
+import { demoOrganizations } from "./demo-organizations";
 
 const deployedAt = DateTime.makeUnsafe("2026-12-17T14:02:00Z");
 
@@ -111,6 +112,7 @@ export const demoRepos = [
 }));
 
 export const demoState: DemoState = {
+	...demoOrganizations,
 	projects: [
 		{
 			id: "website",

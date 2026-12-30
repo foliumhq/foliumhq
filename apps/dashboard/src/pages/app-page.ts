@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
+import { ReadLastOrganization } from "#organizations/commands/last-organization";
 import { AppRoute } from "#routes";
 import { WatchSession } from "#session/queries/watch-session";
 
@@ -9,6 +10,7 @@ const Navigation = Router.navigable(AppRoute);
 
 const AppPageMessage = UiSchema.TaggedEnum({
 	ChangedSession: {},
+	CompletedReadLastOrganization: { lastId: Schema.NullOr(Schema.String) },
 });
 
 const AppPageNoDeps = Html.component({
@@ -30,16 +32,32 @@ const AppPageNoDeps = Html.component({
 			if (AsyncResult.isFailure(session)) {
 				return $.run(Navigation.SignIn.replace().pipe(Command.asNoop));
 			}
+			return AsyncResult.isSuccess(session)
+				? $.run(
+						ReadLastOrganization.make({}).pipe(
+							Command.map((lastId) =>
+								AppPageMessage.CompletedReadLastOrganization({ lastId }),
+							),
+						),
+					)
+				: $.model;
+		},
+		CompletedReadLastOrganization: ($, { lastId }) => {
+			const { session } = $.queries;
 			if (!AsyncResult.isSuccess(session)) return $.model;
 			const { openProjectId, organizations } = session.value;
-			if (openProjectId !== null) {
+			const last =
+				organizations.length > 1
+					? organizations.find(({ id }) => id === lastId)
+					: undefined;
+			if (last === undefined && openProjectId !== null) {
 				return $.run(
 					Navigation.Project.replace({ params: { id: openProjectId } }).pipe(
 						Command.asNoop,
 					),
 				);
 			}
-			const [organization] = organizations;
+			const organization = last ?? organizations[0];
 			return organization === undefined
 				? $.model
 				: $.run(

@@ -12,7 +12,7 @@ export const whoami = Command.make(
 		const { user, organizations } = yield* readNow(folium.Session({}));
 		const projects = organizations.flatMap(({ projects }) => projects);
 		yield* output.print(
-			{ email: user.email, name: user.name, projects },
+			{ email: user.email, name: user.name, organizations, projects },
 			[user.email, ...projects.map(({ name }) => `  ${name}`)].join("\n"),
 		);
 	}),

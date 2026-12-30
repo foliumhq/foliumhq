@@ -20,12 +20,17 @@ import {
 	SubscriptionRef,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
+import {
+	type DemoOrganizations,
+	demoUser,
+	makeDemoOrganizations,
+} from "./demo-organizations";
 import { demoRepos, demoState, toInternalAddress } from "./demo-state";
 import { editDemoVariables, parseDemoVariables } from "./demo-variables";
 
 type DemoServer = Server & { organizationId: string };
 
-export type DemoState = {
+export type DemoState = DemoOrganizations & {
 	projects: ReadonlyArray<Project>;
 	servers: ReadonlyArray<DemoServer>;
 	deletedServices: ReadonlyArray<{
@@ -602,25 +607,25 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			service.placement.serverIds.includes(serverId);
 
 		return FoliumRpc.of({
+			...makeDemoOrganizations(state),
 			Session: () =>
-				watch(({ projects }) => ({
-					user: {
-						id: "demo",
-						name: "Demo",
-						email: "demo@foliumhq.com",
-						image: null,
-					},
-					organizations: [
-						{ id: "folium", name: "Folium" },
-						{ id: "acme", name: "Acme" },
-					].map((organization) => ({
-						...organization,
-						projects: projects
-							.filter(
-								({ organizationId }) => organizationId === organization.id,
-							)
-							.map(({ id, name }) => ({ id, name })),
-					})),
+				watch(({ projects, organizations, members }) => ({
+					user: demoUser,
+					organizations: members
+						.filter(({ userId }) => userId === demoUser.id)
+						.flatMap(({ organizationId, role }) =>
+							organizations
+								.filter(({ id }) => id === organizationId)
+								.map((organization) => ({ ...organization, role })),
+						)
+						.map((organization) => ({
+							...organization,
+							projects: projects
+								.filter(
+									({ organizationId }) => organizationId === organization.id,
+								)
+								.map(({ id, name }) => ({ id, name })),
+						})),
 					openProjectId: projects.some(({ id }) => id === "website")
 						? "website"
 						: null,

@@ -3,7 +3,6 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
-import { organization } from "better-auth/plugins/organization";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { Cache, Context, Effect, Layer, Option, Redacted } from "effect";
 import { ServerConfig } from "../config";
@@ -52,7 +51,6 @@ const make = Effect.gen(function* () {
 				},
 			},
 			plugins: [
-				organization(),
 				bearer(),
 				deviceAuthorization({
 					verificationUri: "/device",

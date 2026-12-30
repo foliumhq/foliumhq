@@ -33,6 +33,7 @@ Run the same install command again to update.
 Common flags shared across project commands:
 
 - `--project <name-or-id>`, `-p <name-or-id>`: Select a project. Only needed when your account has more than one project.
+- `--organization <name-or-id>`, `-o <name-or-id>`: Select an [organization](/organizations) in `projects create`, `servers` and `members` commands. Only needed when you are in more than one. `servers` commands also take `--project` instead.
 - `--wait` / `--no-wait`: Commands that start a deployment (`deploy`, `add`, `redeploy`, `restore`, `connect`, `move`, `settings`, `env set`, `env remove`, `env push`) wait until all affected services are live or failed by default. Pass `--no-wait` to return immediately.
 
 Credentials are stored with mode `0600` at `$XDG_CONFIG_HOME/folium/credentials.json` (default `~/.config/folium/credentials.json`).
@@ -46,6 +47,19 @@ Credentials are stored with mode `0600` at `$XDG_CONFIG_HOME/folium/credentials.
 | `folium whoami` | Show who is logged in and their projects.                              |
 
 In JSON mode, `folium login` prints a link, a code for the person to type there, and a second command with `--device-code` instead of waiting. See [Logging in from an agent](/agents#logging-in-from-an-agent).
+
+## Organizations
+
+| Command                                             | What it does                                                         |
+| --------------------------------------------------- | -------------------------------------------------------------------- |
+| `folium organizations list`                         | List your organizations and your role in each. Alias: `ls`.          |
+| `folium organizations create <name>`                | Create an organization.                                              |
+| `folium organizations rename <organization> <name>` | Rename an organization.                                              |
+| `folium organizations delete <organization>`        | Delete an organization that has no projects or servers. Alias: `rm`. |
+| `folium members list`                               | List who is in an organization. Alias: `ls`.                         |
+| `folium members invite`                             | Print a link that lets one person in. It works once, for 7 days.     |
+| `folium members role <email> <role>`                | Make someone an `owner` or a `member`.                               |
+| `folium members remove <email>`                     | Remove someone. Use your own email to leave. Alias: `rm`.            |
 
 ## Deploy
 

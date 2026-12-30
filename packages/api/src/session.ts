@@ -1,7 +1,8 @@
 import * as LiveRpc from "@foliumhq/live/live-rpc";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
+import { Role } from "./organization";
 
 export const Session = Schema.Struct({
 	user: Schema.Struct({
@@ -14,6 +15,9 @@ export const Session = Schema.Struct({
 		Schema.Struct({
 			id: Schema.String,
 			name: Schema.String,
+			role: Role.pipe(
+				Schema.withDecodingDefaultKey(Effect.succeed("owner" as const)),
+			),
 			projects: Schema.Array(
 				Schema.Struct({ id: Schema.String, name: Schema.String }),
 			),
