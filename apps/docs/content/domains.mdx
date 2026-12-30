@@ -5,25 +5,20 @@ description: Route HTTPS traffic to your services with free Folium addresses or 
 
 ## Free Folium addresses
 
-When the Folium control plane is configured with an apps domain and Cloudflare token, any GitHub repo service detected as a `site` (Next.js, Nuxt, SvelteKit, TanStack Start, Astro, or Vite) automatically receives a free HTTPS address when it goes live.
+Web apps detected as `site` (Next.js, Nuxt, SvelteKit, TanStack Start, Astro, Vite) automatically get a free HTTPS URL when deployed. No public IP or open ports needed.
 
-Traffic to a free address flows through a Cloudflare Tunnel opened outbound by `folium-tunnel` (`cloudflared`) on your server to the local `folium-proxy` Caddy container on port `8080`. Your server needs no public IP and no open inbound ports for this to work.
-
-- HTTP requests redirect to HTTPS (`308`).
-- The subdomain is derived from the repository name. If the name is already taken or reserved (`account`, `admin`, `api`, `app`, `auth`, `billing`, `dashboard`, `docs`, `folium`, `login`, `mail`, `status`, `support`, `www`), Folium appends a 6-character random suffix.
-- Free addresses stay attached to the site and cannot be removed.
-- Services detected as `api` (including `Dockerfile` repos) and Docker images do not receive a free address automatically.
+- HTTP redirects to HTTPS (`308`).
+- The subdomain comes from the repo name (with a random suffix if taken or reserved).
+- Free addresses can't be removed.
+- APIs, `Dockerfile` repos, and Docker images stay private until you add a custom domain.
 
 ## Your own domain
 
-You can attach a custom domain to any deployed HTTP service that has a configured port, as long as its server has reported a public IPv4 address. On the canvas, domain controls are hidden for databases.
-
-Custom domains point straight at your server instead of going through a Cloudflare Tunnel. Caddy (`folium-public`) binds host ports `80/tcp`, `443/tcp`, and `443/udp` on that server and obtains and renews TLS certificates automatically.
+Attach a custom domain to any HTTP service on a server with a public IPv4 address (not databases). HTTPS certificates are provisioned and renewed automatically.
 
 <Callout type="warn" title="Ports 80 and 443 must be open and free">
-	Before adding a custom domain, open ports `80` and `443` in your server's
-	firewall and stop any other program listening on them (such as nginx or
-	Apache). If either port is in use or blocked, certificate issuance fails.
+	Open ports `80` and `443` in your firewall and stop anything else using them
+	(like nginx or Apache), or HTTPS setup will fail.
 </Callout>
 
 ### Add a domain
@@ -31,7 +26,7 @@ Custom domains point straight at your server instead of going through a Cloudfla
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Click the service card, open the **Domains** tab, click **New domain**, enter your domain (such as `example.com` or `api.example.com`), and click **Add domain**.
+Open the service's **Domains** tab, click **New domain**, enter your domain (like `example.com` or `api.example.com`), and click **Add domain**.
 
 </Tab>
 <Tab value="CLI">
@@ -43,37 +38,24 @@ folium domains add web example.com
 </Tab>
 </Tabs>
 
-Folium prints the `A` record pointing to your server's public IPv4 address. Add that record at your DNS provider. If your DNS is on Cloudflare, set the record to **DNS only**: with the proxy on, the domain resolves to Cloudflare instead of your server and Folium keeps waiting.
+Add the shown `A` record at your DNS provider and remove any extra `A` or `AAAA` records for that hostname. On Cloudflare, set the record to **DNS only** (grey cloud).
 
-### DNS verification and certificates
+Folium checks DNS and issues the HTTPS certificate automatically. If it doesn't go live within 5 minutes, the status switches to **Failed** with the reason—once fixed, it retries automatically.
 
-Folium checks your domain's authoritative nameservers every 5 seconds:
-
-1. **Waiting for DNS**: Folium checks both `A` and `AAAA` records. Make sure the domain resolves only to the server IP shown by Folium, with no extra `A` or `AAAA` records left over.
-2. **Getting the certificate**: Once DNS matches, `folium-public` starts on your server and requests a TLS certificate. Folium verifies that `https://<domain>/.well-known/folium` answers from your server.
-3. **Live**: Traffic is served over HTTPS directly from your server.
-
-If the certificate is not live within 5 minutes after DNS verifies, or if another process holds port `80` or `443`, the domain status changes to **Failed** with the reason. Once you open the ports or stop the conflicting process, Folium retries every 5 seconds and finishes automatically.
-
-When another service in the same project calls your custom domain, the call routes privately instead of crossing the internet. See [Calls between your own services](/networking#calls-between-your-own-services).
+Calls from other services in the same project to your custom domain stay private. See [Calls between your own services](/networking#calls-between-your-own-services).
 
 ### List and remove domains
 
-List all domains in a project with their status and DNS records:
-
 ```bash
 folium domains list
-```
-
-Remove a custom domain from its service on the canvas (**Domains** tab, pick the domain, then **Remove**) or from the CLI:
-
-```bash
 folium domains remove example.com
 ```
+
+You can also remove a domain from the service's **Domains** tab.
 
 ## Moving a service with domains
 
 When you [move a service](/placement#pinning-and-moving-a-service) to another server:
 
-- **Free Folium addresses** switch over to the new server's tunnel automatically, and the old container stays up for 6 minutes after the new server is live.
-- **Custom domains** reset to **Waiting for DNS** with the new server's IP. Update the `A` record at your DNS provider; the old server keeps serving traffic until 1 hour after the domain goes live on the new server.
+- **Free Folium addresses** switch automatically; the old server stays up for 6 minutes.
+- **Custom domains** show the new server's IP—update your `A` record. The old server keeps serving for 1 hour after the domain goes live on the new server.
