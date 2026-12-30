@@ -16,5 +16,6 @@ export const DeleteCustomerLive = deleteCustomer.toLayer({
 			}),
 		);
 	}),
-	onFailure: () => Effect.void,
+	onFailure: ({ organizationId }) =>
+		deleteCustomer.schedule({ organizationId }),
 });
