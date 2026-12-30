@@ -6,6 +6,7 @@ import { BuildPlan } from "../repos/app";
 export const buildImage = Action.make("BuildImage", {
 	payload: {
 		deploymentId: Schema.String,
+		organizationId: Schema.optional(Schema.String),
 		repo: Schema.String,
 		branch: Schema.String,
 		commit: Deployment.fields.commit,

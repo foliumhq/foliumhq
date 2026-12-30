@@ -32,16 +32,6 @@ export const GitHubHttp = HttpRouter.use((router) =>
 		const { publicUrl } = yield* ServerConfig;
 		const actions = yield* Effect.context<Handler<"BuildImage">>();
 
-		const findUserId = Effect.fnUntraced(function* ({
-			headers,
-		}: HttpServerRequest.HttpServerRequest) {
-			const auth = yield* betterAuth.current;
-			const session = yield* Effect.tryPromise(() =>
-				auth.api.getSession({ headers: new Headers(headers) }),
-			);
-			return session?.user.id ?? null;
-		});
-
 		const returnCookie = {
 			path: "/api/github",
 			httpOnly: true,
@@ -89,7 +79,7 @@ export const GitHubHttp = HttpRouter.use((router) =>
 			"/api/github/connect",
 			Effect.fnUntraced(
 				function* (request) {
-					const userId = yield* findUserId(request);
+					const userId = yield* betterAuth.findUserId(request);
 					if (yield* gitHubApp.canCreate(userId)) {
 						return HttpServerResponse.redirect("/api/github/setup");
 					}
@@ -157,7 +147,7 @@ export const GitHubHttp = HttpRouter.use((router) =>
 			"GET",
 			"/api/github/installed",
 			Effect.fnUntraced(function* (request) {
-				const userId = yield* findUserId(request);
+				const userId = yield* betterAuth.findUserId(request);
 				if (userId !== null) yield* gitHub.forgetRepos(userId);
 				return HttpServerResponse.redirect(
 					request.cookies[RETURN_COOKIE] ?? "/app",
@@ -174,7 +164,7 @@ export const GitHubHttp = HttpRouter.use((router) =>
 			"GET",
 			"/api/github/setup",
 			Effect.fnUntraced(function* (request) {
-				const userId = yield* findUserId(request);
+				const userId = yield* betterAuth.findUserId(request);
 				if (!(yield* gitHubApp.canCreate(userId))) return setupClosed;
 				const state = SecureRandom.randomHexUnsafe(32);
 				const { searchParams } = new URL(request.url, publicUrl);
@@ -193,7 +183,7 @@ export const GitHubHttp = HttpRouter.use((router) =>
 			"GET",
 			"/api/github/setup/done",
 			Effect.fnUntraced(function* (request) {
-				const userId = yield* findUserId(request);
+				const userId = yield* betterAuth.findUserId(request);
 				const { searchParams } = new URL(request.url, publicUrl);
 				const state = Option.fromNullishOr(request.cookies[STATE_COOKIE]);
 				const isOurs = Option.contains(state, searchParams.get("state"));

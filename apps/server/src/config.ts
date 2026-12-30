@@ -32,6 +32,12 @@ export const ServerConfig = Config.all({
 			cloudflareToken: Config.Redacted("CLOUDFLARE_API_TOKEN"),
 		}),
 	),
+	autumn: Config.option(
+		Config.all({
+			secretKey: Config.Redacted("AUTUMN_SECRET_KEY"),
+			webhookSecret: Config.Redacted("AUTUMN_WEBHOOK_SECRET"),
+		}),
+	),
 	databaseUrl: Config.Redacted("DATABASE_URL"),
 	hasPasswordSignIn: Config.Boolean("PASSWORD_SIGN_IN").pipe(
 		Config.withDefault(false),

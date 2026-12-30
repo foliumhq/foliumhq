@@ -9,6 +9,10 @@ import { Api } from "./api";
 import { AuthHttp } from "./auth/auth-http";
 import { AuthLive } from "./auth/auth-live";
 import { BetterAuth } from "./auth/better-auth";
+import { Autumn } from "./billing/autumn";
+import { BillingHttp } from "./billing/billing-http";
+import { BillingLive, PlansLive } from "./billing/billing-live";
+import { DeleteCustomerLive } from "./billing/delete-customer";
 import { BuildCache } from "./builds/build-cache";
 import { BuildImageLive, ImageCleanup } from "./builds/build-image-live";
 import { Builder } from "./builds/builder";
@@ -67,9 +71,11 @@ const Rpc = RpcServer.layerHttp({
 		ServerOffersLive,
 		ReposLive,
 		DomainsLive,
+		PlansLive,
+		BillingLive,
 		AuthLive,
 	]),
-	Layer.provide(ReadRepoLive),
+	Layer.provide([ReadRepoLive, DeleteCustomerLive]),
 	Layer.provide(RpcSerialization.layerNdjson),
 );
 
@@ -86,6 +92,7 @@ const DaemonActions = Layer.effectContext(
 export const Routes = Layer.mergeAll(
 	Http,
 	AuthHttp,
+	BillingHttp,
 	InstallHttp,
 	DashboardHttp,
 	DaemonSocket.pipe(HttpRouter.provideRequest(DaemonActions)),
@@ -111,6 +118,7 @@ export const Routes = Layer.mergeAll(
 		BuildCache.layer,
 		Cloudflare.layer,
 		AppLogs.layer,
+		Autumn.layer,
 	]),
 	Layer.provide(GitHubClient.layer),
 	Layer.provide(BetterAuth.layer),

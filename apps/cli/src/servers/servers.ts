@@ -55,7 +55,17 @@ const add = Command.make(
 		const folium = yield* Folium;
 		const output = yield* Output;
 		const organizationId = yield* findOrganizationId(organization, project);
-		const { command } = yield* folium.CreateInstallCommand({ organizationId });
+		const { command, hasRoom } = yield* folium.CreateInstallCommand({
+			organizationId,
+		});
+		if (!hasRoom) {
+			const message =
+				"Your plan has no room for another server. This only updates one you already added, when you run it there as root";
+			return yield* output.print(
+				{ command, message, next: ["folium plan show"] },
+				`${message}:\n  ${command}`,
+			);
+		}
 		yield* output.print(
 			{
 				command,

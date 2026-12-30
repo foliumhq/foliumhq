@@ -236,16 +236,11 @@ export const HomePage = Html.component({
 						AccordionItem(h, {
 							title: "Can I deploy my own project today?",
 							children: [
-								"The ",
-								h.a.attr("href", "/#demo").children("interactive demo"),
-								" uses a sample storefront. Connecting your own servers is in early access: write to ",
+								"Yes. ",
 								h.a
-									.attr(
-										"href",
-										"mailto:hello@foliumhq.com?subject=Early%20access",
-									)
-									.children("hello@foliumhq.com"),
-								" to join.",
+									.attr("href", "https://app.foliumhq.com")
+									.children("Sign in with GitHub"),
+								", connect a server and pick a repo. Your first server is free.",
 							],
 						}),
 						AccordionItem(h, {

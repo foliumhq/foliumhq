@@ -124,7 +124,7 @@ const Server = Layer.mergeAll(
 ).pipe(
 	Layer.provideMerge(Workers),
 	Layer.provideMerge(Database),
-	Layer.provide(Config),
+	Layer.provideMerge(Config),
 );
 
 const signIn = Effect.fn(function* (id: string) {

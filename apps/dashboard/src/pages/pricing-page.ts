@@ -1,3 +1,4 @@
+import { formatServers, plans } from "@foliumhq/api/plan";
 import { AccordionItem } from "@foliumhq/ui/components/accordion";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Icon } from "@foliumhq/ui/components/icon";
@@ -9,22 +10,10 @@ import { Questions } from "#components/site/questions";
 import { SiteFooter } from "#components/site/site-footer";
 import { SiteHeader } from "#components/site/site-header";
 
-const plans = [
-	{
-		name: "Free",
-		price: "$0",
-		features: ["1 server", "Bring your own server"],
-	},
-	{
-		name: "Hobby",
-		price: "$5",
-		features: ["3 servers", "$5 in monthly usage credit"],
-	},
-	{
-		name: "Pro",
-		price: "$20",
-		features: ["Unlimited seats", "$20 in monthly usage credit"],
-	},
+const offers = [
+	{ ...plans.free, extras: ["Bring your own server"] },
+	{ ...plans.hobby, extras: [] },
+	{ ...plans.pro, extras: ["Unlimited seats"] },
 ];
 
 const questions = [
@@ -39,14 +28,9 @@ const questions = [
 			"No. You provide the servers. Folium doesn't charge by CPU core or memory.",
 	},
 	{
-		title: "How do usage credits work?",
+		title: "Does self-hosting cost anything?",
 		answer:
-			"Hobby includes $5 and Pro includes $20 in monthly credit toward hosted Folium usage. We’re still finalizing usage rates.",
-	},
-	{
-		title: "Will self-hosting cost anything?",
-		answer:
-			"The self-hosted version of Folium will be free. You cover the cost of running it on your infrastructure.",
+			"No. Self-hosted Folium is free, with no server limit. You cover the cost of running it on your infrastructure.",
 	},
 ];
 
@@ -61,7 +45,7 @@ export const PricingPage = Html.component({
 		pageHead({
 			title: "Folium pricing | Hosted plans and free self-hosting",
 			description:
-				"Compare Folium’s planned Free, Hobby and Pro plans. Manage one server for free, connect three for $5 a month, or self-host Folium at no charge.",
+				"Manage one server for free, connect three for $5 a month or ten for $20, or self-host Folium at no charge.",
 			path: "/pricing",
 		}),
 	view: (h) =>
@@ -73,14 +57,15 @@ export const PricingPage = Html.component({
 					h.p
 						.class("lead")
 						.children(
-							"Planned monthly prices for hosted Folium. You pay your server provider separately.",
+							"Monthly prices for hosted Folium. You pay your server provider separately.",
 						),
 					h.div.class("plans").children(
-						plans.map(({ name, price, features }) =>
+						offers.map(({ name, dollarsPerMonth, serverLimit, extras }) =>
 							h.section(
 								h.h2(name),
-								h.strong(price, " ", h.small("/ month")),
-								features.map((feature) => h.span(feature)),
+								h.strong(`$${dollarsPerMonth} `, h.small("/ month")),
+								h.span(formatServers(serverLimit)),
+								extras.map((extra) => h.span(extra)),
 							),
 						),
 					),

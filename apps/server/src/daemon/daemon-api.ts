@@ -7,9 +7,14 @@ export class TokenExpired extends Schema.TaggedError<
 	{ readonly brand: unique symbol }
 >()("TokenExpired", {}, { httpApiStatus: 401 }) {}
 
+export class ServerLimitReached extends Schema.TaggedError<
+	ServerLimitReached,
+	{ readonly brand: unique symbol }
+>()("ServerLimitReached", {}, { httpApiStatus: 402 }) {}
+
 export class DaemonApi extends HttpApiGroup.make("daemon").add(
 	HttpApiEndpoint.post("register", "/api/daemon/register", {
 		payload: Registration,
-		error: TokenExpired,
+		error: [TokenExpired, ServerLimitReached],
 	}),
 ) {}
