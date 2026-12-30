@@ -153,8 +153,10 @@ pub async fn keep_running(docker: Docker, mut desired: Receiver<Option<ProtocolD
                 failed.remove(&id);
             }
         }
-        if let Ok(Err(_)) = timeout(Duration::from_secs(3), desired.changed()).await {
-            return;
+        match timeout(Duration::from_secs(3), desired.changed()).await {
+            Ok(Ok(())) => failed.clear(),
+            Ok(Err(_)) => return,
+            Err(_) => {}
         }
     }
 }
