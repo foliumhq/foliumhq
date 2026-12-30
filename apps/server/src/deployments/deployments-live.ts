@@ -158,11 +158,14 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 								? -1
 								: yield* live.read(findTailStart(deploymentId, tail));
 						return readSaved(deploymentId, start).pipe(
-							Stream.tap((line) =>
-								line.phase === "start" || line.phase === "deploy"
-									? Ref.update(saved, (lines) => [...lines, line])
-									: Effect.void,
+							Stream.chunks,
+							Stream.tap((page) =>
+								Ref.update(saved, (lines) => [
+									...lines,
+									...page.filter(({ phase }) => phase !== "build"),
+								]),
 							),
+							Stream.flattenArray,
 							Stream.concat(
 								Stream.unwrap(
 									Effect.flatMap(Ref.get(saved), (lines) =>
