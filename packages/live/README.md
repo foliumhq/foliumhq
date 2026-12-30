@@ -16,7 +16,7 @@ An action has three parts, so it's always clear what is in a transaction:
 
 Only one of `onSuccess` and `onFailure` is ever saved, and only once.
 
-Each action is an Effect workflow, so it continues when the server stops midway: at once after a normal stop, about 10 seconds after a crash. When two copies of the server run, one of them does the work and the other takes over. Up to 10 actions of a kind run at a time.
+Each action is an Effect workflow, so it continues when the server stops midway: at once after a normal stop, about 10 seconds after a crash. When two copies of the server run, one of them does the work and the other takes over. Up to 10 actions of a kind run at a time. Pass `takesTurnsBy` to share those slots round-robin by key, so one group can't hold up the rest.
 
 Since `run` starts over, everything in it has to be safe to repeat. Put what isn't, like starting a machine, in a step. A finished step gives back its saved result instead of running again:
 

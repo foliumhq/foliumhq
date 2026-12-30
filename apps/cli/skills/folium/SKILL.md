@@ -53,10 +53,10 @@ With several projects, commands need `--project <name>`. `folium projects list`
 shows them, and `folium projects create <name>` starts a new one.
 
 Projects and servers belong to an **organization**. With several, commands that
-create a project or handle servers or members need `--organization <name>`.
-`folium organizations list` shows them. `folium members invite` prints a link
-that lets one person see and change everything in it: only make one when the user
-asks.
+create a project or handle servers, members or plans need
+`--organization <name>`. `folium organizations list` shows them.
+`folium members invite` prints a link that lets one person see and change
+everything in it: only make one when the user asks.
 
 On hosted Folium, an organization's plan limits how many servers it can connect.
 `folium plan show` shows it. `folium plan change <plan>` prints a page where the
