@@ -1,15 +1,19 @@
 ---
-title: Variables
-description: Manage environment variables and connect services to databases or other services in the same project.
+title: Environment variables
+description: Manage environment variables, wire services together with references, and pass build secrets safely.
 ---
 
-## Editing variables on the canvas
+## Managing variables
+
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
 
 Click a service card and open the **Variables** tab. Pick a variable to change its name or value, or click **New variable**, then click **Save and redeploy**. To paste or edit standard `.env` lines (`NAME=value`) all at once, click **Raw editor**.
 
 The **Variables** tab is shown for app and image services, not databases.
 
-## Managing variables from the CLI
+</Tab>
+<Tab value="CLI">
 
 List variable names without printing secret values:
 
@@ -17,19 +21,19 @@ List variable names without printing secret values:
 folium env list api
 ```
 
-Set or update one or more variables while keeping existing variables and comments intact:
+Set or update variables while keeping existing variables and comments intact:
 
 ```bash
 folium env set api LOG_LEVEL=debug WORKERS=4
 ```
 
-Remove one or more variables:
+Remove variables:
 
 ```bash
 folium env remove api LOG_LEVEL
 ```
 
-Save all variables for a service to a local `.env` file (created with mode `0600`; pass `--force` to overwrite an existing file):
+Save all variables to a local `.env` file (created with mode `0600`; pass `--force` to overwrite):
 
 ```bash
 folium env pull api
@@ -42,6 +46,9 @@ Replace every variable on a service with the contents of a local `.env` file:
 folium env push api .env.production
 ```
 
+</Tab>
+</Tabs>
+
 <Callout type="warn" title="env push replaces everything">
 	`folium env push` overwrites the entire variable set on the service with the
 	file you pass. Any variable not in that file is removed.
@@ -52,70 +59,53 @@ folium env push api .env.production
 - Standard `.env` syntax is supported: `#` comments, optional `export ` prefixes, single/double/backtick quotes, multi-line quoted values, and empty values (`EMPTY=`).
 - Every non-comment line must contain `=`.
 - Variables are limited to 100 KB per service.
-- Saving a change redeploys the commit that is live, or the one being deployed. Only **Redeploy** takes the latest commit.
+- Saving a change redeploys the commit that is live (or the one currently deploying). Only **Redeploy** or `folium deploy` takes the latest commit from GitHub.
 - For repo services with a detected port, Folium sets `PORT` to that port last, overriding any `PORT` in your variables.
 
-## Reaching a database or another service
+## Service references
 
-Every service with a port has an internal address, like `api.folium.internal:3000` or `postgres.folium.internal:5432`. Services in the same project reach each other there, on the same server or on different ones. Services in other projects can't, and neither can your browser.
-
-Click a service's card, then open **Settings** to copy its internal address. It shows up once the service is live. The short name, like `http://api:3000`, works too.
-
-If a service was already running before Folium had internal addresses, run the install command again on each server, then redeploy it.
-
-Between servers, the traffic goes through an encrypted [private network](/servers#private-network-between-servers) with no ports to open.
-
-To give an app a database, open **Variables** on the app, click **New variable**, name it `DATABASE_URL` and pick `postgres DATABASE_URL` as its value. From the CLI:
-
-```bash
-folium connect api postgres
-```
-
-Both add this line to the app's variables:
+To connect an app to a database, use `folium connect api postgres` or pick `postgres DATABASE_URL` in the canvas **Variables** tab. Both add a reference variable:
 
 ```bash
 DATABASE_URL=${{postgres.DATABASE_URL}}
 ```
 
-Folium fills in the reference when it deploys. Redis works the same way, with `REDIS_URL`.
+Folium fills in the reference when it deploys. Redis works the same way with `REDIS_URL`.
 
-### Using any other value
-
-A reference is `${{service.NAME}}`, alone or inside other text. In **Variables**, **Value** suggests them as you type, starting with the ones that match the variable's name. Inside other text, or in the **Raw editor**, type `${{` first. Pick one with the arrow keys and Enter, or list them with `folium env references api`. In a shell, put it in single quotes:
+You can reference values from any service in the same project using `${{service.NAME}}`, alone or inside other text. In **Variables**, **Value** suggests references as you type, starting with ones matching the variable's name. Inside other text, or in the **Raw editor**, type `${{` first and pick one with the arrow keys and Enter, or list them with `folium env references api`. In a shell, put references in single quotes:
 
 ```bash
 folium env set web 'API_URL=${{api.PRIVATE_URL}}/v1'
 ```
 
-| Service         | What others can use                                                 |
+| Service         | Available reference keys                                            |
 | --------------- | ------------------------------------------------------------------- |
 | Any             | Its own variables, `PRIVATE_HOST`, and `PRIVATE_PORT` if it's known |
 | App with a port | `PRIVATE_URL`, like `http://api:3000`                               |
 | Postgres        | `DATABASE_URL`, `USER`, `PASSWORD`, `DATABASE`                      |
 | Redis           | `REDIS_URL`, `USER`, `PASSWORD`                                     |
 
-- References only find services in the same project. One that doesn't exist, or that leads back to itself, can't be saved.
-- When a value changes, every service that uses it redeploys too.
-- `folium env pull` keeps references as written, so the file never has the database's password.
+- References only resolve services in the same project. A reference that does not exist, or that leads back to itself, cannot be saved.
+- When a referenced value changes, every service that uses it redeploys too.
+- `folium env pull` keeps references as written, so the local file never contains the database's password.
+- Folium puts an app on the same server as the database it references, and moves it there if needed. If you pinned the app to another server, Folium refuses and says why. See [Placement and failover](/placement).
 
-### Servers
-
-Folium puts an app on the server of the database it uses, and moves it there if needed. If you pinned the app to another server, Folium refuses and says why.
+For how services communicate directly over private DNS and across servers, see [Private networking](/networking).
 
 ## Variables in builds
 
-Repo builds get the service's variables, so `NEXT_PUBLIC_*` and `VITE_*` values end up in your site. The build runs on another machine and can't reach your database: run migrations when the app starts.
+Repo builds receive the service's variables, so `NEXT_PUBLIC_*` and `VITE_*` values end up in your site. The build runs on an isolated build machine and cannot reach your database—run database migrations when the app starts instead.
 
-Variables stay out of the image. A `Dockerfile` reads them as [build secrets](https://docs.docker.com/build/building/secrets/):
+Variables stay out of the final image layers. A `Dockerfile` reads them as [Docker build secrets](https://docs.docker.com/build/building/secrets/):
 
 ```dockerfile
 RUN --mount=type=secret,id=NPM_TOKEN,env=NPM_TOKEN npm ci
 ```
 
-A build that reads a `.env` file gets every variable in one secret called `env`:
+A build that reads a `.env` file receives every variable in one secret called `env`:
 
 ```dockerfile
 RUN --mount=type=secret,id=env,target=.env npm run build
 ```
 
-Names starting with `NEXT_PUBLIC_`, `NUXT_PUBLIC_`, `PUBLIC_`, `REACT_APP_` or `VITE_` also work as `ARG`, because their values are public anyway.
+Variable names starting with `NEXT_PUBLIC_`, `NUXT_PUBLIC_`, `PUBLIC_`, `REACT_APP_`, or `VITE_` also work as `ARG`, because their values are public anyway.

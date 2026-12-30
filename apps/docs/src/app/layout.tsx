@@ -23,6 +23,18 @@ export default function Layout({ children }: LayoutProps<"/">) {
 						tree={source.getPageTree()}
 						githubUrl="https://github.com/foliumhq/foliumhq"
 						themeSwitch={{ enabled: false }}
+						links={[
+							{
+								text: "Open app",
+								url: "https://app.foliumhq.com",
+								external: true,
+							},
+							{
+								text: "foliumhq.com",
+								url: "https://foliumhq.com",
+								external: true,
+							},
+						]}
 						nav={{
 							title: (
 								<>
