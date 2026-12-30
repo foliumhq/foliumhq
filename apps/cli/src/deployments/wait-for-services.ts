@@ -4,6 +4,7 @@ import {
 	getProgressLabel,
 	getServiceStatus,
 	isDeploying,
+	isPinned,
 } from "@foliumhq/api/service-status";
 import { Effect, Option, Schedule, Stream } from "effect";
 import { Flag } from "effect/cli";
@@ -22,12 +23,9 @@ export const waitFlag = Flag.Boolean("wait").pipe(
 	Flag.withDefault(true),
 );
 
-const canRunOn = ({ placement, kind }: Service, { id, status }: Server) => {
-	const isPinned =
-		!placement.isAutomatic ||
-		(kind === "database" && placement.serverIds.length > 0);
-	return status === "online" && (!isPinned || placement.serverIds.includes(id));
-};
+const canRunOn = (service: Service, { id, status }: Server) =>
+	status === "online" &&
+	(!isPinned(service) || service.placement.serverIds.includes(id));
 
 const isWaitingFor = ({ deployment }: Service, { name, status }: Server) =>
 	status !== "online" && deployment?.deploy.where === name;

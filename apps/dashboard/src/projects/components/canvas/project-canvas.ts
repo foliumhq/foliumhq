@@ -5,7 +5,6 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import { Redeploy } from "#deployments/commands/redeploy";
-import { isAwaitingServer } from "#deployments/is-awaiting-server";
 import { getReposError } from "#repos/queries/get-repos-error";
 import { SearchRepos } from "#repos/queries/search-repos";
 import { RenameServer } from "#servers/commands/rename-server";
@@ -398,15 +397,15 @@ const ProjectCanvasNoDeps = Html.component({
 					({ status }) => status === "failed",
 				);
 				const isEmpty = project.services.length === 0;
-				const serverWait = AsyncResult.isSuccess(h.queries.servers)
-					? getServerWait(servers)
+				const loadedServers = AsyncResult.isSuccess(h.queries.servers)
+					? servers
 					: null;
-				const isServerNeeded =
-					serverWait === "needed" &&
-					project.services.some(
-						({ deployment }) =>
-							deployment !== null && isAwaitingServer(deployment),
-					);
+				const serverWaits = new Map(
+					project.services.map((service) => [
+						service.id,
+						getServerWait(service, service.deployment, loadedServers),
+					]),
+				);
 				const notice = model.error ?? failed?.error ?? null;
 
 				return canvas.children(
@@ -429,7 +428,7 @@ const ProjectCanvasNoDeps = Html.component({
 									}),
 								],
 						serverCount: servers.length,
-						isServerNeeded,
+						isServerNeeded: [...serverWaits.values()].includes("needed"),
 						canAdd: !isEmpty && !isPreview,
 						isExpanded: !isPreview,
 						canToggleExpanded: isPreview || h.props.canCollapse,
@@ -479,7 +478,7 @@ const ProjectCanvasNoDeps = Html.component({
 								: ServiceCanvas(h, {
 										project,
 										servers,
-										serverWait,
+										serverWaits,
 										cards: getCards(
 											project.services,
 											model.screen ?? "desktop",
@@ -517,7 +516,7 @@ const ProjectCanvasNoDeps = Html.component({
 								selectedServiceId: model.selectedServiceId,
 								isPreview,
 								organizationId: project.organizationId,
-								serverWait,
+								servers: loadedServers,
 							},
 							onEmit: {
 								Selected: ({ serviceId }) =>

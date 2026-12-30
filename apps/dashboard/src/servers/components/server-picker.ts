@@ -23,6 +23,7 @@ export const providerNames: Record<Server["provider"], string> = {
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
 
 const ServerPickerMessage = UiSchema.TaggedEnum({
+	ClickedRetry: {},
 	ClickedOffer: { provider: CloudProvider },
 	SucceededCreateServer: { authorizeUrl: Schema.NullOr(Schema.String) },
 	SucceededCreateInstallCommand: { command: Schema.String },
@@ -30,6 +31,16 @@ const ServerPickerMessage = UiSchema.TaggedEnum({
 	CompletedCopy: { isCopied: Schema.Boolean },
 	FailedRequest: { reason: Schema.String },
 });
+
+const createInstallCommand = (organizationId: string) =>
+	CreateInstallCommand.make({ organizationId }).pipe(
+		Command.match({
+			onSuccess: ({ command }) =>
+				ServerPickerMessage.SucceededCreateInstallCommand({ command }),
+			onFailure: () =>
+				ServerPickerMessage.FailedRequest({ reason: "Couldn’t reach Folium" }),
+		}),
+	);
 
 const ServerPickerNoDeps = Html.component({
 	name: "ServerPicker",
@@ -46,18 +57,13 @@ const ServerPickerNoDeps = Html.component({
 }).make({
 	init: ($) =>
 		$.set({ command: null, isCopied: false, error: null }).run(
-			CreateInstallCommand.make({
-				organizationId: $.props.organizationId,
-			}).pipe(
-				Command.match({
-					onSuccess: ({ command }) =>
-						ServerPickerMessage.SucceededCreateInstallCommand({ command }),
-					onFailure: () =>
-						ServerPickerMessage.FailedRequest({ reason: UNREACHABLE }),
-				}),
-			),
+			createInstallCommand($.props.organizationId),
 		),
 	update: {
+		ClickedRetry: ($) =>
+			$.evolve({ error: null }).run(
+				createInstallCommand($.props.organizationId),
+			),
 		ClickedOffer: ($, { provider }) =>
 			$.evolve({ error: null }).run(
 				CreateServer.make({
@@ -107,14 +113,20 @@ const ServerPickerNoDeps = Html.component({
 			h.h3("Run this on any Linux machine"),
 			h.div.class("dialog-command").children(
 				h.code(command),
-				Button(h, {
-					variant: "ghost",
-					size: "icon",
-					disabled: command === null,
-					onPress: ServerPickerMessage.ClickedCopy(),
-				})
-					.attr("aria-label", isCopied ? "Copied" : "Copy the command")
-					.children(Icon(h, { icon: isCopied ? Check : Copy })),
+				command === null && error !== null
+					? Button(h, {
+							variant: "ghost",
+							size: "sm",
+							onPress: ServerPickerMessage.ClickedRetry(),
+						}).children("Try again")
+					: Button(h, {
+							variant: "ghost",
+							size: "icon",
+							disabled: command === null,
+							onPress: ServerPickerMessage.ClickedCopy(),
+						})
+							.attr("aria-label", isCopied ? "Copied" : "Copy the command")
+							.children(Icon(h, { icon: isCopied ? Check : Copy })),
 			),
 			offers.length > 0 && h.h3.key("create").children("Or create one"),
 			h.div

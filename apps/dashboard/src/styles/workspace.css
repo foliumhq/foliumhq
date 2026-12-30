@@ -1672,17 +1672,16 @@ button.dialog-row:disabled {
 		display: inline;
 	}
 	.deployment-split:has(.server-picker) {
-		flex-direction: column-reverse;
-		justify-content: flex-end;
+		flex-direction: column;
 		overflow: auto;
 	}
 	.deployment-split .server-picker {
+		order: -1;
 		width: auto;
 		padding: 2px 15px 12px;
 		overflow: visible;
 		border-left: 0;
 	}
-	.deployment-split .server-picker ~ *,
 	.deployment-split:has(.server-picker) .log {
 		flex: none;
 		overflow: visible;
