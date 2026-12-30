@@ -1,12 +1,13 @@
 import { Port } from "@foliumhq/api/public-port";
 import { getPortName, isPermitted } from "@foliumhq/api/relay-permission";
-import { type Redacted, Schema } from "effect";
+import { Effect, type Redacted, Schema } from "effect";
 
 const Allowed = Schema.Struct({ permission: Schema.String });
 const User = Schema.Struct({ user: Schema.String });
 
 const Domain = Schema.Struct({
 	user: User,
+	proxy_name: Schema.String,
 	proxy_type: Schema.Literal("https"),
 	custom_domains: Schema.Tuple([Schema.String]),
 	subdomain: Schema.optional(Schema.Literal("")),
@@ -15,6 +16,7 @@ const Domain = Schema.Struct({
 
 const PublicPort = Schema.Struct({
 	user: User,
+	proxy_name: Schema.String,
 	proxy_type: Schema.Literals(["tcp", "udp"]),
 	remote_port: Port,
 	metas: Allowed,
@@ -29,12 +31,15 @@ const getName = (content: (typeof NewProxy.Type)["content"]) =>
 		? content.custom_domains[0]
 		: getPortName(content.proxy_type, content.remote_port);
 
-export const checkPermission = (
+export const checkPermission = Effect.fn("checkPermission")(function* (
 	secret: Redacted.Redacted,
 	{ content }: typeof NewProxy.Type,
-) =>
-	isPermitted(
+) {
+	const serverId = content.user.user;
+	if (!content.proxy_name.startsWith(`${serverId}.`)) return false;
+	return yield* isPermitted(
 		secret,
-		{ serverId: content.user.user, name: getName(content) },
+		{ serverId, name: getName(content) },
 		content.metas.permission,
 	);
+});
