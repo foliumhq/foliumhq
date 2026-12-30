@@ -6,10 +6,11 @@ import { startDeployment } from "./start-deployment";
 
 export const redeployCurrent = Effect.fn("redeployCurrent")(function* (
 	serviceId: string,
+	keepsImage = false,
 ) {
 	const db = yield* Reader;
 	const [current] = yield* db
-		.select({ commit: deployments.commit })
+		.select()
 		.from(deployments)
 		.where(eq(deployments.serviceId, serviceId))
 		.orderBy(
@@ -17,5 +18,6 @@ export const redeployCurrent = Effect.fn("redeployCurrent")(function* (
 			desc(deployments.createdAt),
 		)
 		.limit(1);
-	yield* startDeployment(serviceId, current?.commit);
+	const live = keepsImage && current?.status === "live" ? current : undefined;
+	yield* startDeployment(serviceId, current?.commit, live);
 });

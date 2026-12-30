@@ -73,6 +73,16 @@ const TIME_LIMIT = Duration.minutes(15);
 const tookTooLong = () =>
 	new BuildFailed({ message: "The build took over 15 minutes" });
 
+const logDuration =
+	(step: string) =>
+	<A, E, R>(effect: Effect.Effect<A, E, R>) =>
+		Effect.timed(effect).pipe(
+			Effect.tap(([duration]) =>
+				Effect.log(`${step} in ${Math.round(Duration.toSeconds(duration))}s`),
+			),
+			Effect.map(([, result]) => result),
+		);
+
 const readyStates = ["ready", "idle", "running"];
 
 const make = Effect.gen(function* () {
@@ -120,6 +130,7 @@ const make = Effect.gen(function* () {
 				schedule: Schedule.spaced("500 millis"),
 			}),
 			Effect.timeout("1 minute"),
+			logDuration("Build machine ready"),
 		);
 		const buildVariables: Record<string, string> = Object.fromEntries(
 			Object.entries(variables)
@@ -199,6 +210,7 @@ const make = Effect.gen(function* () {
 				until: ({ running, more }) => !running && more !== true,
 				schedule: Schedule.spaced("1 second"),
 			}),
+			logDuration("Image built"),
 		);
 		if (exitCode !== 0) {
 			return yield* new BuildFailed({
@@ -233,7 +245,7 @@ const make = Effect.gen(function* () {
 			);
 		yield* get("/image.tar", ({ stream }) =>
 			Stream.run(stream, fs.sink(imagePath)),
-		);
+		).pipe(logDuration("Image downloaded"));
 		const exposed = yield* get("/ports", ({ text }) => text);
 		const ports = exposed
 			.split("\n")
