@@ -6,6 +6,7 @@ import { Folium, isLive } from "#api/services/folium";
 import { AppPage } from "#pages/app-page";
 import { DevicePage } from "#pages/device-page";
 import { HomePage } from "#pages/home-page";
+import { InvitePage } from "#pages/invite-page";
 import { NotFoundPage } from "#pages/not-found-page";
 import { NewProjectPage } from "#pages/o/new-project-page";
 import { OrganizationPage } from "#pages/o/organization-page";
@@ -61,6 +62,8 @@ const AppNoDeps = Html.component({
 			App: () => AppPage(h, { key: "app" }),
 			SignIn: () => SignInPage(h, { key: "sign-in" }),
 			Device: () => DevicePage(h, { key: "device" }),
+			Invite: ({ params }) =>
+				InvitePage(h, { key: params.token, props: { token: params.token } }),
 			Organization: ({ params }) =>
 				OrganizationPage(h, { key: params.id, props: { id: params.id } }),
 			NewProject: ({ params }) =>

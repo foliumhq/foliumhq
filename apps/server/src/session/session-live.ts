@@ -15,7 +15,11 @@ export const SessionLive = LiveHandlers.toLayer(SessionRpc)({
 		if (user === undefined) return yield* Effect.die(`User ${id} is gone`);
 
 		const joined = yield* db
-			.select({ id: organizations.id, name: organizations.name })
+			.select({
+				id: organizations.id,
+				name: organizations.name,
+				role: members.role,
+			})
 			.from(organizations)
 			.innerJoin(members, eq(members.organizationId, organizations.id))
 			.where(eq(members.userId, id))

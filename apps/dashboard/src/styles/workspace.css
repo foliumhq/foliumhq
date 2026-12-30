@@ -1178,7 +1178,7 @@ button.dialog-row:disabled {
 	width: 15px;
 	color: var(--muted-foreground);
 }
-.row-end > [aria-label^="Delete"] {
+.row-end > button:last-child:has(svg) {
 	margin-right: -8px;
 }
 :is([data-outcome="deleted"], [data-outcome="stops"]) {
@@ -1217,6 +1217,51 @@ button.dialog-row:disabled {
 }
 .dialog-rename svg {
 	width: 12px;
+}
+.dialog-select {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+.dialog-select select {
+	appearance: none;
+	padding: 4px 26px 4px 8px;
+	border-radius: 6px;
+	outline-offset: 0;
+	background: none;
+	cursor: pointer;
+}
+.dialog-select select:hover {
+	background: #ffffff0f;
+}
+.dialog-select option {
+	background: var(--card);
+}
+.dialog-select svg {
+	position: absolute;
+	right: 7px;
+	pointer-events: none;
+}
+.dialog-form {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.dialog-form input {
+	flex: 1;
+	min-width: 0;
+	height: 34px;
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	outline: 0;
+	background: var(--surface);
+}
+.dialog-form input:focus {
+	border-color: #ffffff66;
+}
+.workspace [role="dialog"] .form-error {
+	margin-top: 14px;
 }
 .dialog-command {
 	display: flex;

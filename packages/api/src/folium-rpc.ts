@@ -1,11 +1,13 @@
 import { DeploymentLogsRpc, DeploymentsRpc } from "./deployment";
 import { DomainsRpc } from "./domain";
+import { OrganizationsRpc } from "./organization";
 import { ProjectsRpc } from "./project";
 import { ReposRpc } from "./repo";
 import { ServerOffersRpc, ServersRpc } from "./server";
 import { SessionRpc } from "./session";
 
 export const FoliumRpc = SessionRpc.merge(
+	OrganizationsRpc,
 	ProjectsRpc,
 	DeploymentsRpc,
 	DeploymentLogsRpc,

@@ -5,7 +5,7 @@ import { ServersRpc } from "@foliumhq/api/server";
 import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { eq, sql } from "drizzle-orm";
-import { ConfigProvider, Effect, Layer, Stream } from "effect";
+import { ConfigProvider, Effect, Layer, Schedule, Stream } from "effect";
 import {
 	HttpClient,
 	type HttpClientRequest,
@@ -23,6 +23,7 @@ import { Database } from "../db/database";
 import { deployments, installTokens, servers } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
+import { pending } from "../deployments/phase";
 import { Cloudflare } from "../domains/cloudflare";
 import { publishDomain } from "../domains/publish-domain";
 import { ProjectsLive } from "../projects/projects-live";
@@ -86,9 +87,15 @@ const Http = Layer.succeed(
 	),
 );
 
+const builders: Array<string | null | undefined> = [];
+
 const Workers = Layer.mergeAll(
 	buildImage.toLayer({
-		run: () => Effect.never,
+		run: ({ userId }) =>
+			Effect.andThen(
+				Effect.sync(() => builders.push(userId)),
+				Effect.never,
+			),
 		onFailure: () => Effect.void,
 	}),
 	readRepo.toLayer({
@@ -403,6 +410,66 @@ test(
 			expect(yield* live.read(findDesired(serverId))).toMatchObject({
 				workloads: [{ serviceId }],
 			});
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"an app on a deleted server is built again as whoever deployed it",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			const { person, projectId, install } = yield* signIn("gina");
+			const { id: serverId } = yield* install("gina-server");
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					yield* db
+						.insert(users)
+						.values({ id: "hugo", name: "hugo", email: "hugo" });
+					yield* db.insert(services).values({
+						id: "gina-api",
+						projectId,
+						name: "api",
+						kind: "api",
+						source: {
+							_tag: "Repo",
+							repo: "gina/api",
+							branch: "main",
+							directory: "",
+							summary: "",
+						},
+						plan: {
+							buildCommand: null,
+							startCommand: null,
+							outputDirectory: null,
+						},
+						userId: "hugo",
+						serverIds: [serverId],
+						port: 3000,
+						column: 0,
+						row: 0,
+					});
+					yield* db.insert(deployments).values({
+						serviceId: "gina-api",
+						serverId,
+						status: "live",
+						commit: { sha: "live", message: "", branch: "main" },
+						build: pending,
+						deploy: pending,
+						start: pending,
+					});
+				}),
+			);
+
+			yield* person.DeleteServer({ serverId });
+			yield* Effect.sync(() => builders.length).pipe(
+				Effect.repeat({
+					until: (count) => count > 0,
+					schedule: Schedule.spaced("50 millis"),
+				}),
+			);
+			expect(builders).toEqual(["hugo"]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

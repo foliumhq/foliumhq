@@ -13,6 +13,8 @@ import { logs } from "./deployments/logs";
 import { redeploy } from "./deployments/redeploy";
 import { domains } from "./domains/domains";
 import { Help } from "./help";
+import { members } from "./organizations/members";
+import { organizations } from "./organizations/organizations";
 import { Json, Output } from "./output";
 import { deleteCommand } from "./projects/delete";
 import { list } from "./projects/list";
@@ -58,7 +60,10 @@ const folium = Command.make("folium").pipe(
 				move,
 			],
 		},
-		{ group: "Account", commands: [login, logout, whoami] },
+		{
+			group: "Account",
+			commands: [login, logout, whoami, organizations, members],
+		},
 		{ group: "Agents", commands: [agent, api] },
 	]),
 	Command.withExamples([

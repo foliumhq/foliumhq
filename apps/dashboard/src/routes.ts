@@ -7,6 +7,9 @@ export const AppRoute = Route.union({
 	App: Route.make("/app"),
 	SignIn: Route.make("/sign-in"),
 	Device: Route.make("/device"),
+	Invite: Route.make("/invite/:token", {
+		params: { token: Schema.String },
+	}),
 	Organization: Route.make("/o/:id", {
 		params: { id: Schema.String },
 	}),

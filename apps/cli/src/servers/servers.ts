@@ -3,8 +3,11 @@ import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { Folium, readNow } from "../folium";
 import { formatTable } from "../format-table";
+import {
+	findOrganizationId,
+	organizationFlag,
+} from "../organizations/find-organization";
 import { Output } from "../output";
-import { findOrganization } from "../projects/find-organization";
 import { projectFlag } from "../projects/open-project";
 import { deleteServer } from "./delete";
 import { findServer } from "./find-server";
@@ -20,11 +23,11 @@ const labels: Record<Server["status"], string> = {
 
 const list = Command.make(
 	"list",
-	{ project: projectFlag },
-	Effect.fn("servers.list")(function* ({ project: wanted }) {
+	{ project: projectFlag, organization: organizationFlag },
+	Effect.fn("servers.list")(function* ({ project, organization }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const organizationId = yield* findOrganization(wanted);
+		const organizationId = yield* findOrganizationId(organization, project);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
 		yield* output.print(
 			{ servers },
@@ -47,11 +50,11 @@ const list = Command.make(
 
 const add = Command.make(
 	"add",
-	{ project: projectFlag },
-	Effect.fn("servers.add")(function* ({ project: wanted }) {
+	{ project: projectFlag, organization: organizationFlag },
+	Effect.fn("servers.add")(function* ({ project, organization }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const organizationId = yield* findOrganization(wanted);
+		const organizationId = yield* findOrganizationId(organization, project);
 		const { command } = yield* folium.CreateInstallCommand({ organizationId });
 		yield* output.print(
 			{
@@ -79,11 +82,17 @@ const rename = Command.make(
 			Argument.withDescription("Its new name"),
 		),
 		project: projectFlag,
+		organization: organizationFlag,
 	},
-	Effect.fn("servers.rename")(function* ({ server, name, project: wanted }) {
+	Effect.fn("servers.rename")(function* ({
+		server,
+		name,
+		project,
+		organization,
+	}) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const organizationId = yield* findOrganization(wanted);
+		const organizationId = yield* findOrganizationId(organization, project);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
 		const found = yield* findServer(servers, server);
 		yield* folium.RenameServer({ serverId: found.id, name });
