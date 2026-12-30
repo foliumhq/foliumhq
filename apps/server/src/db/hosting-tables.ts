@@ -1,5 +1,11 @@
 import type { DatabaseHost, Hosting } from "@foliumhq/api/hosting";
-import { primaryKey, snakeCase, text, timestamp } from "drizzle-orm/pg-core";
+import {
+	jsonb,
+	primaryKey,
+	snakeCase,
+	text,
+	timestamp,
+} from "drizzle-orm/pg-core";
 import { organizations } from "./auth-tables";
 import { deployments, servers } from "./deploy-tables";
 import { services } from "./project-tables";
@@ -33,6 +39,7 @@ export const hostings = snakeCase.table("hostings", {
 		onDelete: "set null",
 	}),
 	gatewayPassword: text(),
+	appIds: jsonb().$type<ReadonlyArray<string>>().notNull().default([]),
 	error: text(),
 	updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });

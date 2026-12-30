@@ -105,5 +105,6 @@ export const finishMove = Effect.fn("finishMove")(function* (
 		})
 		.where(isMoving);
 	const after = yield* findProjectServices(service.projectId);
-	yield* redeployAffected(before, after, service.id);
+	const appIds = yield* redeployAffected(before, after, service.id);
+	yield* db.update(hostings).set({ appIds }).where(isMoving);
 });

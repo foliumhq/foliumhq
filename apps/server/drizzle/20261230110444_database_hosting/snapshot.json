@@ -2,7 +2,7 @@
 	"type": "diff",
 	"version": "10",
 	"dialect": "postgres",
-	"id": "6b9d99df-9270-4473-b91d-af45ae641e28",
+	"id": "d3b411cb-3f9d-4ec0-9d19-6a2557d4a7f6",
 	"prevIds": ["d138136f-7297-44c5-b19c-2e7cebc5ecde"],
 	"footprints": [
 		{
@@ -414,6 +414,22 @@
 				"notNull": false,
 				"dimensions": 0,
 				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "hostings",
+				"name": "app_ids",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "'[]'",
 				"generated": null,
 				"identity": null,
 				"entityType": "columns"

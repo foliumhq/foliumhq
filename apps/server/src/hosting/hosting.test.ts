@@ -60,6 +60,9 @@ const answer = ({ method, url }: HttpClientRequest.HttpClientRequest) => {
 	if (pathname.endsWith("/organizations")) {
 		return Response.json({ data: [{ name: "acme" }] });
 	}
+	if (method === "GET" && pathname.endsWith("/databases")) {
+		return Response.json({ data: [] });
+	}
 	if (pathname.endsWith("/cluster-size-skus")) {
 		const size = { enabled: true, metal: false };
 		return Response.json([
@@ -205,6 +208,7 @@ const start = Effect.gen(function* () {
 		live,
 		client,
 		organizationId,
+		projectId,
 		serviceId,
 		appId,
 		report,
@@ -230,6 +234,11 @@ test(
 			yield* saveAccount(organizationId, tokens);
 			expect(yield* move).toEqual({ authorizeUrl: null });
 			const { id: jobId, environment } = yield* home.job;
+			const { serviceId: otherId } = yield* client.AddImage({
+				projectId: home.projectId,
+				image: "other",
+			});
+			yield* home.goLive;
 			expect(environment.TARGET_URL).toBe(
 				"postgresql://folium.branch:p%40ss@eu.ps.test:5432/postgres?sslmode=require",
 			);
@@ -251,6 +260,15 @@ test(
 			);
 			expect(yield* isOldRunning).toBe(true);
 			yield* home.goLive;
+			yield* client.Redeploy({ serviceId: otherId });
+			const broken = (yield* home.desired).workloads.find(
+				(workload) => workload.serviceId === otherId && !workload.isLive,
+			);
+			yield* home.report({
+				_tag: "Failed",
+				deploymentId: broken?.deploymentId ?? "",
+				error: "It crashed",
+			});
 			yield* live.mutation(settleMoves());
 			expect(yield* isOldRunning).toBe(true);
 			const [leaving] = (yield* home.desired).jobs;

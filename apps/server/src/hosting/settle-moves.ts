@@ -1,22 +1,10 @@
 import { Live, Writer } from "@foliumhq/live/live";
-import {
-	aliasedTable,
-	and,
-	eq,
-	gte,
-	inArray,
-	isNull,
-	lt,
-	notInArray,
-	or,
-} from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, notInArray, or } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments } from "../db/deploy-tables";
 import { hostings } from "../db/hosting-tables";
 import { services } from "../db/project-tables";
 import { repeatEvery } from "../repeat-every";
-
-const newer = aliasedTable(deployments, "newer");
 
 const failAbandoned = Effect.fn("failAbandoned")(function* () {
 	const db = yield* Writer;
@@ -69,14 +57,11 @@ export const settleMoves = Effect.fn("settleMoves")(function* () {
 		const outdated = yield* db
 			.select({ id: deployments.id })
 			.from(deployments)
-			.innerJoin(newer, eq(newer.serviceId, deployments.serviceId))
-			.innerJoin(services, eq(services.id, deployments.serviceId))
 			.where(
 				and(
-					eq(services.projectId, service.projectId),
+					inArray(deployments.serviceId, hosting.appIds),
 					eq(deployments.status, "live"),
 					lt(deployments.createdAt, hosting.updatedAt),
-					gte(newer.createdAt, hosting.updatedAt),
 				),
 			);
 		if (outdated.length > 0) continue;

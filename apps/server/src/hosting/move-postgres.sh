@@ -42,8 +42,12 @@ begin
 end $$;
 drop publication if exists folium_move;
 SQL
-	while read -r table; do source_sql -c "alter table if exists $table replica identity default"; done <keyless.txt
-	: >keyless.txt
+	local kept=
+	while read -r table; do
+		source_sql -c "alter table if exists $table replica identity default" || kept+="$table"$'\n'
+	done <keyless.txt
+	printf '%s' "$kept" >keyless.txt
+	[ -z "$kept" ]
 }
 stop_copy() {
 	pkill -KILL pgcopydb || true
@@ -68,6 +72,7 @@ undo() {
 	trap - EXIT
 	[ -f switched ] && exit "$TRY_AGAIN"
 	stop_copy
+	source_sql -c "select 1" >/dev/null 2>&1 || exit "$TRY_AGAIN"
 	source_sql -c "alter database postgres reset default_transaction_read_only" >/dev/null 2>&1 || true
 	rm -f paused
 	gateway "resume postgres" >/dev/null 2>&1 || true
@@ -136,8 +141,10 @@ pgcopydb clone --follow --plugin pgoutput --slot-name "$SLOT" --origin "$SLOT" -
 	--table-jobs 2 --index-jobs 2 --split-tables-larger-than 1GB \
 	--no-owner --no-acl --no-comments --no-tablespaces --skip-ext-comments --skip-db-properties --skip-large-objects --skip-publications --restore-tolerance 0 --fail-fast >copy.log 2>&1 &
 copy=$!
+deadline=$((SECONDS + 600))
 until [ -s "$WORK/schema/schema.dump" ] || [ -s "$WORK/schema/pre.dump" ]; do
 	kill -0 "$copy" 2>/dev/null || stop_with "The copy didn’t start: $(grep -E 'ERROR|FATAL' copy.log | tail -1 | cut -c1-300)"
+	[ "$SECONDS" -lt "$deadline" ] || stop_with "A transaction stayed open for 10 minutes, so the copy couldn’t start"
 	sleep 0.2
 done
 source_sql <<'SQL'

@@ -18,6 +18,7 @@ CREATE TABLE "hostings" (
 	"old_copy_until" timestamp with time zone,
 	"gateway_deployment_id" text,
 	"gateway_password" text,
+	"app_ids" jsonb DEFAULT '[]' NOT NULL,
 	"error" text,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
