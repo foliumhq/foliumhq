@@ -33,7 +33,7 @@ body:has(.workspace:not([data-stage="preview"])) {
 	position: relative;
 	isolation: isolate;
 	display: grid;
-	grid-template-rows: auto minmax(0, 1fr) auto;
+	grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
 	overflow: hidden;
 	border-radius: 12px;
 	color: var(--card-foreground);
@@ -1320,7 +1320,7 @@ button.dialog-row:disabled {
 }
 .drawer-split {
 	display: grid;
-	grid-template-columns: 360px minmax(0, 1fr);
+	grid-template: minmax(0, 1fr) / 360px minmax(0, 1fr);
 	height: 100%;
 }
 .drawer-items {

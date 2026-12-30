@@ -1,5 +1,6 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { getCutOff } from "./get-cut-off";
 
 test("a first deploy goes from a repo to a live site with its own domain", async ({
 	app,
@@ -62,6 +63,31 @@ test("logs follow the live app while a new deployment builds", async ({
 		timeout: 30_000,
 	});
 	await expect(log).toContainText("Checking GET /");
+});
+
+test("everything in a service's panel can be reached", async ({
+	app,
+	screen,
+	browser,
+}) => {
+	for (const { path, service } of [
+		{ path: "/p/storefront", service: /^web Live/ },
+		{ path: "/p/analytics", service: /^customer-lifetime-value\S* Live/ },
+	]) {
+		await app.open(path);
+		await screen.getByRole("button", service).tap();
+		for (const { tab, text } of [
+			{ tab: "Deployments", text: "GET /cart 200" },
+			{ tab: "Logs", text: "GET /cart 200" },
+			{ tab: "Variables", text: "New variable" },
+			{ tab: "Domains", text: "example.com" },
+			{ tab: "Settings", text: "Delete" },
+		]) {
+			await screen.getByRole("tab", tab).tap();
+			await expect(screen.getByRole("tabpanel", tab)).toContainText(text);
+			await expect.poll(() => getCutOff(browser)).toEqual([]);
+		}
+	}
 });
 
 test("a renamed server keeps its new name everywhere", async ({
