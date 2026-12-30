@@ -1,0 +1,35 @@
+name: Release relay
+
+on:
+  push:
+    tags: ["relay-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/foliumhq/relay
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+      - name: The tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: The tag matches the version in package.json
+        run: test "$GITHUB_REF_NAME" = "relay-v$(jq -r .version apps/relay/package.json)"
+      - name: Build the image
+        run: |
+          docker build -f apps/relay/Dockerfile -t "$IMAGE:${GITHUB_REF_NAME#relay-v}" -t "$IMAGE:latest" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" .
+      - name: Publish the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$IMAGE"
