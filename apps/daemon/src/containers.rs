@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     iter::once,
     net::SocketAddr,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -21,7 +22,8 @@ use bollard::{
 use futures_util::{StreamExt, TryStreamExt};
 use tokio::{
     net::TcpStream,
-    sync::{mpsc::UnboundedSender, watch::Receiver},
+    spawn,
+    sync::{Mutex, mpsc::UnboundedSender, watch::Receiver},
     task::spawn_blocking,
     time::{sleep, timeout},
 };
@@ -42,6 +44,7 @@ pub const DEPLOYMENT_LABEL: &str = "folium.deployment";
 const SERVICE_LABEL: &str = "folium.service";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const HEALTHY_CHECKS: u32 = 3;
+const PROXY_RETRIES: u32 = 5;
 const RESTORE_WAIT: Duration = Duration::from_secs(60);
 const LONGEST_RESTORE_WAIT: Duration = Duration::from_secs(3600);
 const RUN_COMMAND: &str =
@@ -169,16 +172,42 @@ async fn remove_volumes(
     Ok(())
 }
 
+async fn apply_proxy(
+    docker: Docker,
+    proxy: Arc<Mutex<Proxy>>,
+    latest: ProtocolDesired,
+    desired: Receiver<ProtocolDesired>,
+    reports: Reports,
+) -> Result<()> {
+    let mut proxy = proxy.lock().await;
+    for _ in 0..PROXY_RETRIES {
+        let applied = proxy.apply(&docker, &latest, &reports).await;
+        let is_connected = desired.has_changed().is_ok();
+        if applied.is_ok() || is_connected {
+            return applied;
+        }
+        sleep(Duration::from_secs(5)).await;
+    }
+    proxy.apply(&docker, &latest, &reports).await
+}
+
 pub async fn keep_applied(
     docker: Docker,
+    proxy: Arc<Mutex<Proxy>>,
     mut desired: Receiver<ProtocolDesired>,
     reports: Reports,
 ) {
-    let mut proxy = Proxy::default();
     loop {
         let latest = desired.borrow_and_update().clone();
         let applied = async {
-            proxy.apply(&docker, &latest, &reports).await?;
+            let applying = apply_proxy(
+                docker.clone(),
+                proxy.clone(),
+                latest.clone(),
+                desired.clone(),
+                reports.clone(),
+            );
+            spawn(applying).await??;
             remove_unwanted(&docker, &latest, &desired).await?;
             remove_volumes(&docker, &latest, &reports).await
         };

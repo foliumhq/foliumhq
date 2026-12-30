@@ -1,10 +1,11 @@
-use std::{collections::HashMap, net::UdpSocket, time::Duration};
+use std::{collections::HashMap, net::UdpSocket, sync::Arc, time::Duration};
 
 use bollard::Docker;
 use futures_util::{SinkExt, StreamExt};
 use sysinfo::System;
 use tokio::{
     sync::{
+        Mutex,
         mpsc::{self, UnboundedSender},
         watch,
     },
@@ -21,6 +22,7 @@ use crate::{
     folium::Folium,
     mesh,
     protocol::{ProtocolDesired, Report},
+    proxy::Proxy,
 };
 
 fn get_load(system: &mut System) -> Report {
@@ -65,7 +67,7 @@ pub async fn run(
     folium: &Folium,
     public_key: &str,
     saved: &watch::Sender<Option<ProtocolDesired>>,
-    applying: &mut JoinSet<()>,
+    proxy: &Arc<Mutex<Proxy>>,
 ) -> Result<()> {
     let address = folium.url.replacen("http", "ws", 1) + "/api/daemon/socket";
     let mut request = address.into_client_request()?;
@@ -109,7 +111,7 @@ pub async fn run(
                     } else {
                         let (sender, receiver) = watch::channel(desired.clone());
                         tasks.spawn(containers::keep_restored(docker.clone(), folium.clone(), receiver.clone()));
-                        applying.spawn(containers::keep_applied(docker.clone(), receiver, reports.clone()));
+                        tasks.spawn(containers::keep_applied(docker.clone(), proxy.clone(), receiver, reports.clone()));
                         latest = Some(sender);
                     }
                     let watched = desired.watched_logs.unwrap_or_default();
