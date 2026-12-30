@@ -5,10 +5,12 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import { Redeploy } from "#deployments/commands/redeploy";
+import { isAwaitingServer } from "#deployments/is-awaiting-server";
 import { getReposError } from "#repos/queries/get-repos-error";
 import { SearchRepos } from "#repos/queries/search-repos";
 import { RenameServer } from "#servers/commands/rename-server";
 import { AddServerDialog } from "#servers/components/add-server-dialog";
+import { getServerWait } from "#servers/get-server-wait";
 import { WatchServers } from "#servers/queries/watch-servers";
 import { WatchSession } from "#session/queries/watch-session";
 import { AddDatabase } from "../../commands/add-database";
@@ -52,7 +54,6 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	RequestedCloseServerDialog: {},
 	StartedRenameServer: {},
 	RequestedRenameServer: { serverId: Schema.String, name: Schema.String },
-	ChangedServers: {},
 	ClickedRedeploy: { serviceId: Schema.String },
 	ClickedDelete: { serviceId: Schema.String },
 	ClickedPurge: { service: DeletedService },
@@ -123,8 +124,7 @@ const ProjectCanvasNoDeps = Html.component({
 		isPaletteOpen: Schema.Boolean,
 		selectedServiceId: Schema.NullOr(Schema.String),
 		menuServiceId: Schema.NullOr(Schema.String),
-		serverDialog: Schema.Literals(["closed", "first", "another"]),
-		hasOfferedServer: Schema.Boolean,
+		isServerDialogOpen: Schema.Boolean,
 		deletion: Schema.NullOr(ServiceDeletion),
 		isProjectMenuActive: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
@@ -139,7 +139,6 @@ const ProjectCanvasNoDeps = Html.component({
 		project: {
 			query: WatchProject,
 			args: ({ props }) => ({ projectId: props.projectId }),
-			onChange: () => ProjectCanvasMessage.ChangedServers(),
 		},
 		servers: {
 			query: WatchServers,
@@ -147,7 +146,6 @@ const ProjectCanvasNoDeps = Html.component({
 				AsyncResult.isSuccess(queries.project)
 					? { organizationId: queries.project.value.organizationId }
 					: undefined,
-			onChange: () => ProjectCanvasMessage.ChangedServers(),
 		},
 		repos: {
 			query: SearchRepos,
@@ -175,8 +173,7 @@ const ProjectCanvasNoDeps = Html.component({
 		isPaletteOpen: false,
 		selectedServiceId: null,
 		menuServiceId: null,
-		serverDialog: "closed" as const,
-		hasOfferedServer: false,
+		isServerDialogOpen: false,
 		deletion: null,
 		isProjectMenuActive: false,
 		error: null,
@@ -203,9 +200,6 @@ const ProjectCanvasNoDeps = Html.component({
 			? $.queries.project.value.imports
 			: [];
 		const menuService = services.find(({ id }) => id === model.menuServiceId);
-		const hasOnlineServer =
-			AsyncResult.isSuccess($.queries.servers) &&
-			$.queries.servers.value.some(({ status }) => status === "online");
 
 		const requestCollapse = () =>
 			$.run(focusExpand).emit(ProjectCanvasEvents.RequestedCollapse());
@@ -264,8 +258,7 @@ const ProjectCanvasNoDeps = Html.component({
 						),
 			ClickedAddServer: () =>
 				$.evolve({
-					serverDialog: hasOnlineServer ? "another" : "first",
-					hasOfferedServer: true,
+					isServerDialogOpen: true,
 					menuServiceId: null,
 					error: null,
 				}),
@@ -280,26 +273,7 @@ const ProjectCanvasNoDeps = Html.component({
 							}).pipe(reportUnavailable),
 						)
 					: model,
-			RequestedCloseServerDialog: () =>
-				$.evolve({ serverDialog: "closed" as const }),
-			ChangedServers: () => {
-				if (!AsyncResult.isSuccess($.queries.servers)) return model;
-				const servers = $.queries.servers.value;
-				const isWaiting =
-					!isClosed &&
-					!model.hasOfferedServer &&
-					servers.length === 0 &&
-					services.length + imports.length > 0;
-				if (isWaiting) {
-					return $.evolve({
-						serverDialog: "first" as const,
-						hasOfferedServer: true,
-					});
-				}
-				return hasOnlineServer && model.serverDialog === "first"
-					? $.evolve({ serverDialog: "closed" as const })
-					: model;
-			},
+			RequestedCloseServerDialog: () => $.evolve({ isServerDialogOpen: false }),
 			ClickedRedeploy: ({ serviceId }) => redeploy(serviceId),
 			ClickedDelete: ({ serviceId }) => {
 				const service = services.find(({ id }) => id === serviceId);
@@ -387,7 +361,7 @@ const ProjectCanvasNoDeps = Html.component({
 		(model.selectedServiceId !== null ||
 			model.menuServiceId !== null ||
 			props.stage !== "preview") &&
-			model.serverDialog === "closed" &&
+			!model.isServerDialogOpen &&
 			model.deletion === null &&
 			!model.isProjectMenuActive &&
 			HtmlSubscription.shortcuts([
@@ -424,6 +398,15 @@ const ProjectCanvasNoDeps = Html.component({
 					({ status }) => status === "failed",
 				);
 				const isEmpty = project.services.length === 0;
+				const serverWait = AsyncResult.isSuccess(h.queries.servers)
+					? getServerWait(servers)
+					: null;
+				const isServerNeeded =
+					serverWait === "needed" &&
+					project.services.some(
+						({ deployment }) =>
+							deployment !== null && isAwaitingServer(deployment),
+					);
 				const notice = model.error ?? failed?.error ?? null;
 
 				return canvas.children(
@@ -446,6 +429,7 @@ const ProjectCanvasNoDeps = Html.component({
 									}),
 								],
 						serverCount: servers.length,
+						isServerNeeded,
 						canAdd: !isEmpty && !isPreview,
 						isExpanded: !isPreview,
 						canToggleExpanded: isPreview || h.props.canCollapse,
@@ -495,6 +479,7 @@ const ProjectCanvasNoDeps = Html.component({
 								: ServiceCanvas(h, {
 										project,
 										servers,
+										serverWait,
 										cards: getCards(
 											project.services,
 											model.screen ?? "desktop",
@@ -531,6 +516,8 @@ const ProjectCanvasNoDeps = Html.component({
 								services: project.services,
 								selectedServiceId: model.selectedServiceId,
 								isPreview,
+								organizationId: project.organizationId,
+								serverWait,
 							},
 							onEmit: {
 								Selected: ({ serviceId }) =>
@@ -541,7 +528,7 @@ const ProjectCanvasNoDeps = Html.component({
 									ProjectCanvasMessage.ClickedDelete({ serviceId }),
 							},
 						}),
-					model.serverDialog !== "closed" &&
+					model.isServerDialogOpen &&
 						AddServerDialog(h, {
 							key: "add-server",
 							props: {

@@ -5,7 +5,9 @@ import {
 	type StatusDotProps,
 } from "@foliumhq/ui/components/status-dot";
 import { DateTime } from "effect";
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
+import type { ServerWait } from "#servers/get-server-wait";
 import { DeploymentLog } from "./deployment-log";
 
 const deploymentDots: Record<Deployment["status"], StatusDotProps["status"]> = {
@@ -16,16 +18,25 @@ const deploymentDots: Record<Deployment["status"], StatusDotProps["status"]> = {
 	replaced: "idle",
 };
 
-export type DeploymentsProps<M> = {
+export type DeploymentsProps<M, Picker> = {
 	deployments: ReadonlyArray<Deployment>;
 	selected: Deployment;
 	lines: ReadonlyArray<LogLine>;
+	serverWait: ServerWait;
+	picker: Picker;
 	onPressDeployment: (deploymentId: string) => M;
 };
 
-export function Deployments<M>(
+export function Deployments<M, Picker extends View.Children<M>>(
 	h: Html.H<M>,
-	{ deployments, selected, lines, onPressDeployment }: DeploymentsProps<M>,
+	{
+		deployments,
+		selected,
+		lines,
+		serverWait,
+		picker,
+		onPressDeployment,
+	}: DeploymentsProps<M, Picker>,
 ) {
 	return h.div.class("drawer-split").children(
 		h.div
@@ -60,6 +71,11 @@ export function Deployments<M>(
 						),
 				),
 			),
-		DeploymentLog(h, { deployment: selected, lines }),
+		DeploymentLog(h, {
+			deployment: selected,
+			lines,
+			serverWait,
+			picker,
+		}),
 	);
 }

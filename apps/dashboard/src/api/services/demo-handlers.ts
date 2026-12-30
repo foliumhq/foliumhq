@@ -226,7 +226,7 @@ function withNewDeployment(
 			commit,
 			status: "running",
 			build: pending,
-			deploy: pending,
+			deploy: { ...pending, status: "waiting" },
 			start: pending,
 			error: null,
 			createdAt,
