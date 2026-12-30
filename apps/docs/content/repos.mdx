@@ -23,7 +23,7 @@ Accepted formats are `owner/name`, `https://github.com/owner/name`, `git@github.
 
 Click **Add repos from GitHub** in the palette, or open the page `folium repos add` prints, and pick which repos Folium can see. Folium can read them, never write to them.
 
-A private repo deploys only for someone who can read it on GitHub. Folium checks on every deploy, so losing access to the repo also stops its deploys.
+New code from a private repo deploys only for someone who can read it on GitHub. Building the live commit again, like after changing variables or moving a service, and deploys on push use the access of whoever deployed the service last, so they stop when that person loses access on GitHub until someone else redeploys it. See [Organizations](/organizations#roles).
 
 ## What gets detected
 
