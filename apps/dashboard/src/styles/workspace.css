@@ -634,7 +634,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	background: var(--card);
 	box-shadow: 0 18px 44px #0009;
 	cursor: default;
-	animation: reveal 0.3s var(--ease-spring);
+	animation: reveal 0.2s var(--ease-spring);
 }
 .card-menu.above {
 	transform: translate(var(--x), calc(var(--y) - 100%));
