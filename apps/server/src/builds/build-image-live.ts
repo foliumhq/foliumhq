@@ -2,7 +2,7 @@ import { CurrentUser } from "@foliumhq/api/auth";
 import * as Action from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { Effect, FileSystem, Option, Scope } from "effect";
+import { Effect, FileSystem, Scope } from "effect";
 import { Activity } from "effect/workflow";
 import { ServerConfig } from "../config";
 import { deploymentLogs, deployments, buildOffsets } from "../db/deploy-tables";
@@ -113,7 +113,7 @@ export const BuildImageLive = buildImage.toLayer({
 					branch,
 				});
 			const commit = known ?? head.commit;
-			const { variables, cacheLinks } = yield* live.mutation(
+			const { variables, serviceId } = yield* live.mutation(
 				Effect.gen(function* () {
 					const db = yield* Writer;
 					const [updated] = yield* db
@@ -122,7 +122,7 @@ export const BuildImageLive = buildImage.toLayer({
 						.where(eq(deployments.id, deploymentId))
 						.returning();
 					if (updated === undefined) {
-						return { variables: {}, cacheLinks: Option.none() };
+						return yield* new BuildFailed({ message: "Cancelled" });
 					}
 					yield* db
 						.update(services)
@@ -135,7 +135,7 @@ export const BuildImageLive = buildImage.toLayer({
 						.where(eq(services.id, updated.serviceId));
 					return {
 						variables: updated.variables ?? {},
-						cacheLinks: buildCache.getLinks(updated.serviceId),
+						serviceId: updated.serviceId,
 					};
 				}),
 			);
@@ -147,7 +147,12 @@ export const BuildImageLive = buildImage.toLayer({
 				plan,
 				startCommand,
 				variables,
-				cacheLinks,
+				savesCache: buildCache.isEnabled,
+				cacheDownloads: buildCache.findDownloads({
+					serviceId,
+					...commit,
+					variables,
+				}),
 				tag: getImageTag(deploymentId),
 			});
 		}).pipe(Effect.provideService(Scope.Scope, scope));
@@ -159,7 +164,7 @@ export const BuildImageLive = buildImage.toLayer({
 				run: start,
 			});
 			const { sandboxId } = build;
-			const port = yield* builder.finish({
+			const { port, savesCache } = yield* builder.finish({
 				...build,
 				savesCache: buildCache.isEnabled,
 				offsets: yield* live.read(findOffsets(deploymentId, sandboxId)),
@@ -167,7 +172,7 @@ export const BuildImageLive = buildImage.toLayer({
 				onOutput: (output, offsets) =>
 					live.mutation(saveOutput(deploymentId, sandboxId, output, offsets)),
 			});
-			return { port, sandboxId, savesCache: buildCache.isEnabled };
+			return savesCache ? { port, savingId: sandboxId } : { port };
 		}).pipe(
 			Activity.retry({ times: 1, while: isMachineLost }),
 			Effect.annotateLogs({ deploymentId }),
@@ -175,11 +180,18 @@ export const BuildImageLive = buildImage.toLayer({
 	}, Effect.scoped),
 	onSuccess: Effect.fn("BuildImage.onSuccess")(function* (
 		{ deploymentId },
-		{ port, sandboxId, savesCache },
+		{ port, savingId },
 	) {
 		const db = yield* Writer;
-		if (savesCache) yield* saveCache.schedule({ deploymentId, sandboxId });
-		for (const building of yield* findBuilding(deploymentId)) {
+		const found = yield* findBuilding(deploymentId);
+		if (savingId !== undefined) {
+			yield* saveCache.schedule({
+				deploymentId,
+				serviceId: found[0]?.services.id ?? null,
+				sandboxId: savingId,
+			});
+		}
+		for (const building of found) {
 			yield* db
 				.update(deployments)
 				.set({

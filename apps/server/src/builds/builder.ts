@@ -58,10 +58,8 @@ type Build = {
 	readonly plan: BuildPlan;
 	readonly startCommand: string | null;
 	readonly variables: Readonly<Record<string, string>>;
-	readonly cacheLinks: Option.Option<{
-		readonly downloads: string;
-		readonly uploads: string;
-	}>;
+	readonly savesCache: boolean;
+	readonly cacheDownloads: Effect.Effect<string>;
 };
 
 type Finish<E, R> = RunningBuild & {
@@ -75,6 +73,7 @@ type Finish<E, R> = RunningBuild & {
 };
 
 const TIME_LIMIT = Duration.minutes(15);
+const SLOW_BUILD_IN_MS = 90_000;
 
 const tookTooLong = () =>
 	new BuildFailed({ message: "The build took over 15 minutes" });
@@ -153,7 +152,8 @@ const make = Effect.gen(function* () {
 			plan,
 			startCommand,
 			variables,
-			cacheLinks,
+			savesCache,
+			cacheDownloads,
 		}: Build,
 	) {
 		yield* boat.getSandbox({ sandboxId }).pipe(
@@ -169,10 +169,6 @@ const make = Effect.gen(function* () {
 				.filter(([name]) => /^[a-z_]\w*$/i.test(name))
 				.map(([name, value]) => [`VARIABLE_${name}`, value]),
 		);
-		const cache = Option.getOrElse(cacheLinks, () => ({
-			downloads: "",
-			uploads: "",
-		}));
 		const processId = yield* run(sandboxId, buildScript, {
 			...buildVariables,
 			REPO: repo,
@@ -186,8 +182,8 @@ const make = Effect.gen(function* () {
 			START_COMMAND: plan.startCommand ?? "",
 			OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
 			CUSTOM_START_COMMAND: startCommand ?? "",
-			CACHE_DOWNLOADS: cache.downloads,
-			CACHE_UPLOADS: cache.uploads,
+			SAVES_CACHE: savesCache ? "1" : "",
+			CACHE_DOWNLOADS: yield* cacheDownloads,
 		});
 		const startedAt = yield* Clock.currentTimeMillis;
 		return { sandboxId, processId, startedAt };
@@ -208,8 +204,10 @@ const make = Effect.gen(function* () {
 	const download = Effect.fnUntraced(function* <E, R>({
 		sandboxId,
 		processId,
+		startedAt,
 		offsets,
 		imagePath,
+		savesCache,
 		onOutput,
 	}: Finish<E, R>) {
 		let { stdoutOffset, stderrOffset } = offsets;
@@ -251,6 +249,7 @@ const make = Effect.gen(function* () {
 			});
 		}
 
+		const builtAt = yield* Clock.currentTimeMillis;
 		const hosted = yield* boat.hostPort({
 			sandboxId,
 			port: IMAGE_PORT,
@@ -281,7 +280,10 @@ const make = Effect.gen(function* () {
 			.split("\n")
 			.filter((port) => port.endsWith("/tcp"))
 			.map((port) => Number.parseInt(port, 10));
-		return ports.length === 0 ? null : Math.min(...ports);
+		return {
+			port: ports.length === 0 ? null : Math.min(...ports),
+			savesCache: savesCache && builtAt - startedAt > SLOW_BUILD_IN_MS,
+		};
 	}, Effect.provideContext(context));
 
 	const finish = Effect.fn("Builder.finish")(function* <E, R>(
@@ -298,7 +300,8 @@ const make = Effect.gen(function* () {
 				orElse: tookTooLong,
 			}),
 			Effect.onExit((exit) =>
-				Exit.hasInterrupts(exit) || (Exit.isSuccess(exit) && build.savesCache)
+				Exit.hasInterrupts(exit) ||
+				(Exit.isSuccess(exit) && exit.value.savesCache)
 					? Effect.void
 					: Effect.provideContext(deleteMachine(build.sandboxId), context),
 			),
@@ -306,8 +309,8 @@ const make = Effect.gen(function* () {
 	});
 
 	const startSaving = Effect.fn("Builder.startSaving")(
-		(sandboxId: string) =>
-			run(sandboxId, saveCacheScript, {}).pipe(
+		(sandboxId: string, uploads: string) =>
+			run(sandboxId, saveCacheScript, { CACHE_UPLOADS: uploads }).pipe(
 				Effect.onError((cause) =>
 					Cause.hasInterrupts(cause) ? Effect.void : deleteMachine(sandboxId),
 				),
@@ -319,7 +322,7 @@ const make = Effect.gen(function* () {
 		sandboxId,
 		processId,
 	}: Omit<RunningBuild, "startedAt">) {
-		const { exitCode, stdout, stderr } = yield* boat
+		const { exitCode } = yield* boat
 			.getCommandStatus({ sandboxId, processId })
 			.pipe(
 				Effect.repeat({
@@ -332,16 +335,20 @@ const make = Effect.gen(function* () {
 				),
 			);
 		if (exitCode !== 0) {
-			return yield* Effect.logWarning(
-				"Couldn’t save the cache",
-				stdout,
-				stderr,
-			);
+			return yield* new BuildFailed({
+				message: `Saving exited with code ${exitCode}`,
+			});
 		}
-		yield* Effect.log(stdout.trim());
 	}, Effect.provideContext(context));
 
-	return { start, finish, startSaving, finishSaving };
+	return {
+		start,
+		finish,
+		startSaving,
+		finishSaving,
+		deleteMachine: (sandboxId: string) =>
+			Effect.provideContext(deleteMachine(sandboxId), context),
+	};
 });
 
 export class Builder extends Context.Service<

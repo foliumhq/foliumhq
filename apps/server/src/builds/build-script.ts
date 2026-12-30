@@ -30,19 +30,15 @@ echo "Cloned $REPO at \${SHA:0:7}"
 unpack_cache() {
 	mkdir ~/cache
 	docker volume create ${CACHE_VOLUME} >/dev/null
-	head -n ${CACHE_PARTS} <<<"$CACHE_DOWNLOADS" |
-		paste -d ' ' <(printf -- '-o %s\\n' ~/cache/{1..${CACHE_PARTS}}) - |
+	paste -d ' ' <(printf -- '-o %s\\n' ~/cache/{1..${CACHE_PARTS}}) <(echo "$CACHE_DOWNLOADS") |
 		xargs curl -fsS --parallel --fail-early --max-time 60 2>/dev/null &&
 		cat ~/cache/* | zstd -dcq 2>/dev/null |
 		sudo tar --xattrs --xattrs-include='*' --numeric-owner -xpf - \\
 			-C /var/lib/docker/volumes/${CACHE_VOLUME}/_data 2>/dev/null
 }
-if [ -n "$CACHE_UPLOADS" ]; then
-	echo "$CACHE_UPLOADS" >~/cache-uploads
-	variables=$({ env -0 | grep -z '^VARIABLE_' || true; } | sort -z | sha256sum | cut -d' ' -f1)
-	echo "$variables $SHA" >~/cache-build
-	last=$(curl -fsS --max-time 10 "$(tail -n 1 <<<"$CACHE_DOWNLOADS")" 2>/dev/null || true)
-	if [ "\${last% *}" = "$variables" ] && [ "\${last#* }" != "$SHA" ]; then
+if [ -n "$SAVES_CACHE" ]; then
+	touch ~/cache-started
+	if [ -n "$CACHE_DOWNLOADS" ]; then
 		if unpack_cache; then
 			echo "Reusing the cache of the last build"
 		else
@@ -53,6 +49,7 @@ if [ -n "$CACHE_UPLOADS" ]; then
 	docker buildx create --name ${CACHE_BUILDER} --driver docker-container --use --bootstrap >/dev/null 2>&1 ||
 		docker buildx use default
 fi
+unset CACHE_DOWNLOADS
 
 build() {
 	docker buildx build --progress plain "$@" \\

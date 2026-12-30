@@ -38,7 +38,7 @@ Give Folium a private S3-compatible bucket, like Cloudflare R2, to keep each ser
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `BUILD_CACHE_ENDPOINT`          | S3 endpoint, like `https://<account>.r2.cloudflarestorage.com`.                                                               |
 | `BUILD_CACHE_BUCKET`            | Name of the bucket. Use one only for this.                                                                                    |
-| `BUILD_CACHE_ACCESS_KEY_ID`     | Access key that can read, write and delete files in that bucket. It never reaches the build machine.                          |
+| `BUILD_CACHE_ACCESS_KEY_ID`     | Access key that can read, write and delete files in that bucket. Its secret never reaches the build machine.                  |
 | `BUILD_CACHE_SECRET_ACCESS_KEY` | Its secret.                                                                                                                   |
 | `BUILD_CACHE_REGION`            | Region of the bucket, like `eu-west-1`. Only for storage that needs one, like AWS S3. Defaults to `auto`, which works for R2. |
 
