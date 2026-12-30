@@ -12,7 +12,7 @@ use std::{env, error::Error, sync::Arc, time::Duration};
 
 use tokio::sync::{Mutex, watch};
 
-type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+type Result<T, E = Box<dyn Error + Send + Sync>> = std::result::Result<T, E>;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
