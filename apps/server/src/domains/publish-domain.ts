@@ -113,7 +113,6 @@ export const PublishDomainLive = publishDomain.toLayer({
 	onFailure: (domain) =>
 		settle(domain, {
 			status: "failed",
-			error:
-				"The app runs, but its address didn’t answer. Redeploy to try again",
+			error: "Its address didn’t answer. Redeploy to try again",
 		}),
 });

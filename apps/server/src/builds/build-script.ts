@@ -1,4 +1,7 @@
 export const IMAGE_PORT = 8080;
+export const CACHE_PARTS = 8;
+export const CACHE_BUILDER = "folium";
+export const CACHE_VOLUME = `buildx_buildkit_${CACHE_BUILDER}0_state`;
 
 export const buildScript = `
 set -Eeuo pipefail
@@ -8,7 +11,7 @@ archive=railpack-$version-x86_64-unknown-linux-musl.tar.gz
 cd /tmp
 curl -fsSLO "https://github.com/railwayapp/railpack/releases/download/$version/$archive"
 echo "95342c705a29a0bed31108d03726dbdfb9d4e128464926e13430ce2cf3ebca6c  $archive" | sha256sum -c --quiet -
-mkdir ~/bin
+mkdir ~/bin ~/image
 tar xzf "$archive" -C ~/bin railpack
 
 git init -q ~/app
@@ -24,8 +27,33 @@ unset CLONE_TOKEN
 git checkout -q FETCH_HEAD
 echo "Cloned $REPO at \${SHA:0:7}"
 
+unpack_cache() {
+	mkdir ~/cache
+	docker volume create ${CACHE_VOLUME} >/dev/null
+	paste -d ' ' <(printf -- '-o %s\\n' ~/cache/{1..${CACHE_PARTS}}) <(echo "$CACHE_DOWNLOADS") |
+		xargs curl -fsS --parallel --fail-early --max-time 60 2>/dev/null &&
+		cat ~/cache/* | zstd -dcq 2>/dev/null |
+		sudo tar --xattrs --xattrs-include='*' --numeric-owner -xpf - \\
+			-C /var/lib/docker/volumes/${CACHE_VOLUME}/_data 2>/dev/null
+}
+if [ -n "$SAVES_CACHE" ]; then
+	touch ~/cache-started
+	if [ -n "$CACHE_DOWNLOADS" ]; then
+		if unpack_cache; then
+			echo "Reusing the cache of the last build"
+		else
+			docker volume rm ${CACHE_VOLUME} >/dev/null
+		fi
+		rm -r ~/cache
+	fi
+	docker buildx create --name ${CACHE_BUILDER} --driver docker-container --use --bootstrap >/dev/null 2>&1 ||
+		docker buildx use default
+fi
+unset CACHE_DOWNLOADS
+
 build() {
-	docker buildx build --progress plain --tag "$TAG" --load "$@" . 2>&1 |
+	docker buildx build --progress plain "$@" \\
+		--output "type=docker,name=$TAG,dest=$HOME/image/image.tar,compression=gzip,compression-level=1" . 2>&1 |
 		sed -uE 's/^#[0-9]+ ([0-9.]+ )?//; /^$/d'
 }
 plan=()
@@ -71,9 +99,8 @@ else
 		--file /tmp/plan.json "\${secrets[@]}"
 fi
 
-mkdir ~/image
-docker save "$TAG" --output ~/image/image.tar
-docker image inspect "$TAG" --format '{{range $port, $_ := .Config.ExposedPorts}}{{println $port}}{{end}}' >~/image/ports
+config=$(tar xOf ~/image/image.tar manifest.json | jq -r '.[0].Config')
+tar xOf ~/image/image.tar "$config" | jq -r '.config.ExposedPorts // {} | keys[]' >~/image/ports
 echo "Image ready, $(du -m ~/image/image.tar | cut -f1) MB"
 nohup python3 -m http.server ${IMAGE_PORT} --bind 127.0.0.1 --directory ~/image >/dev/null 2>&1 &
 `;

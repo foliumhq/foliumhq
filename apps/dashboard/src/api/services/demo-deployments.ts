@@ -14,7 +14,7 @@ export const phaseLogs: Record<LogLine["phase"], ReadonlyArray<string>> = {
 		"438 modules transformed",
 		"Image ready, 84 MB",
 	],
-	deploy: ["Sending the image", "84 of 84 MB"],
+	deploy: ["Receiving the image from Folium", "Image ready"],
 	start: ["bun run start", "Listening", "Checking GET /"],
 };
 

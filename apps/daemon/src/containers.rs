@@ -249,7 +249,7 @@ async fn restore(
         return Ok(());
     }
     if existing.is_err() {
-        fetch_image(docker, folium, workload).await?;
+        fetch_image(docker, folium, workload, |_, _| {}).await?;
         if is_replacing(&desired.borrow(), workload) {
             return Ok(());
         }
@@ -355,7 +355,16 @@ async fn start(
                 format!("Pulling {}", workload.image)
             },
         )?;
-        fetch_image(docker, folium, workload).await?;
+        let deployment_id = workload.deployment_id.clone();
+        let progress_reports = reports.clone();
+        let on_progress = move |megabytes, total_megabytes| {
+            let _ = progress_reports.send(Report::Received {
+                deployment_id: deployment_id.clone(),
+                megabytes,
+                total_megabytes,
+            });
+        };
+        fetch_image(docker, folium, workload, on_progress).await?;
         log(Phase::Deploy, "Image ready".into())?;
         replace(docker, workload, network, name).await?;
         if let Err(error) = join(docker, workload, network, name).await {
@@ -368,7 +377,11 @@ async fn start(
     let earlier_restarts = created.restart_count.unwrap_or(0);
     docker.start_container(name, None).await?;
 
-    let health = wait_until_healthy(docker, workload, name, earlier_restarts).await;
+    let interval = match get_port(workload, &created) {
+        Some(_) => Duration::from_millis(500),
+        None => Duration::from_secs(1),
+    };
+    let health = wait_until_healthy(docker, workload, name, earlier_restarts, interval).await;
     for line in read_logs(docker, name).await? {
         log(Phase::Start, line)?;
     }
@@ -377,10 +390,15 @@ async fn start(
     Ok(())
 }
 
-async fn fetch_image(docker: &Docker, folium: &Folium, workload: &Workload) -> Result<()> {
+async fn fetch_image(
+    docker: &Docker,
+    folium: &Folium,
+    workload: &Workload,
+    on_progress: impl Fn(i64, i64) + Send + 'static,
+) -> Result<()> {
     match &workload.download_path {
         Some(path) if !has_image(docker, &workload.image).await => {
-            folium.load_image(docker, path).await
+            folium.load_image(docker, path, on_progress).await
         }
         Some(_) => Ok(()),
         None => pull(docker, &workload.image).await,
@@ -546,12 +564,13 @@ async fn wait_until_healthy(
     workload: &Workload,
     name: &str,
     earlier_restarts: i64,
+    interval: Duration,
 ) -> Result<()> {
     let mut healthy_checks = 0;
     let mut problem = String::from("It started, but never answered on its port.");
     let checks = async {
         while healthy_checks < HEALTHY_CHECKS {
-            sleep(Duration::from_secs(1)).await;
+            sleep(interval).await;
             let container = docker.inspect_container(name, None).await?;
             let restarts = container.restart_count.unwrap_or(0);
             let state = container.state.clone().unwrap_or_default();

@@ -1,6 +1,7 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { removeCache } from "../builds/remove-cache";
 import { servers, volumeRemovals } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
 import { services } from "../db/project-tables";
@@ -39,6 +40,7 @@ const removeService = Effect.fn("removeService")(function* (id: string) {
 		.where(and(eq(services.id, id), lte(services.purgeAt, sql`now()`)))
 		.returning();
 	for (const { id: serviceId, volumePath, serverIds } of removed) {
+		yield* removeCache.schedule({ serviceId });
 		if (volumePath === null) continue;
 		const holders = yield* db
 			.select({ serverId: servers.id })

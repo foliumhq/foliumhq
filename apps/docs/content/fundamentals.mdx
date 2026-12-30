@@ -1,40 +1,30 @@
 ---
 title: Fundamentals
-description: Core concepts, how the control plane and foliumd work together, and what keeps running if Folium is down.
+description: Core concepts, how deploys work, and what keeps running if Folium is down.
 ---
 
 ## Core concepts
 
-Folium organizes everything into four layers:
+| Concept                        | What it is                                                                          |
+| ------------------------------ | ----------------------------------------------------------------------------------- |
+| [Organization](/organizations) | Workspace that owns projects, servers, and team roles. Created on sign-in.          |
+| **Project**                    | A canvas grouping related services (web app, API, database) on one private network. |
+| **Service**                    | A GitHub repo, Postgres or Redis database, or Docker image.                         |
+| [Server](/servers)             | A Linux machine you connect to run your services.                                   |
 
-| Concept                        | What it represents                                                                                              |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| [Organization](/organizations) | The top-level workspace that owns projects, servers, and member roles. You get one on sign-in.                  |
-| **Project**                    | A canvas grouping related services (such as a web app, an API, and Postgres) on a shared private network.       |
-| **Service**                    | A deployed GitHub repo app, a Postgres or Redis database, or a Docker image running as one container at a time. |
-| [Server](/servers)             | A Linux machine you bring, running Docker and the `foliumd` daemon.                                             |
+## How deploys work
 
-## Control plane and daemon
+- **GitHub repos**: built on push and deployed to your server with zero downtime.
+- **Databases and Docker images**: pulled and started directly on your server.
+- **Private by default**: services in the same project reach each other at `<service>.folium.internal` (including [across servers](/networking#private-network-between-servers)) and stay private from the internet unless they have a domain.
 
-Folium has two parts:
+## If Folium goes down
 
-1. **The control plane**: the web canvas, CLI API, GitHub integration, and build orchestration. You can use hosted Folium at `app.foliumhq.com` or [self-host it](/self-hosting).
-2. **`foliumd`**: a small Rust daemon you install on each of your Linux servers. It connects outbound to the control plane over WebSocket and HTTPS, so your server needs no open inbound ports to register or deploy.
+Your apps and databases run on your own servers, so everything stays online if Folium is unreachable:
 
-### How a deploy runs
-
-- **GitHub repositories**: the control plane builds a container image inside a fresh isolated [Boat](https://boat.dev) VM. Your server downloads that image over HTTPS, starts the container in Docker, checks that it answers on its port, and reloads Caddy to route traffic to it.
-- **Databases and Docker images**: `foliumd` pulls the image straight from the registry on your server and starts it locally.
-
-Every project gets its own Docker bridge network on the server (`folium-<projectId>`). Services in the same project reach each other at `<service>.folium.internal` (or by service name), also [between servers](/networking#private-network-between-servers), while staying private from the internet unless you give them a domain.
-
-## What keeps running if Folium is down
-
-Your apps and databases run in Docker on your own machines with the `unless-stopped` restart policy, so they keep running and serving traffic if the Folium control plane is unreachable or down.
-
-- **Web traffic**: Caddy runs on your server with its last saved configuration (`--resume`). Custom domains keep serving through the relay, which checks each server's permission without asking Folium, and sites with a free Folium address keep serving through the local `cloudflared` tunnel container.
-- **Private networking**: services on different servers keep reaching each other, also after a server restarts, because each server saves the last desired state and remembers its peers.
-- **Automatic recovery**: while Folium is unreachable, you cannot trigger new deploys, change variables, or see updated status in the dashboard. Once Folium comes back, `foliumd` reconnects automatically every two seconds, and builds, repo imports, and domain setups that were in progress continue by themselves.
+- **Public traffic**: custom domains and free Folium URLs keep serving HTTPS.
+- **Private networking**: services keep talking to each other, even across servers and after restarts.
+- **Recovery**: you can't trigger new deploys or edit settings while Folium is down. Once it's back, servers reconnect and in-progress deploys resume automatically.
 
 ## Next steps
 
@@ -42,21 +32,21 @@ Your apps and databases run in Docker on your own machines with the `unless-stop
 	<Card
 		title="GitHub repositories"
 		href="/repos"
-		description="Connect public or private repos and deploy automatically on push."
+		description="Deploy public or private repos automatically on push."
 	/>
 	<Card
 		title="Private networking"
 		href="/networking"
-		description="Internal addresses, encrypted WireGuard mesh, and security boundaries."
+		description="Internal addresses and private service-to-service traffic."
 	/>
 	<Card
 		title="Servers"
 		href="/servers"
-		description="Machine requirements, what gets installed, and lifecycle management."
+		description="Requirements, connecting machines, and deleting or restoring servers."
 	/>
 	<Card
 		title="Limits and status"
 		href="/limits"
-		description="Timeouts, retention limits, and features not supported yet."
+		description="Timeouts, retention limits, and what isn't supported yet."
 	/>
 </Cards>

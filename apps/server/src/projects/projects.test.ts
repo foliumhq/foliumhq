@@ -7,12 +7,15 @@ import { ProjectsRpc } from "@foliumhq/api/project";
 import { SessionRpc } from "@foliumhq/api/session";
 import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer, Option, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
+import { BuildCache } from "../builds/build-cache";
 import { BuildImageLive } from "../builds/build-image-live";
 import { Builder } from "../builds/builder";
+import { removeCache } from "../builds/remove-cache";
+import { saveCache } from "../builds/save-cache";
 import { findDesired } from "../daemon/find-desired";
 import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
@@ -57,7 +60,10 @@ const Workers = Layer.mergeAll(
 						built.push(variables);
 						return { sandboxId: "test", processId: 1, startedAt: 0 };
 					}),
-				finish: () => Effect.succeed(null),
+				finish: () => Effect.succeed({ port: null, savesCache: false }),
+				startSaving: () => Effect.succeed(1),
+				finishSaving: () => Effect.undefined,
+				deleteMachine: () => Effect.void,
 			}),
 			Layer.mock(GitHub, {
 				readHead: ({ repo, branch }) =>
@@ -70,9 +76,18 @@ const Workers = Layer.mergeAll(
 					}),
 			}),
 			BunServices.layer,
+			BuildCache.layer,
+			saveCache.toLayer({
+				run: () => Effect.never,
+				onFailure: () => Effect.void,
+			}),
 		]),
 	),
 	readRepo.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	removeCache.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),
@@ -487,6 +502,46 @@ test(
 			expect(built).toEqual([
 				{ DATABASE_URL: environment?.DATABASE_URL ?? "" },
 			]);
+
+			const saveOnLive = Effect.fnUntraced(function* (settings: {
+				startCommand: string | null;
+				healthPath: string | null;
+			}) {
+				yield* live.mutation(
+					Effect.gen(function* () {
+						const db = yield* Writer;
+						yield* db
+							.update(deployments)
+							.set({ status: "live" })
+							.where(
+								and(
+									eq(deployments.serviceId, serviceId),
+									eq(deployments.status, "running"),
+								),
+							);
+					}),
+				);
+				yield* client.SetSettings({ serviceId, settings });
+				const [latest] = yield* live.mutation(
+					Effect.gen(function* () {
+						const db = yield* Writer;
+						return yield* db
+							.select()
+							.from(deployments)
+							.where(eq(deployments.serviceId, serviceId))
+							.orderBy(desc(deployments.createdAt))
+							.limit(1);
+					}),
+				);
+				return latest?.build.status;
+			});
+			const healthPath = "/health";
+			expect(yield* saveOnLive({ startCommand: null, healthPath })).toBe(
+				"done",
+			);
+			expect(
+				yield* saveOnLive({ startCommand: "node api.js", healthPath }),
+			).toBe("running");
 
 			const moved = yield* Effect.flip(
 				client.SetPlacement({

@@ -3,19 +3,19 @@ title: GitHub repositories
 description: Deploy public and private GitHub repositories, track branches, and trigger automatic deploys on push.
 ---
 
-Folium deploys a GitHub repository from the latest commit of its default branch, or of the branch in the URL you pass. Push your commits to GitHub before deploying; Folium does not upload uncommitted or unpushed local files.
+Push your commits to GitHub before deploying—Folium deploys from GitHub, not local files.
 
 ## Deploy from GitHub
 
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Open the **Deploy a repo** palette (shown on an empty project, or click **Add** in the top bar), search and click a repo, or paste a GitHub URL and press Enter.
+Open **Deploy a repo** (or click **Add** in the top bar), pick a repo, or paste a GitHub URL and press Enter.
 
 </Tab>
 <Tab value="CLI">
 
-Run `folium deploy` inside a git repo whose `origin` remote points to GitHub, or pass the repo explicitly:
+Run `folium deploy` inside a cloned GitHub repo, or pass the repo:
 
 ```bash
 folium deploy
@@ -26,23 +26,23 @@ folium deploy https://github.com/owner/name
 </Tab>
 </Tabs>
 
-Accepted formats are `owner/name`, `https://github.com/owner/name`, `git@github.com:owner/name.git`, or a GitHub branch or folder URL ending in `/tree/<branch>` or `/tree/<branch>/<folder>`. If the branch does not exist, Folium reports an error instead of falling back to the default branch.
+You can pass `owner/name`, a GitHub URL, `git@github.com:owner/name.git`, or a branch/folder URL (`/tree/<branch>` or `/tree/<branch>/<folder>`).
 
 ## Private repos
 
-Click **Add repos from GitHub** in the palette, or open the page `folium repos add` prints, and pick which repos Folium can see. Folium can read them, never write to them.
+Click **Add repos from GitHub** or run `folium repos add` to choose which repos Folium can read (read-only access, never writes).
 
-New code from a private repo deploys only for someone who can read it on GitHub. Building the live commit again—such as after changing variables or moving a service—and deploys on push use the access of whoever deployed the service last, so they stop when that person loses access on GitHub until someone else redeploys it. See [Organizations](/organizations#roles).
+Deploying new code from a private repo requires GitHub read access for the person triggering it. Rebuilds of the live commit (variable changes, moves) and deploys on push use the last deployer's access until someone else redeploys. See [Organizations](/organizations#roles).
 
 ## Deploy on push
 
-A push to a service's branch deploys it automatically. This works for repos you added from GitHub; a public repo you only pasted needs a manual redeploy (the service's **Settings** tab has a link to add it from GitHub).
+Pushing to the tracked branch deploys automatically for repos added from GitHub. A public repo added by pasting its URL needs a manual redeploy (you can connect it from **Settings**).
 
-In a monorepo with several apps, a push skips an app only when every changed file is inside another app's folder. A change to shared code, or to a file at the root, deploys them all. If one app imports from another app's folder, redeploy it yourself.
+In a monorepo, a push skips an app when all changed files are inside another app's folder. Root or shared-file changes deploy all apps.
 
 ## Tracking another branch
 
-To follow another branch, change it in the service's **Settings** tab, or run:
+Change the branch in **Settings**, or run:
 
 ```bash
 folium settings api --branch next

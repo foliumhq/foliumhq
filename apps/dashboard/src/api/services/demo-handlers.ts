@@ -349,6 +349,21 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			);
 		});
 
+		const receiveImage = Effect.fnUntraced(function* (serviceId: string) {
+			for (const megabytes of [12, 24, 36, 48, 60, 72, 84]) {
+				yield* Effect.sleep("150 millis");
+				yield* SubscriptionRef.update(state, (current) =>
+					withDeployment(current, serviceId, (deployment) => ({
+						...deployment,
+						deploy: {
+							...deployment.deploy,
+							received: { megabytes, totalMegabytes: 84 },
+						},
+					})),
+				);
+			}
+		});
+
 		const deploy = Effect.fnUntraced(function* (
 			serviceId: string,
 			deploymentId: string,
@@ -393,7 +408,13 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				.filter(({ id }) => service.placement.serverIds.includes(id))
 				.map(({ name }) => name)
 				.join(" · ");
-			yield* runPhase(serviceId, deploymentId, "deploy", where);
+			yield* Effect.all(
+				[
+					runPhase(serviceId, deploymentId, "deploy", where),
+					receiveImage(serviceId),
+				],
+				{ concurrency: "unbounded" },
+			);
 			yield* runPhase(serviceId, deploymentId, "start", where);
 			yield* SubscriptionRef.update(state, (latest) =>
 				withService(withReplaced(latest, serviceId), serviceId, (live) => ({

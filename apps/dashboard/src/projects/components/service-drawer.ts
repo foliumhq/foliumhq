@@ -1,7 +1,11 @@
 import type { Deployment } from "@foliumhq/api/deployment";
 import { Service } from "@foliumhq/api/project";
 import { Server } from "@foliumhq/api/server";
-import { getServiceStatus, isDeploying } from "@foliumhq/api/service-status";
+import {
+	getServiceDomain,
+	getServiceStatus,
+	isDeploying,
+} from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Icon } from "@foliumhq/ui/components/icon";
@@ -255,7 +259,7 @@ const ServiceDrawerNoDeps = Html.component({
 		const lines = AsyncResult.isSuccess(h.queries.logs)
 			? h.queries.logs.value
 			: [];
-		const domain = shown.domains.find(({ status }) => status === "live");
+		const domain = getServiceDomain(shown);
 		const selected = getLoggedDeployment(
 			deployments,
 			deployment,
@@ -293,9 +297,9 @@ const ServiceDrawerNoDeps = Html.component({
 									),
 								),
 							h.div.class("drawer-actions").children(
-								domain !== undefined &&
+								domain !== null &&
 									ButtonLink(h, {
-										href: `https://${domain.name}`,
+										href: `https://${domain}`,
 										variant: "outline",
 										size: "sm",
 									})

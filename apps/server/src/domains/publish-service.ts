@@ -3,6 +3,7 @@ import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { RelayConfig, ServerConfig } from "../config";
+import { deployments } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { services } from "../db/project-tables";
 import { publishDomain } from "./publish-domain";
@@ -47,18 +48,54 @@ const addFoliumAddress = Effect.fn("addFoliumAddress")(function* (
 	});
 });
 
-export const publishService = Effect.fn("publishService")(function* (
+const publishFoliumAddress = Effect.fn("publishFoliumAddress")(function* (
 	serviceId: string,
 	serverId: string,
 ) {
 	const db = yield* Writer;
 	yield* addFoliumAddress(serviceId);
+	const unpublished = yield* db
+		.update(domains)
+		.set({ serverId, status: "issuing", error: null })
+		.where(
+			and(
+				eq(domains.serviceId, serviceId),
+				eq(domains.isFolium, true),
+				or(
+					eq(domains.status, "failed"),
+					isNull(domains.serverId),
+					ne(domains.serverId, serverId),
+				),
+			),
+		)
+		.returning();
+	for (const { id, name } of unpublished) {
+		yield* publishDomain.schedule({ domainId: id, serverId, name });
+	}
+});
+
+export const publishFirstDeploy = Effect.fn("publishFirstDeploy")(function* (
+	serviceId: string,
+	serverId: string,
+) {
+	const db = yield* Writer;
+	const live = yield* db
+		.select()
+		.from(deployments)
+		.where(
+			and(eq(deployments.serviceId, serviceId), eq(deployments.status, "live")),
+		);
+	if (live.length === 0) yield* publishFoliumAddress(serviceId, serverId);
+});
+
+export const publishService = Effect.fn("publishService")(function* (
+	serviceId: string,
+	serverId: string,
+) {
+	const db = yield* Writer;
+	yield* publishFoliumAddress(serviceId, serverId);
 	const relay = yield* RelayConfig.pipe(Effect.orDie);
 	const isRelayed = Option.isSome(relay);
-	const addresses = yield* db
-		.select()
-		.from(domains)
-		.where(eq(domains.serviceId, serviceId));
 	const isProven = and(
 		eq(domains.isDirect, false),
 		ne(domains.status, "waiting-dns"),
@@ -82,23 +119,9 @@ export const publishService = Effect.fn("publishService")(function* (
 				or(isNull(domains.serverId), ne(domains.serverId, serverId)),
 			),
 		);
-	const unpublished = yield* db
-		.update(domains)
-		.set({ serverId, status: "issuing", error: null })
-		.where(
-			and(
-				eq(domains.serviceId, serviceId),
-				eq(domains.isFolium, true),
-				or(
-					ne(domains.status, "live"),
-					isNull(domains.serverId),
-					ne(domains.serverId, serverId),
-				),
-			),
-		)
-		.returning();
-	for (const { id, name } of unpublished) {
-		yield* publishDomain.schedule({ domainId: id, serverId, name });
-	}
+	const addresses = yield* db
+		.select()
+		.from(domains)
+		.where(eq(domains.serviceId, serviceId));
 	return { hasAddress: addresses.length > 0 };
 });

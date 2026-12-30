@@ -25,6 +25,7 @@ export type StoredPhase = {
 	readonly where: string | null;
 	readonly startedAt: number | null;
 	readonly finishedAt: number | null;
+	readonly received?: Deployment["build"]["received"];
 };
 
 export const servers = snakeCase.table(

@@ -1078,6 +1078,31 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	color: #7b7b78;
 	font: 12px var(--font-mono);
 }
+.phase-progress {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	font-variant-numeric: tabular-nums;
+}
+.phase-progress progress {
+	width: 96px;
+	height: 4px;
+	overflow: hidden;
+	border: 0;
+	border-radius: 2px;
+	background: var(--input);
+	appearance: none;
+}
+.phase-progress ::-webkit-progress-bar {
+	background: var(--input);
+}
+.phase-progress ::-webkit-progress-value {
+	background: var(--warning);
+	transition: width 0.3s linear;
+}
+.phase-progress ::-moz-progress-bar {
+	background: var(--warning);
+}
 .phases :is(small, time):empty {
 	display: none;
 }
