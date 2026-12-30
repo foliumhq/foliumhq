@@ -1,31 +1,46 @@
 ---
 title: Organizations
-description: Share projects and servers with other people, and choose who manages them.
+description: Share projects and servers with teammates and control who manages them.
 ---
 
-Every project and server belongs to an organization. You get one when you sign up, and can create more. On the projects page, click the organization's name to switch, create or rename one.
+Every project and server belongs to an organization. You get one automatically when you sign up, and you can create more. On the projects page, click the organization's name to switch, create, or rename one.
 
-## Inviting someone
+## Inviting members
 
-Open the organization's menu, then **Members** and **Invite someone**. Folium makes a link for you to send. It lets one person in, and stops working after 7 days or when you cancel it.
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Open the organization's menu, then **Members** and **Invite someone**. Folium creates a one-time invite link for you to share.
+
+</Tab>
+<Tab value="CLI">
 
 ```bash
 folium members invite
 ```
 
+</Tab>
+</Tabs>
+
+Each invite link lets one person join and expires after 7 days or when you cancel it.
+
 ## Roles
 
-| Role       | Can do                                                                                            |
-| ---------- | ------------------------------------------------------------------------------------------------- |
-| **Member** | Everything with projects and servers: deploy, read variables, add and delete servers.             |
-| **Owner**  | The same, and also invite and remove people, change roles, and rename or delete the organization. |
+| Role       | Permissions                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| **Member** | Full access to projects and servers: deploy, read variables, and add or delete servers.            |
+| **Owner**  | Everything a Member can do, plus invite/remove people, change roles, and rename/delete the org.    |
 
-Taking new code from a repo also depends on the person: to add a repo, redeploy it or change its branch, you have to be able to read it on GitHub if it's private. On a self-hosted Folium, your email also has to be in [`BUILD_EMAILS`](/self-hosting#optional). Changing variables, moving a service or deleting a server builds the same commit again, and works for every member.
+Deploying new code from a repo also checks the acting user's permissions:
 
-An organization always has at least one owner. To leave when you're the only one, make someone else an owner first.
+- For a private repo, you must be able to read it on GitHub to add it, redeploy it, or change its branch.
+- On a self-hosted Folium, your email must also be listed in [`BUILD_EMAILS`](/self-hosting-config#optional).
+- Changing variables, moving a service, or deleting a server rebuilds the live commit again and works for every member.
 
-When someone leaves or is removed, they lose access right away. Their invites stop working, and so do the organization's unused server install commands. What they deployed keeps running, and a push to a repo they deployed still uses their GitHub access until someone else redeploys it.
+An organization always has at least one owner. To leave when you are the only owner, make someone else an owner first.
+
+When someone leaves or is removed, they lose access immediately. Their invite links stop working, and so do the organization's unused server install commands. Services they deployed keep running, and pushes to repos they deployed continue using their GitHub access until someone else redeploys them.
 
 ## Deleting an organization
 
-Delete its projects and servers first. A deleted server can be restored for 7 days, so also delete it for good in the **Servers** dialog.
+Delete all of the organization's projects and servers first. Because a deleted server can be restored for 7 days, delete it permanently in the **Servers** dialog before deleting the organization.

@@ -1,6 +1,6 @@
 ---
 title: Servers
-description: Machine requirements, connecting a Linux server, what Folium installs, and moving services between servers.
+description: Machine requirements, connecting a Linux server, what Folium installs, and deleting or restoring servers.
 ---
 
 ## Requirements
@@ -9,19 +9,27 @@ description: Machine requirements, connecting a Linux server, what Folium instal
 - **Init system**: `systemd` (used to run and restart `foliumd`).
 - **Privileges and tools**: `root` (or `sudo`) and `curl`.
 - **Outbound network**: HTTPS and WebSocket access to your Folium control plane, HTTPS to `https://get.docker.com` if Docker is not already installed, Docker registry access for images, and HTTPS to `https://1.1.1.1/cdn-cgi/trace` so `foliumd` can detect the server's public IPv4 address. Free Folium addresses also need outbound port `7844` (TCP and UDP) for the Cloudflare Tunnel.
-- **Inbound ports**: None required for connecting a server or serving free Folium addresses. If you attach [your own domain](/domains) to a service on that server, ports `80/tcp`, `443/tcp`, and `443/udp` must be open and unused by other software.
-
-- **For the private network between servers**: Linux 5.6 or newer, the `ip`, `bridge` and `tc` commands (the `iproute2` package). On Fedora and Rocky Linux the install script adds `tc`. Servers also need outbound UDP to each other on port `51840`.
+- **Inbound ports**: None required for connecting a server or serving free Folium addresses. If you attach [your own domain](/domains#your-own-domain) to a service on that server, ports `80/tcp`, `443/tcp`, and `443/udp` must be open and unused by other software.
+- **Private network between servers**: Linux 5.6 or newer, plus the `ip`, `bridge`, and `tc` commands (`iproute2`; the install script adds `tc` on Fedora and Rocky Linux). Servers also need outbound UDP to each other on port `51840`. See [Private networking](/networking).
 
 ## Connecting a server
 
-Creating a server through a cloud provider from Folium is not ready yet. Provision any Linux machine yourself, then connect it with the install command.
+Provisioning servers through a cloud provider from Folium is not ready yet. Create any Linux machine yourself, then connect it with the install command.
 
-On the canvas, click **Add a server** (or the server count button in the top bar) to open the **Servers** dialog and copy the install command. From the CLI:
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Click **Add a server** (or the server count button in the top bar) to open the **Servers** dialog and copy the install command.
+
+</Tab>
+<Tab value="CLI">
 
 ```bash
 folium servers add
 ```
+
+</Tab>
+</Tabs>
 
 Run the command as root on the machine. If you are not root, insert `sudo` before `sh`:
 
@@ -39,9 +47,9 @@ The server registers its hostname, hardware vendor, CPU count, and total memory,
 
 ## Naming a server
 
-A server is named after its hostname. AWS hostnames, `localhost`, and plain numbers are replaced with the host's name, like `aws` or `hetzner`, or `server` when Folium can't tell.
+A server is named after its hostname. AWS hostnames, `localhost`, and plain numbers are replaced with the host's name, like `aws` or `hetzner`, or `server` when Folium cannot tell.
 
-To rename it, click its name in the **Servers** dialog, or run:
+To rename a server, click its name in the **Servers** dialog, or run:
 
 ```bash
 folium servers rename aws tokyo-1
@@ -73,69 +81,28 @@ Once connected, `foliumd` manages these Docker resources on the machine:
 
 `foliumd` removes replaced service containers and unused `folium/*` built images automatically.
 
-## Private network between servers
-
-When a project has services on more than one server, Folium connects those servers with [WireGuard](https://www.wireguard.com), and the services reach each other at their internal address (like `api.folium.internal:3000`, or the short name `http://api:3000`). There is nothing to set up.
-
-- Traffic goes straight from one server to the other, encrypted, and never through Folium.
-- Each server makes its own private key and never sends it. Folium only passes along the public ones.
-- Only services in the same project reach each other. They can't use it to reach the servers themselves, like SSH or a database that runs outside Folium.
-- Keeping projects apart relies on trusting your servers: someone with root on a connected server could reach the services of other projects on the servers it's connected to, but not those servers themselves.
-- Folium decides which servers are in the network, so whoever controls your Folium controls that too.
-
-Both servers can keep every port closed, but each has to find the other. That works when they have a public address, share a local network, or sit behind a router that keeps port `51840` as it is. If both are behind stricter routers, they can't connect yet. To check a server, run `journalctl -u foliumd` and `ip netns exec folium wg` on it (`wg` is in the `wireguard-tools` package).
-
-## Health and offline detection
-
-`foliumd` sends the server's available memory percentage every 10 seconds over its WebSocket connection and checks its public IPv4 address every 10 minutes.
-
-If Folium receives no heartbeat from a server for 30 seconds, the server status changes to **Offline**, and the services whose only copy runs there show **Offline** instead of **Live**. Losing the connection to Folium doesn't stop the services on that machine.
-
-After 5 minutes offline, Folium deploys the server's live services again on another online server, from the same commit. It does this once for each time the server goes away, and only for services with automatic placement and no volume that stand alone. Services pinned to the server and databases wait for it to come back. So does a service that uses another service's values, or whose values another service uses, because Folium keeps them on the same server. A deployment still in progress moves the same way, or waits for an eligible server to come **Online**.
-
-## Placement and moving a service
-
-Each service runs as one container on one server at a time.
-
-By default, placement is **Automatic**:
-
-- A new service deploys to the online server with the highest percentage of free memory. A new database goes next to the project's other services.
-- An app that uses a database, or another app's private address, runs [on the same server](/variables#servers).
-- On redeploy, the service stays on its current server if that server is online. If it is offline and the service has no volume and uses no database there, Folium moves it to the online server with the most free memory.
-
-To pin a service to a specific server or return it to automatic placement:
-
-- **Canvas**: Click the server button at the bottom of the service card, then select **Automatic** or pick a server.
-- **CLI**: Run `folium move`:
-
-```bash
-folium move api tokyo-1
-```
-
-Leave out the server name to switch back to automatic placement:
-
-```bash
-folium move api
-```
-
-Moving a service starts a new deployment on the target server. A repo service is built again from the commit that is live. Automatic services that use it follow it. If the service has a domain, the old server keeps serving traffic until the domain switches over:
-
-- Free Folium addresses retire the old deployment 6 minutes after the address is live on the new server.
-- Custom domains reset to **Waiting for DNS** with the new server's IP, and retire the old deployment 1 hour after the domain is live on the new server.
-
-<Callout type="warn" title="Databases cannot be moved yet">
-	A database stores its data in a local Docker volume on the server where it
-	first deployed. Pinning a database to another server is rejected because its
-	data would stay behind on the original machine.
-</Callout>
-
-## Deleting a server
+## Deleting and restoring a server
 
 In the **Servers** dialog, click the bin next to a server, or run `folium servers delete`. Folium shows what runs on it first:
 
-- **Apps and images** stop, then start on another online server, or wait until there is one. An app from a repo is built again first, so it's down until that finishes.
-- **Databases** are deleted with the server, because their data is only there. An app that uses one stops until you restore it.
+- **Apps and images** stop, then start on another online server, or wait until one is online. An app from a repo is built again first, so it is down until that finishes.
+- **Databases** are deleted with the server, because their data lives only there. Any app that uses one stops until you restore it.
 
-The server stops running your services, and its volumes stay on its disk. For 7 days you can restore it, with its databases, from the same dialog or with `folium servers restore`. After that, Folium forgets it and can no longer remove what is on the machine.
+The server stops running your services, and its volumes stay on disk. For 7 days you can restore it—with its databases—from the same dialog or with `folium servers restore`. After 7 days, Folium forgets it and can no longer clean up what is on the machine.
 
-To connect the machine again, run a new install command on it. Within the 7 days it comes back as the same server, with its databases. Later, it's a new server.
+To connect the machine again, run a new install command on it. Within the 7 days it comes back as the same server with its databases; later, it registers as a new server.
+
+## Next steps
+
+<Cards>
+	<Card
+		title="Placement and failover"
+		href="/placement"
+		description="Automatic placement, pinning services, moving between servers, and offline failover."
+	/>
+	<Card
+		title="Private networking"
+		href="/networking"
+		description="How servers form an encrypted WireGuard mesh automatically."
+	/>
+</Cards>
