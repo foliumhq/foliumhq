@@ -84,6 +84,8 @@ function liveService(
 			error: null,
 			createdAt: deployedAt,
 		},
+		hosting: null,
+		restartsToMove: false,
 		isServing: true,
 		isServerOffline: false,
 		previewUrl: null,

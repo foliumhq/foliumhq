@@ -497,7 +497,8 @@ a.organization:hover {
 .service-card:is(
 	[data-status="build"],
 	[data-status="deploy"],
-	[data-status="start"]
+	[data-status="start"],
+	[data-status="moving"]
 ) {
 	border-color: #e3bb82;
 }
@@ -566,7 +567,8 @@ a.organization:hover {
 .service-card:is(
 		[data-status="build"],
 		[data-status="deploy"],
-		[data-status="start"]
+		[data-status="start"],
+		[data-status="moving"]
 	)
 	.card-steps {
 	gap: 4px;
@@ -574,7 +576,8 @@ a.organization:hover {
 .service-card:is(
 		[data-status="build"],
 		[data-status="deploy"],
-		[data-status="start"]
+		[data-status="start"],
+		[data-status="moving"]
 	)
 	.card-steps
 	i {
@@ -622,6 +625,16 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 }
 .placement.needed {
 	color: var(--warning);
+}
+
+.host-logo {
+	flex-shrink: 0;
+	fill: currentColor;
+}
+.placement .host-logo {
+	width: 12px;
+	height: 12px;
+	color: var(--foreground);
 }
 
 .card-menu {
@@ -1093,6 +1106,15 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	overflow: auto;
 	border-left: 1px solid var(--rule);
 }
+.database-place {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 12px 28px;
+	padding: 16px 22px;
+}
+.database-place dt {
+	color: var(--muted-foreground);
+}
 .log {
 	display: flex;
 	flex: 1;
@@ -1252,6 +1274,48 @@ button.dialog-row:disabled {
 }
 .dialog-list + .dialog-text {
 	margin-top: 14px;
+}
+.move-online {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	margin-bottom: 14px;
+	font-weight: 500;
+}
+.move-online i {
+	translate: 0 -2px;
+}
+.move-effects {
+	display: grid;
+	grid-template-columns: 128px minmax(0, 1fr);
+	margin-bottom: 14px;
+	border-block: 1px solid var(--rule);
+}
+.move-effects :is(dt, dd) {
+	padding-block: 10px;
+}
+.move-effects :is(dt, dd):nth-of-type(n + 2) {
+	border-top: 1px solid var(--rule);
+}
+.move-effects dt {
+	color: var(--muted-foreground);
+	font-size: 13px;
+}
+.move-effects dd {
+	display: grid;
+	gap: 4px;
+}
+@media (max-width: 480px) {
+	.move-effects {
+		grid-template-columns: 1fr;
+	}
+	.move-effects dt {
+		padding-bottom: 0;
+	}
+	.move-effects dd:nth-of-type(n) {
+		padding-top: 2px;
+		border-top: 0;
+	}
 }
 .dialog-rename {
 	flex-shrink: 0;

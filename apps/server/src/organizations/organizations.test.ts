@@ -13,6 +13,7 @@ import { buildImage } from "../builds/build-image";
 import { registerServer } from "../daemon/register-server";
 import { users } from "../db/auth-tables";
 import { Database } from "../db/database";
+import { createHostedDatabase } from "../hosting/create-hosted-database";
 import { ProjectsLive } from "../projects/projects-live";
 import { readRepo } from "../repos/read-repo";
 import { checkHostname } from "../servers/check-hostname";
@@ -44,6 +45,10 @@ const Workers = Layer.mergeAll(
 		onFailure: () => Effect.void,
 	}),
 	readRepo.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	createHostedDatabase.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),

@@ -78,6 +78,12 @@ fn remove_secrets(mut desired: ProtocolDesired) -> ProtocolDesired {
     for workload in &mut desired.workloads {
         workload.environment.clear();
         workload.command = None;
+        if let Some(gateway) = &mut workload.gateway {
+            gateway.environment.clear();
+        }
+    }
+    for job in desired.jobs.iter_mut().flatten() {
+        job.environment.clear();
     }
     desired
 }

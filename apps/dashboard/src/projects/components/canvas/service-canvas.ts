@@ -1,4 +1,5 @@
-import type { Project, Service } from "@foliumhq/api/project";
+import type { DatabaseHost } from "@foliumhq/api/hosting";
+import type { HostOffer, Project, Service } from "@foliumhq/api/project";
 import type { Server } from "@foliumhq/api/server";
 import type { FlowArgs } from "@foliumhq/ui/flow/attach-flow";
 import { FlowPane, FlowViewport } from "@foliumhq/ui/flow/flow";
@@ -8,6 +9,7 @@ import { Mount } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
 import type { ServerWait } from "#servers/get-server-wait";
 import type { CanvasCard, Screen } from "./canvas-layout";
+import { PlaceMenu } from "./place-menu";
 import { ServerMenu } from "./server-menu";
 import { ServiceCard } from "./service-card";
 import { ServiceWires } from "./service-wires";
@@ -18,6 +20,7 @@ export type ServiceCanvasProps<M> = {
 	project: Project;
 	servers: ReadonlyArray<Server>;
 	serverWaits: ReadonlyMap<string, ServerWait>;
+	offers: ReadonlyArray<HostOffer>;
 	cards: ReadonlyMap<string, FlowNode>;
 	screen: Screen | null;
 	interaction: FlowArgs["interaction"];
@@ -31,6 +34,7 @@ export type ServiceCanvasProps<M> = {
 	onPressAutomatic: M;
 	onPressServer: (serverId: string) => M;
 	onPressAddServer: M;
+	onPressHost: (host: DatabaseHost) => M;
 	onPressBackground: M;
 	onZoomIn: M;
 	onZoomOut: M;
@@ -47,12 +51,24 @@ function getServerNames(
 		.join(" · ");
 }
 
+function findOffers(
+	{ source, hosting, isServing }: Service,
+	offers: ReadonlyArray<HostOffer>,
+) {
+	const canMove =
+		isServing && (hosting === null || hosting.status === "failed");
+	return source._tag === "Database" && canMove
+		? offers.filter(({ engine }) => engine === source.engine)
+		: [];
+}
+
 export function ServiceCanvas<M>(
 	h: Html.H<M>,
 	{
 		project,
 		servers,
 		serverWaits,
+		offers,
 		cards,
 		screen,
 		interaction,
@@ -66,6 +82,7 @@ export function ServiceCanvas<M>(
 		onPressAutomatic,
 		onPressServer,
 		onPressAddServer,
+		onPressHost,
 		onPressBackground,
 		onZoomIn,
 		onZoomOut,
@@ -100,6 +117,9 @@ export function ServiceCanvas<M>(
 					node,
 					servers: getServerNames(service, servers),
 					serverWait: serverWaits.get(service.id) ?? null,
+					canMove:
+						service.kind !== "database" ||
+						findOffers(service, offers).length > 0,
 					isSelected: service.id === selectedServiceId,
 					isMenuOpen: service.id === menuServiceId,
 					onPress: onPressCard(service.id),
@@ -109,6 +129,19 @@ export function ServiceCanvas<M>(
 		}),
 		menuService !== undefined &&
 			menuNode !== undefined &&
+			menuService.kind === "database" &&
+			PlaceMenu(h, {
+				service: menuService,
+				node: menuNode,
+				isAbove: hasRoomAbove && menuNode.y === lastRow,
+				servers: getServerNames(menuService, servers),
+				offers: findOffers(menuService, offers),
+				onPressCurrent: onPressServers(menuService.id),
+				onPressHost,
+			}),
+		menuService !== undefined &&
+			menuNode !== undefined &&
+			menuService.kind !== "database" &&
 			ServerMenu(h, {
 				service: menuService,
 				node: menuNode,

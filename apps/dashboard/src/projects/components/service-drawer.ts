@@ -1,7 +1,13 @@
 import type { Deployment } from "@foliumhq/api/deployment";
+import { databaseHostNames } from "@foliumhq/api/hosting";
 import { Service } from "@foliumhq/api/project";
 import { Server } from "@foliumhq/api/server";
-import { getServiceStatus, isDeploying } from "@foliumhq/api/service-status";
+import {
+	getMoveLabel,
+	getServiceStatus,
+	isDeploying,
+	isHosted,
+} from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Icon } from "@foliumhq/ui/components/icon";
@@ -20,12 +26,15 @@ import { WatchDeployments } from "#deployments/queries/watch-deployments";
 import { Domains } from "#domains/components/domains";
 import { ServerPicker } from "#servers/components/server-picker";
 import { getServerWait } from "#servers/get-server-wait";
+import { CancelMove } from "../commands/cancel-move";
 import { serviceIcons } from "./canvas/service-icons";
+import { DatabasePlace } from "./database-place";
 import { RawVariables } from "./raw-variables";
 import { SettingsForm } from "./settings-form";
 import { Variables } from "./variables";
 
 const DrawerTab = Schema.Literals([
+	"database",
 	"deployments",
 	"logs",
 	"variables",
@@ -37,6 +46,7 @@ type DrawerTab = typeof DrawerTab.Type;
 const DrawerTabs = makeTabs({ value: DrawerTab });
 
 const tabLabels: Record<DrawerTab, string> = {
+	database: "Database",
 	deployments: "Deployments",
 	logs: "Logs",
 	variables: "Variables",
@@ -52,6 +62,7 @@ const ServiceDrawerMessage = UiSchema.TaggedEnum({
 	ClickedRedeploy: { serviceId: Schema.String },
 	ClickedDelete: { serviceId: Schema.String },
 	ClickedCancel: { deploymentId: Schema.String },
+	ClickedCancelMove: { serviceId: Schema.String },
 	ClickedRawEditor: {},
 });
 
@@ -71,7 +82,9 @@ function getShown(
 	);
 }
 
-function getTabs({ kind, port }: Service): ReadonlyArray<DrawerTab> {
+function getTabs(service: Service): ReadonlyArray<DrawerTab> {
+	const { kind, port } = service;
+	if (isHosted(service)) return ["database", "settings"];
 	if (kind === "database") return ["deployments", "logs", "settings"];
 	return port === null
 		? ["deployments", "logs", "variables", "settings"]
@@ -85,7 +98,7 @@ function getTab(
 ) {
 	return service.id === selectedServiceId && getTabs(service).includes(tab)
 		? tab
-		: "deployments";
+		: (getTabs(service)[0] ?? "deployments");
 }
 
 function getLoggedDeployment(
@@ -171,6 +184,15 @@ const ServiceDrawerNoDeps = Html.component({
 			),
 		ClickedDelete: ($, { serviceId }) =>
 			$.emit(ServiceDrawerEvents.RequestedDelete({ serviceId })),
+		ClickedCancelMove: ($, { serviceId }) =>
+			$.run(
+				CancelMove.make({ serviceId }).pipe(
+					Command.match({
+						onSuccess: () => Component.noop,
+						onFailure: () => Component.noop,
+					}),
+				),
+			),
 		ClickedCancel: ($, { deploymentId }) =>
 			$.run(
 				CancelDeployment.make({ deploymentId }).pipe(
@@ -308,7 +330,31 @@ const ServiceDrawerNoDeps = Html.component({
 											h.span("Open site"),
 											Icon(h, { icon: ArrowUpRight }),
 										),
+								shown.hosting?.url != null &&
+									isHosted(shown) &&
+									ButtonLink(h, {
+										href: shown.hosting.url,
+										variant: "outline",
+										size: "sm",
+									})
+										.attrs({ target: "_blank", rel: "noreferrer" })
+										.children(
+											h.span(`Open ${databaseHostNames[shown.hosting.host]}`),
+											Icon(h, { icon: ArrowUpRight }),
+										),
+								getMoveLabel(shown) !== null &&
+									shown.hosting?.status !== "cancelling" &&
+									!isHosted(shown) &&
+									Button(h, {
+										variant: "outline",
+										size: "sm",
+										onPress: ServiceDrawerMessage.ClickedCancelMove({
+											serviceId: shown.id,
+										}),
+									}).children("Cancel move"),
 								!isDeploying(shown) &&
+									getMoveLabel(shown) === null &&
+									!isHosted(shown) &&
 									Button(h, {
 										variant: "outline",
 										size: "sm",
@@ -317,6 +363,7 @@ const ServiceDrawerNoDeps = Html.component({
 										}),
 									}).children("Redeploy"),
 								isDeploying(shown) &&
+									getMoveLabel(shown) === null &&
 									Button(h, {
 										variant: "ghost",
 										size: "sm",
@@ -331,31 +378,40 @@ const ServiceDrawerNoDeps = Html.component({
 							.class("drawer-body")
 							.attr("inert", isFolded ? "" : undefined)
 							.children(
-								parts.panel({ element: h.div, value: "deployments" })?.children(
-									Deployments(h, {
-										deployments,
-										selected,
-										lines,
-										serverWait,
-										picker: [
-											serverWait === "needed" &&
-												ServerPicker(h, {
-													key: "server-picker",
-													props: { organizationId },
-												}),
-										],
-										onPressDeployment: (deploymentId) =>
-											ServiceDrawerMessage.ClickedDeployment({
-												deploymentId,
-												serviceId: shown.id,
+								tabs.includes("database") &&
+									shown.hosting !== null &&
+									parts
+										.panel({ element: h.div, value: "database" })
+										?.children(DatabasePlace(h, { hosting: shown.hosting })),
+								tabs.includes("deployments") &&
+									parts
+										.panel({ element: h.div, value: "deployments" })
+										?.children(
+											Deployments(h, {
+												deployments,
+												selected,
+												lines,
+												serverWait,
+												picker: [
+													serverWait === "needed" &&
+														ServerPicker(h, {
+															key: "server-picker",
+															props: { organizationId },
+														}),
+												],
+												onPressDeployment: (deploymentId) =>
+													ServiceDrawerMessage.ClickedDeployment({
+														deploymentId,
+														serviceId: shown.id,
+													}),
 											}),
-									}),
-								),
-								parts.panel({ element: h.div, value: "logs" })?.children(
-									Log(h, {
-										lines: lines.filter(({ phase }) => phase === "start"),
-									}),
-								),
+										),
+								tabs.includes("logs") &&
+									parts.panel({ element: h.div, value: "logs" })?.children(
+										Log(h, {
+											lines: lines.filter(({ phase }) => phase === "start"),
+										}),
+									),
 								tabs.includes("variables") &&
 									parts.panel({ element: h.div, value: "variables" })?.children(
 										model.isRawEditor
@@ -376,18 +432,19 @@ const ServiceDrawerNoDeps = Html.component({
 													},
 												}),
 									),
-								parts.panel({ element: h.div, value: "settings" })?.children(
-									SettingsForm(h, {
-										key: `settings-${shown.id}`,
-										props: { service: shown },
-										onEmit: {
-											RequestedDelete: () =>
-												ServiceDrawerMessage.ClickedDelete({
-													serviceId: shown.id,
-												}),
-										},
-									}),
-								),
+								tabs.includes("settings") &&
+									parts.panel({ element: h.div, value: "settings" })?.children(
+										SettingsForm(h, {
+											key: `settings-${shown.id}`,
+											props: { service: shown },
+											onEmit: {
+												RequestedDelete: () =>
+													ServiceDrawerMessage.ClickedDelete({
+														serviceId: shown.id,
+													}),
+											},
+										}),
+									),
 								tabs.includes("domains") &&
 									parts.panel({ element: h.div, value: "domains" })?.children(
 										Domains(h, {
@@ -406,5 +463,6 @@ export const ServiceDrawer = ServiceDrawerNoDeps.pipe(
 		WatchDeployments.layer,
 		WatchDeploymentLogs.layer,
 		CancelDeployment.layer,
+		CancelMove.layer,
 	]),
 );

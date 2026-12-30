@@ -5,7 +5,8 @@ import { Unavailable } from "@foliumhq/api/unavailable";
 import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { and, asc, eq, gt, ne, sql } from "drizzle-orm";
-import { DateTime, Effect } from "effect";
+import { DateTime, Effect, Option } from "effect";
+import { ServerConfig } from "../config";
 import { imports } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { checkPerson } from "../deletion/check-person";
@@ -13,6 +14,8 @@ import { deleteServices } from "../deletion/delete-services";
 import { restoreService } from "../deletion/restore-service";
 import { placeDeployments } from "../deployments/place-deployments";
 import { redeployCurrent } from "../deployments/redeploy-current";
+import { isHosted } from "../hosting/is-hosted";
+import { cancelMove, moveDatabase } from "../hosting/move-database";
 import { addDatabase } from "./add-database";
 import { addService } from "./add-service";
 import { checkChange } from "./check-change";
@@ -111,6 +114,11 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	}) {
 		const db = yield* Writer;
 		const service = yield* findService(serviceId);
+		if (isHosted(service)) {
+			return yield* new Unavailable({
+				message: `${service.name} runs on PlanetScale. Moving it back to a server isn’t ready yet`,
+			});
+		}
 		const isSameServer =
 			serverIds.length === service.serverIds.length &&
 			serverIds.every((id) => service.serverIds.includes(id));
@@ -198,6 +206,21 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	}),
 	ConnectDatabase: ({ serviceId, databaseId }) =>
 		connectDatabase(serviceId, databaseId),
+	HostOffers: Effect.fn("HostOffers")(function* () {
+		const { planetScale } = yield* Effect.orDie(ServerConfig);
+		return Option.match(planetScale, {
+			onNone: () => [],
+			onSome: () => [
+				{
+					host: "planetscale" as const,
+					engine: "postgres" as const,
+					pricePerMonth: 5,
+				},
+			],
+		});
+	}),
+	MoveDatabase: ({ serviceId, host }) => moveDatabase(serviceId, host),
+	CancelMove: ({ serviceId }) => cancelMove(serviceId),
 	MoveService: Effect.fn("MoveService")(function* ({ serviceId, position }) {
 		const db = yield* Writer;
 		yield* findService(serviceId);
@@ -216,10 +239,16 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 				),
 			)
 			.orderBy(asc(services.purgeAt));
-		return rows.flatMap(({ purgeAt, ...service }) =>
-			purgeAt === null
+		return rows.flatMap((service) =>
+			service.purgeAt === null
 				? []
-				: [{ ...service, purgeAt: DateTime.fromDateUnsafe(purgeAt) }],
+				: [
+						{
+							...service,
+							host: isHosted(service) ? ("planetscale" as const) : null,
+							purgeAt: DateTime.fromDateUnsafe(service.purgeAt),
+						},
+					],
 		);
 	}),
 	DeleteService: Effect.fn("DeleteService")(function* ({ serviceId }) {

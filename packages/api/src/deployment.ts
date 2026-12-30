@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
 import { NotFound } from "./not-found";
+import { Unavailable } from "./unavailable";
 
 export const Phase = Schema.Struct({
 	status: Schema.Literals(["pending", "waiting", "running", "done", "failed"]),
@@ -53,7 +54,7 @@ export class DeploymentsRpc extends RpcGroup.make(
 	}),
 	Rpc.make("Redeploy", {
 		payload: { serviceId: Schema.String },
-		error: NotFound,
+		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	Rpc.make("CancelDeployment", {
 		payload: { deploymentId: Schema.String },

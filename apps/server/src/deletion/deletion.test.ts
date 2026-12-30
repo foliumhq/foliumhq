@@ -26,6 +26,7 @@ import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
 import { Cloudflare } from "../domains/cloudflare";
 import { publishDomain } from "../domains/publish-domain";
+import { createHostedDatabase } from "../hosting/create-hosted-database";
 import { ProjectsLive } from "../projects/projects-live";
 import { readRepo } from "../repos/read-repo";
 import { checkHostname } from "../servers/check-hostname";
@@ -99,6 +100,10 @@ const Workers = Layer.mergeAll(
 		onFailure: () => Effect.void,
 	}),
 	readRepo.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	createHostedDatabase.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),

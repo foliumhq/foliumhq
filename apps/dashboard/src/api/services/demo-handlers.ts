@@ -1,6 +1,7 @@
 import type { Deployment, LogLine, Phase } from "@foliumhq/api/deployment";
 import type { Domain } from "@foliumhq/api/domain";
 import { FoliumRpc } from "@foliumhq/api/folium-rpc";
+import type { DatabaseHost } from "@foliumhq/api/hosting";
 import { NotFound } from "@foliumhq/api/not-found";
 import type {
 	DatabaseEngine,
@@ -9,6 +10,7 @@ import type {
 	Service,
 } from "@foliumhq/api/project";
 import type { Server } from "@foliumhq/api/server";
+import { isHosted } from "@foliumhq/api/service-status";
 import { summarizeProject } from "@foliumhq/api/summarize-project";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import {
@@ -482,6 +484,8 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								domains: [],
 								internalAddress: null,
 								deployment: null,
+								hosting: null,
+								restartsToMove: false,
 								isServing: false,
 								isServerOffline: false,
 								previewUrl: null,
@@ -615,6 +619,45 @@ export const DemoHandlers = FoliumRpc.toLayer(
 		});
 
 		const inSevenDays = Effect.map(DateTime.now, DateTime.add({ days: 7 }));
+
+		const moveDatabase = Effect.fnUntraced(function* (
+			serviceId: string,
+			host: DatabaseHost,
+		) {
+			const { service, project } = yield* findService(serviceId);
+			const [oldServerId = null] = service.placement.serverIds;
+			const hosting = {
+				host,
+				database: `${project.id}-${service.name}`,
+				url: null,
+				oldServerId,
+				oldCopyUntil: null,
+				error: null,
+			};
+			for (const status of ["creating", "copying", "switching"] as const) {
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (moving) => ({
+						...moving,
+						hosting: { ...hosting, status },
+					})),
+				);
+				yield* Effect.sleep("1600 millis");
+			}
+			const oldCopyUntil = yield* inSevenDays;
+			yield* SubscriptionRef.update(state, (current) =>
+				withService(current, serviceId, (moved) => ({
+					...moved,
+					placement: { isAutomatic: true, serverIds: [] },
+					internalAddress: null,
+					hosting: { ...hosting, status: "live" as const, oldCopyUntil },
+				})),
+			);
+			const users = project.connections.filter(({ to }) => to === serviceId);
+			for (const { from } of users) {
+				const { service: user } = yield* findService(from);
+				yield* startDeployment(from, user.deployment?.commit ?? null);
+			}
+		});
 
 		const restoreServices = Effect.fnUntraced(function* (
 			serviceIds: ReadonlyArray<string>,
@@ -854,6 +897,32 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				saveVariables(serviceId, (saved) =>
 					editDemoVariables(saved, set, remove),
 				),
+			HostOffers: () =>
+				Effect.succeed([
+					{
+						host: "planetscale" as const,
+						engine: "postgres" as const,
+						pricePerMonth: 5,
+					},
+				]),
+			MoveDatabase: Effect.fnUntraced(function* ({ serviceId, host }) {
+				yield* findService(serviceId);
+				yield* FiberMap.run(
+					fibers,
+					serviceId,
+					moveDatabase(serviceId, host).pipe(Effect.ignore),
+				);
+				return { authorizeUrl: null };
+			}),
+			CancelMove: Effect.fnUntraced(function* ({ serviceId }) {
+				yield* FiberMap.remove(fibers, serviceId);
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (service) => ({
+						...service,
+						hosting: null,
+					})),
+				);
+			}),
 			MoveService: Effect.fnUntraced(function* ({ serviceId, position }) {
 				yield* findService(serviceId);
 				yield* SubscriptionRef.update(state, (current) =>
@@ -983,7 +1052,11 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				watch(({ deletedServices }) =>
 					deletedServices
 						.filter((entry) => entry.projectId === projectId)
-						.map(({ service, purgeAt }) => ({ ...service, purgeAt })),
+						.map(({ service, purgeAt }) => ({
+							...service,
+							host: isHosted(service) ? ("planetscale" as const) : null,
+							purgeAt,
+						})),
 				),
 			DeleteService: Effect.fnUntraced(function* ({ serviceId }) {
 				yield* findService(serviceId);

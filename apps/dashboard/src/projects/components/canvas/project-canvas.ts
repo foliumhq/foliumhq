@@ -1,4 +1,6 @@
+import { DatabaseHost } from "@foliumhq/api/hosting";
 import { DatabaseEngine, DeletedService } from "@foliumhq/api/project";
+import { isHosted } from "@foliumhq/api/service-status";
 import { FitFlow, ZoomFlow } from "@foliumhq/ui/flow/flow-commands";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -13,14 +15,17 @@ import { getServerWait } from "#servers/get-server-wait";
 import { WatchServers } from "#servers/queries/watch-servers";
 import { WatchSession } from "#session/queries/watch-session";
 import { AddDatabase } from "../../commands/add-database";
+import { CancelMove } from "../../commands/cancel-move";
 import { DeployRepo } from "../../commands/deploy-repo";
 import { MoveService } from "../../commands/move-service";
 import { RemoveImport } from "../../commands/remove-import";
 import { RestoreService } from "../../commands/restore-service";
 import { SetPlacement } from "../../commands/set-placement";
+import { ListHostOffers } from "../../queries/list-host-offers";
 import { WatchDeletedServices } from "../../queries/watch-deleted-services";
 import { WatchProject } from "../../queries/watch-project";
 import { DeleteServiceDialog, ServiceDeletion } from "../delete-service-dialog";
+import { DatabaseMove, MoveDatabaseDialog } from "../move-database-dialog";
 import { ProjectMenu } from "../project-menu";
 import { ServiceDrawer } from "../service-drawer";
 import { WorkspaceNotice } from "../workspace-notice";
@@ -50,6 +55,8 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	ClickedAutomatic: {},
 	ClickedServer: { serverId: Schema.String },
 	ClickedAddServer: {},
+	ClickedHost: { host: DatabaseHost },
+	RequestedCloseMove: {},
 	RequestedCloseServerDialog: {},
 	StartedRenameServer: {},
 	RequestedRenameServer: { serverId: Schema.String, name: Schema.String },
@@ -125,6 +132,7 @@ const ProjectCanvasNoDeps = Html.component({
 		menuServiceId: Schema.NullOr(Schema.String),
 		isServerDialogOpen: Schema.Boolean,
 		deletion: Schema.NullOr(ServiceDeletion),
+		move: Schema.NullOr(DatabaseMove),
 		isProjectMenuActive: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 		isPointerCoarse: Schema.Boolean,
@@ -135,6 +143,7 @@ const ProjectCanvasNoDeps = Html.component({
 	events: ProjectCanvasEvents,
 	queries: {
 		session: { query: WatchSession, args: () => ({}) },
+		offers: { query: ListHostOffers, args: () => ({}) },
 		project: {
 			query: WatchProject,
 			args: ({ props }) => ({ projectId: props.projectId }),
@@ -174,6 +183,7 @@ const ProjectCanvasNoDeps = Html.component({
 		menuServiceId: null,
 		isServerDialogOpen: false,
 		deletion: null,
+		move: null,
 		isProjectMenuActive: false,
 		error: null,
 		isPointerCoarse: false,
@@ -261,6 +271,42 @@ const ProjectCanvasNoDeps = Html.component({
 					menuServiceId: null,
 					error: null,
 				}),
+			ClickedHost: ({ host }) => {
+				if (menuService === undefined) return model;
+				const { id: serviceId, name, placement } = menuService;
+				const server = AsyncResult.isSuccess($.queries.servers)
+					? $.queries.servers.value.find(({ id }) =>
+							placement.serverIds.includes(id),
+						)
+					: undefined;
+				const offer = AsyncResult.isSuccess($.queries.offers)
+					? $.queries.offers.value.find((offer) => offer.host === host)
+					: undefined;
+				if (offer === undefined) return model;
+				const connections = AsyncResult.isSuccess($.queries.project)
+					? $.queries.project.value.connections
+					: [];
+				return $.evolve({
+					menuServiceId: null,
+					error: null,
+					move: {
+						serviceId,
+						name,
+						host,
+						server: server?.name ?? "your server",
+						pricePerMonth: offer.pricePerMonth,
+						apps: services
+							.filter(({ id }) =>
+								connections.some(
+									({ from, to }) => from === id && to === serviceId,
+								),
+							)
+							.map((app) => app.name),
+						restarts: menuService.restartsToMove,
+					},
+				});
+			},
+			RequestedCloseMove: () => $.evolve({ move: null }),
 			StartedRenameServer: () => $.evolve({ error: null }),
 			RequestedRenameServer: ({ serverId, name }) =>
 				AsyncResult.isSuccess($.queries.project)
@@ -278,10 +324,16 @@ const ProjectCanvasNoDeps = Html.component({
 				const service = services.find(({ id }) => id === serviceId);
 				if (service === undefined) return model;
 				const { id, name, kind } = service;
-				return $.evolve({ deletion: { id, name, kind, isForGood: false } });
+				const host =
+					service.hosting !== null && isHosted(service)
+						? service.hosting.host
+						: null;
+				return $.evolve({
+					deletion: { id, name, kind, host, isForGood: false },
+				});
 			},
-			ClickedPurge: ({ service: { id, name, kind } }) =>
-				$.evolve({ deletion: { id, name, kind, isForGood: true } }),
+			ClickedPurge: ({ service: { id, name, kind, host } }) =>
+				$.evolve({ deletion: { id, name, kind, host, isForGood: true } }),
 			RequestedCloseDelete: () => $.evolve({ deletion: null }),
 			ClickedRestore: ({ serviceId }) =>
 				$.evolve({ isPaletteOpen: false, search: "", error: null }).run(
@@ -343,6 +395,15 @@ const ProjectCanvasNoDeps = Html.component({
 				$.run(FitFlow.make({ ref: FlowRef }).pipe(Command.asNoop)),
 			FailedRequest: ({ reason }) => $.evolve({ error: reason }),
 			ClickedDismissNotice: () => {
+				const failedMove = services.find(
+					({ hosting }) =>
+						hosting?.status === "failed" && hosting.error !== null,
+				);
+				if (model.error === null && failedMove !== undefined) {
+					return $.run(
+						CancelMove.make({ serviceId: failedMove.id }).pipe(reportFailure),
+					);
+				}
 				const failed = imports.find(({ status }) => status === "failed");
 				if (model.error !== null || failed === undefined) {
 					return $.evolve({ error: null });
@@ -362,6 +423,7 @@ const ProjectCanvasNoDeps = Html.component({
 			props.stage !== "preview") &&
 			!model.isServerDialogOpen &&
 			model.deletion === null &&
+			model.move === null &&
 			!model.isProjectMenuActive &&
 			HtmlSubscription.shortcuts([
 				{ key: "Escape", message: ProjectCanvasMessage.PressedEscape() },
@@ -406,7 +468,15 @@ const ProjectCanvasNoDeps = Html.component({
 						getServerWait(service, service.deployment, loadedServers),
 					]),
 				);
-				const notice = model.error ?? failed?.error ?? null;
+				const failedMove = project.services.find(
+					({ hosting }) =>
+						hosting?.status === "failed" && hosting.error !== null,
+				);
+				const moveError =
+					failedMove === undefined
+						? null
+						: `${failedMove.name} didn’t move. ${failedMove.hosting?.error}`;
+				const notice = model.error ?? moveError ?? failed?.error ?? null;
 
 				return canvas.children(
 					CanvasBar(h, {
@@ -479,6 +549,9 @@ const ProjectCanvasNoDeps = Html.component({
 										project,
 										servers,
 										serverWaits,
+										offers: AsyncResult.isSuccess(h.queries.offers)
+											? h.queries.offers.value
+											: [],
 										cards: getCards(
 											project.services,
 											model.screen ?? "desktop",
@@ -502,6 +575,8 @@ const ProjectCanvasNoDeps = Html.component({
 										onPressServer: (serverId) =>
 											ProjectCanvasMessage.ClickedServer({ serverId }),
 										onPressAddServer: ProjectCanvasMessage.ClickedAddServer(),
+										onPressHost: (host) =>
+											ProjectCanvasMessage.ClickedHost({ host }),
 										onPressBackground: ProjectCanvasMessage.ClickedBackground(),
 										onZoomIn: ProjectCanvasMessage.ClickedZoomIn(),
 										onZoomOut: ProjectCanvasMessage.ClickedZoomOut(),
@@ -545,6 +620,14 @@ const ProjectCanvasNoDeps = Html.component({
 									ProjectCanvasMessage.RequestedCloseServerDialog(),
 							},
 						}),
+					model.move !== null &&
+						MoveDatabaseDialog(h, {
+							key: `move-${model.move.serviceId}`,
+							props: model.move,
+							onEmit: {
+								RequestedClose: () => ProjectCanvasMessage.RequestedCloseMove(),
+							},
+						}),
 					model.deletion !== null &&
 						DeleteServiceDialog(h, {
 							key: `delete-${model.deletion.id}`,
@@ -573,6 +656,8 @@ export const ProjectCanvas = ProjectCanvasNoDeps.pipe(
 			MoveService.layer,
 			RemoveImport.layer,
 			RestoreService.layer,
+			CancelMove.layer,
+			ListHostOffers.layer,
 			WatchDeletedServices.layer,
 			Redeploy.layer,
 			RenameServer.layer,

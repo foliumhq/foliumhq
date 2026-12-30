@@ -5,6 +5,7 @@ import {
 	type LogLine,
 } from "@foliumhq/api/deployment";
 import { NotFound } from "@foliumhq/api/not-found";
+import { Unavailable } from "@foliumhq/api/unavailable";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { and, asc, desc, eq, getTableColumns, gt } from "drizzle-orm";
@@ -12,6 +13,7 @@ import { DateTime, Effect, Option, Order, Ref, Stream } from "effect";
 import { members } from "../db/auth-tables";
 import { deploymentLogs, deployments, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
+import { isMoving } from "../hosting/is-hosted";
 import { findProject, findService } from "../projects/find-owned";
 import { AppLogs, parseTime } from "./app-logs";
 import { placeDeployments } from "./place-deployments";
@@ -53,7 +55,12 @@ export const DeploymentsLive = LiveHandlers.toLayer(DeploymentsRpc)({
 			.toSorted((a, b) => Order.flip(DateTime.Order)(a.createdAt, b.createdAt));
 	}),
 	Redeploy: Effect.fn("Redeploy")(function* ({ serviceId }) {
-		yield* findService(serviceId);
+		const { name } = yield* findService(serviceId);
+		if (yield* isMoving(serviceId)) {
+			return yield* new Unavailable({
+				message: `${name} is moving to PlanetScale. Cancel the move first`,
+			});
+		}
 		yield* startDeployment(serviceId);
 	}),
 	CancelDeployment: Effect.fn("CancelDeployment")(function* ({ deploymentId }) {

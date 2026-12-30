@@ -16,6 +16,7 @@ const statuses: Record<ServiceStatus, ProjectStatus> = {
 	build: "deploying",
 	deploy: "deploying",
 	start: "deploying",
+	moving: "live",
 	live: "live",
 	offline: "failed",
 	failed: "failed",

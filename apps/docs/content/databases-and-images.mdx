@@ -30,7 +30,7 @@ Each database mounts a named Docker volume (`folium-<serviceId>`) on the server 
 
 Databases stay private: Folium never assigns them a free address, and the canvas hides domain controls for them.
 
-Databases stay on the server that holds their volume. Moving a database to another server is not supported yet.
+Databases stay on the server that holds their volume, unless you [move them to PlanetScale](#move-postgres-to-planetscale). Moving a database to another server is not supported yet.
 
 Deleting a database stops it and keeps its volume for 7 days. Restore it in that time, from **Add** or with `folium restore`, and its data is back. After that, the volume is removed too.
 
@@ -40,6 +40,35 @@ An app that uses the database can't deploy while it's deleted, and says so. Rest
 	The volume on that server is the only copy of your data. Set up your own
 	backups, for example with `pg_dump`, before you store anything you can't lose.
 </Callout>
+
+### Move Postgres to PlanetScale
+
+Click the server name on the database's card and pick **PlanetScale**, or run:
+
+```bash
+folium move postgres planetscale
+```
+
+The first time, PlanetScale asks you to let Folium in. Folium then creates the database in your account, on the smallest size (from $5 a month, billed by PlanetScale) and in your organization's default region.
+
+Apps keep reading and saving while the data copies:
+
+1. A small proxy starts next to the database, on your server and at the same address. The database keeps running. One that was started by an older Folium restarts once first
+2. Your server copies the data and keeps sending every new change. It only opens connections to PlanetScale, so the database never opens a port
+3. When both sides match, the proxy holds new queries, lets the running ones finish, sends the last changes and continues on PlanetScale. That takes a few seconds, and open connections close once
+4. The apps that use the database redeploy with the PlanetScale address in `DATABASE_URL`
+5. The old address keeps working until nothing has used it for 15 seconds. An app with a pasted address keeps it open, so give it the [reference](/variables#reaching-a-database-or-another-service) instead
+
+You can cancel before the switch, from the database's panel. If anything fails before it, the apps stay on the old database and the canvas says why. The PlanetScale database is kept for the next try.
+
+- Changing tables fails until the move is done, so don't deploy a database migration meanwhile
+- Until the move is done, settings an app adds to its database address, such as `statement_timeout`, don't apply. An app that sets a role or an isolation level there can't connect
+- Queries take longer afterwards, because they leave your server. Pick a region close to it as your organization's default in PlanetScale
+- The old copy stays on your server for 7 days, read-only, then it's removed
+- Deleting the service in Folium doesn't delete the database on PlanetScale
+- A database can't move if it has large objects, unlogged tables, defaults set with `ALTER ROLE` or `ALTER DATABASE`, users besides `postgres`, a second database, or an extension PlanetScale doesn't have
+- Moving back to a server, and moving Redis, aren't supported yet
+- The server needs an up-to-date `foliumd`. Run the install command again to update it
 
 ### Connect an app
 

@@ -20,6 +20,7 @@ import { deployments, servers } from "../db/deploy-tables";
 import { services } from "../db/project-tables";
 import { DeploymentsLive } from "../deployments/deployments-live";
 import { pending } from "../deployments/phase";
+import { createHostedDatabase } from "../hosting/create-hosted-database";
 import { GitHub } from "../repos/github";
 import { readRepo } from "../repos/read-repo";
 import { SessionLive } from "../session/session-live";
@@ -73,6 +74,10 @@ const Workers = Layer.mergeAll(
 		]),
 	),
 	readRepo.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	createHostedDatabase.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),

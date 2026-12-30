@@ -32,7 +32,7 @@ use crate::{
     Result,
     app_logs::cut,
     folium::Folium,
-    mesh,
+    gateway, jobs, mesh,
     protocol::{
         PrivateNetwork, ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step,
         Report, Workload,
@@ -211,6 +211,8 @@ pub async fn keep_applied(
                 reports.clone(),
             );
             spawn(applying).await??;
+            jobs::remove_unwanted(&docker, &desired).await?;
+            gateway::remove_unwanted(&docker, &desired).await?;
             remove_unwanted(&docker, &latest, &desired).await?;
             remove_volumes(&docker, &latest, &reports).await
         };
@@ -624,7 +626,7 @@ async fn check_address(workload: &Workload, address: SocketAddr) -> Result<()> {
     })
 }
 
-async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {
+pub async fn read_logs(docker: &Docker, name: &str) -> Result<Vec<String>> {
     let options = LogsOptionsBuilder::new()
         .stdout(true)
         .stderr(true)

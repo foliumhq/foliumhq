@@ -174,3 +174,19 @@ test("a typed reference to another service is completed", async ({
 	await screen.getByRole("button", "Save and redeploy").tap();
 	await expect(screen.getByRole("button", "REDIS_URL")).toBeVisible();
 });
+
+test("a database moves to PlanetScale and its apps restart", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", "Where postgres runs").tap();
+	await screen.getByRole("button", /^PlanetScale/).tap();
+	await screen.getByRole("button", "Move").tap();
+	await expect(
+		screen.getByRole("button", /^postgres.*Copying the data/),
+	).toBeVisible();
+	await expect(screen.getByRole("button", /^api.*Building/)).toBeVisible();
+	await screen.getByRole("button", /^postgres.*Live/).tap();
+	await expect(screen.getByText(/^PlanetScale, as/)).toBeVisible();
+});

@@ -3,18 +3,31 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments, servers, volumeRemovals } from "../db/deploy-tables";
 import { domains, tunnels } from "../db/domain-tables";
+import { hostings } from "../db/hosting-tables";
 import { projects, services } from "../db/project-tables";
+import { findMoveJobs } from "../hosting/find-move-jobs";
+import { getGateway } from "../hosting/run-gateway";
+import { databases } from "../projects/databases";
 import { parseVariables } from "../projects/parse-variables";
 import { findMesh, toPrivateAddress } from "./find-mesh";
 import type { Workload } from "./protocol";
 import { toInternalName } from "./to-internal-name";
 
 const getCommand = ({ source, environment }: typeof services.$inferSelect) => {
+	if (source._tag !== "Database") return undefined;
+	if (source.engine === "postgres") {
+		return [
+			"postgres",
+			"-c",
+			"wal_level=logical",
+			"-c",
+			"max_slot_wal_keep_size=10GB",
+		];
+	}
 	const { REDIS_PASSWORD: password } = environment;
-	const isRedis = source._tag === "Database" && source.engine === "redis";
-	return isRedis && password !== undefined
-		? ["redis-server", "--requirepass", password]
-		: undefined;
+	return password === undefined
+		? undefined
+		: ["redis-server", "--requirepass", password];
 };
 
 const getHealthCheck = (
@@ -64,6 +77,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.from(deployments)
 		.innerJoin(services, eq(services.id, deployments.serviceId))
 		.innerJoin(projects, eq(projects.id, services.projectId))
+		.leftJoin(hostings, eq(hostings.gatewayDeploymentId, deployments.id))
 		.where(
 			and(
 				eq(deployments.serverId, serverId),
@@ -84,6 +98,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			deployments: deployment,
 			services: service,
 			projects: { privateNetwork },
+			hostings: hosting,
 		}) => {
 			const { id, image, status, privateHost, startCommand, variables } =
 				deployment;
@@ -120,7 +135,8 @@ export const findDesired = Effect.fn("findDesired")(function* (
 					addresses.filter(({ serviceId }) => serviceId === service.id),
 				),
 				environment,
-				volumePath,
+				volumePath:
+					hosting === null ? volumePath : databases.postgres.volumePath,
 				tunnelDomains: served
 					.filter(({ isFolium }) => isFolium)
 					.map((domain) => domain.name),
@@ -131,6 +147,13 @@ export const findDesired = Effect.fn("findDesired")(function* (
 					privateNetwork === null || privateHost === null
 						? null
 						: toPrivateAddress(privateNetwork, privateHost),
+				gateway:
+					hosting === null || hosting.gatewayPassword === null
+						? undefined
+						: getGateway(
+								hosting.gatewayPassword,
+								service.environment.POSTGRES_PASSWORD ?? "",
+							),
 			};
 			return [workload];
 		},
@@ -140,6 +163,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		workloads,
 		tunnelToken: tunnel?.token ?? null,
 		mesh: yield* findMesh(serverId),
+		jobs: yield* findMoveJobs(serverId),
 		removedVolumes: removals.map(({ serviceId }) => serviceId),
 	};
 });

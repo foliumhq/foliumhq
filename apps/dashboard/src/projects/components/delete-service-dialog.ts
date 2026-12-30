@@ -1,3 +1,4 @@
+import { DatabaseHost, databaseHostNames } from "@foliumhq/api/hosting";
 import { ServiceKind } from "@foliumhq/api/project";
 import { Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
@@ -10,8 +11,23 @@ export const ServiceDeletion = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	kind: ServiceKind,
+	host: Schema.NullOr(DatabaseHost),
 	isForGood: Schema.Boolean,
 });
+
+type ServiceDeletion = typeof ServiceDeletion.Type;
+
+function getWarning({ name, kind, host, isForGood }: ServiceDeletion) {
+	if (host !== null) {
+		return `It leaves this project, but stays on ${databaseHostNames[host]}. Delete it there too to stop paying for it.`;
+	}
+	const isDatabase = kind === "database";
+	if (isForGood) {
+		return `You won’t be able to get ${isDatabase ? `${name} and its data` : name} back.`;
+	}
+	const kept = isDatabase ? "data" : "variables and domains";
+	return `It stops now. For 7 days you can restore it from Add, with its ${kept}.`;
+}
 
 const DeleteServiceDialogMessage = UiSchema.TaggedEnum({
 	RequestedCloseDialog: {},
@@ -51,10 +67,7 @@ const DeleteServiceDialogNoDeps = Html.component({
 		FailedDelete: ($) => $.evolve({ hasFailed: true }),
 	},
 	view: (h, { hasFailed }) => {
-		const { name, kind, isForGood } = h.props;
-		const isDatabase = kind === "database";
-		const lost = isDatabase ? `${name} and its data` : name;
-		const kept = isDatabase ? "data" : "variables and domains";
+		const { name, isForGood } = h.props;
 
 		return ConfirmDialog(h, {
 			key: "delete-service",
@@ -64,15 +77,7 @@ const DeleteServiceDialogNoDeps = Html.component({
 			isRunning: h.isRunning(DeleteService) || h.isRunning(PurgeService),
 			onConfirm: DeleteServiceDialogMessage.ClickedDelete(),
 			onRequestClose: DeleteServiceDialogMessage.RequestedCloseDialog(),
-			children: [
-				h.p
-					.class("dialog-text")
-					.children(
-						isForGood
-							? `You won’t be able to get ${lost} back.`
-							: `It stops now. For 7 days you can restore it from Add, with its ${kept}.`,
-					),
-			],
+			children: [h.p.class("dialog-text").children(getWarning(h.props))],
 		});
 	},
 });

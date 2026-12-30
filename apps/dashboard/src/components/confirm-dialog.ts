@@ -7,6 +7,7 @@ export type ConfirmDialogProps<M, C> = {
 	key: string;
 	title: string;
 	action: string;
+	variant?: "default" | "destructive";
 	error: string | null;
 	isRunning: boolean;
 	onConfirm: M;
@@ -20,6 +21,7 @@ export function ConfirmDialog<M, C extends View.Children<M>>(
 		key,
 		title,
 		action,
+		variant = "destructive",
 		error,
 		isRunning,
 		onConfirm,
@@ -43,7 +45,7 @@ export function ConfirmDialog<M, C extends View.Children<M>>(
 					onPress: onRequestClose,
 				}).children("Cancel"),
 				Button(h, {
-					variant: "destructive",
+					variant,
 					size: "sm",
 					disabled: isRunning,
 					onPress: onConfirm,
