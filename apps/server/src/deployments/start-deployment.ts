@@ -3,7 +3,7 @@ import type { Deployment } from "@foliumhq/api/deployment";
 import type { ServiceSource } from "@foliumhq/api/project";
 import { Writer } from "@foliumhq/live/live";
 import { and, eq, isNull } from "drizzle-orm";
-import { Effect, Option } from "effect";
+import { Effect, Equal, Option } from "effect";
 import { buildImage } from "../builds/build-image";
 import { deployments } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
@@ -22,6 +22,7 @@ const getImage = (source: Exclude<ServiceSource, { _tag: "Repo" }>) =>
 export const startDeployment = Effect.fn("startDeployment")(function* (
 	serviceId: string,
 	commit: Deployment["commit"] = null,
+	live?: typeof deployments.$inferSelect,
 ) {
 	const db = yield* Writer;
 	yield* db
@@ -64,6 +65,26 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				serviceId,
 				startCommand,
 				image: getImage(source),
+				variables,
+				build: { ...pending, status: "done" },
+				deploy: waiting,
+				start: pending,
+			});
+			yield* placeDeployments(project.organizationId);
+			continue;
+		}
+
+		const isBuilt =
+			live !== undefined &&
+			live.startCommand === startCommand &&
+			Equal.equals(live.variables, variables);
+		if (isBuilt) {
+			yield* db.insert(deployments).values({
+				serviceId,
+				startCommand,
+				commit,
+				image: live.image,
+				port: live.port,
 				variables,
 				build: { ...pending, status: "done" },
 				deploy: waiting,
