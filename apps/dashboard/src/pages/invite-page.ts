@@ -3,6 +3,7 @@ import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
+import { OpenUrl } from "#components/open-url";
 import { AcceptInvite } from "#organizations/commands/accept-invite";
 import { GetReceivedInvite } from "#organizations/queries/get-received-invite";
 import { AppRoute } from "#routes";
@@ -12,6 +13,7 @@ const Navigation = Router.navigable(AppRoute);
 
 const InvitePageMessage = UiSchema.TaggedEnum({
 	ClickedJoin: {},
+	ClickedTryAgain: {},
 	SucceededAcceptInvite: { organizationId: Schema.String },
 	FailedAcceptInvite: { isGone: Schema.Boolean },
 });
@@ -44,6 +46,13 @@ const InvitePageNoDeps = Html.component({
 							}),
 					}),
 				),
+			),
+		ClickedTryAgain: ($) =>
+			$.run(
+				OpenUrl.make({
+					url: AppRoute.Invite.href({ params: { token: $.props.token } }),
+					target: "_self",
+				}).pipe(Command.asNoop),
 			),
 		SucceededAcceptInvite: ($, { organizationId }) =>
 			$.run(
@@ -86,6 +95,16 @@ const InvitePageNoDeps = Html.component({
 				}),
 			)
 			.onErrorTag("NotFound", () => gone)
+			.onFailure(() =>
+				h.main.class("sign-in").children(
+					logo,
+					h.h1("Couldn’t reach Folium"),
+					Button(h, {
+						class: "w-full",
+						onPress: InvitePageMessage.ClickedTryAgain(),
+					}).children("Try again"),
+				),
+			)
 			.onSuccess(({ organization, inviter }) =>
 				h.main.class("sign-in").children(
 					logo,

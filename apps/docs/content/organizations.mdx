@@ -20,6 +20,8 @@ folium members invite
 | **Member** | Everything with projects and servers: deploy, read variables, add and delete servers.             |
 | **Owner**  | The same, and also invite and remove people, change roles, and rename or delete the organization. |
 
+Taking new code from a repo also depends on the person: to add a repo, redeploy it or change its branch, you have to be able to read it on GitHub if it's private. On a self-hosted Folium, your email also has to be in [`BUILD_EMAILS`](/self-hosting#optional). Changing variables, moving a service or deleting a server builds the same commit again, and works for every member.
+
 An organization always has at least one owner. To leave when you're the only one, make someone else an owner first.
 
 When someone leaves or is removed, they lose access right away. Their invites stop working, and so do the organization's unused server install commands. What they deployed keeps running, and a push to a repo they deployed still uses their GitHub access until someone else redeploys it.

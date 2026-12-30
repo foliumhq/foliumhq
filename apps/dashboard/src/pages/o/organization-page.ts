@@ -6,7 +6,10 @@ import { Command, Component, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
 import { Plus, Search } from "lucide";
-import { SaveLastOrganization } from "#organizations/commands/last-organization";
+import {
+	ReadLastOrganization,
+	SaveLastOrganization,
+} from "#organizations/commands/last-organization";
 import { OrganizationMenu } from "#organizations/components/organization-menu";
 import { findProjects } from "#projects/components/find-projects";
 import { ProjectTile } from "#projects/components/project-tile";
@@ -26,6 +29,7 @@ const Navigation = Router.navigable(AppRoute);
 
 const OrganizationPageMessage = UiSchema.TaggedEnum({
 	ChangedSession: {},
+	CompletedReadLastOrganization: { lastId: Schema.NullOr(Schema.String) },
 	UpdatedSearch: { search: Schema.String },
 	ClickedServers: {},
 	RequestedCloseServers: {},
@@ -42,7 +46,7 @@ const OrganizationPageNoDeps = Html.component({
 	name: "OrganizationPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
-		wasMember: Schema.Boolean,
+		isStranger: Schema.Boolean,
 		search: Schema.String,
 		isServersOpen: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
@@ -65,7 +69,7 @@ const OrganizationPageNoDeps = Html.component({
 	},
 }).make({
 	init: () => ({
-		wasMember: false,
+		isStranger: false,
 		search: "",
 		isServersOpen: false,
 		error: null,
@@ -77,17 +81,26 @@ const OrganizationPageNoDeps = Html.component({
 			const isMember = session.value.organizations.some(
 				({ id }) => id === $.props.id,
 			);
-			if (isMember) {
-				return $.evolve({ wasMember: true }).run(
-					SaveLastOrganization.make({ organizationId: $.props.id }).pipe(
-						Command.asNoop,
-					),
-				);
-			}
-			return $.model.wasMember
-				? $.run(Navigation.App.replace().pipe(Command.asNoop))
-				: $.model;
+			return isMember
+				? $.run(
+						SaveLastOrganization.make({ organizationId: $.props.id }).pipe(
+							Command.asNoop,
+						),
+					)
+				: $.run(
+						ReadLastOrganization.make({}).pipe(
+							Command.map((lastId) =>
+								OrganizationPageMessage.CompletedReadLastOrganization({
+									lastId,
+								}),
+							),
+						),
+					);
 		},
+		CompletedReadLastOrganization: ($, { lastId }) =>
+			lastId === $.props.id
+				? $.run(Navigation.App.replace().pipe(Command.asNoop))
+				: $.evolve({ isStranger: true }),
 		UpdatedSearch: ($, { search }) => $.evolve({ search }),
 		ClickedServers: ($) => $.evolve({ isServersOpen: true, error: null }),
 		RequestedCloseServers: ($) => $.evolve({ isServersOpen: false }),
@@ -121,7 +134,7 @@ const OrganizationPageNoDeps = Html.component({
 		Head.title("Projects | Folium"),
 		HtmlHead.meta({ name: "robots", content: "noindex" }),
 	],
-	view: (h, { wasMember, search, isServersOpen, error }) => {
+	view: (h, { isStranger, search, isServersOpen, error }) => {
 		const organizationId = h.props.id;
 		const organization = AsyncResult.isSuccess(h.queries.session)
 			? h.queries.session.value.organizations.find(
@@ -134,9 +147,9 @@ const OrganizationPageNoDeps = Html.component({
 
 		return AsyncResult.builder(h.queries.projects)
 			.onErrorTag("NotFound", () =>
-				wasMember
-					? h.main.attr("aria-busy", "true")
-					: NotFoundPage(h, { key: "missing" }),
+				isStranger
+					? NotFoundPage(h, { key: "missing" })
+					: h.main.attr("aria-busy", "true"),
 			)
 			.onErrorTag("Unauthorized", () =>
 				SignIn(h, {

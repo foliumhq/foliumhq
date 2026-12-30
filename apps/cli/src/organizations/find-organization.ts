@@ -1,6 +1,7 @@
 import { Effect, Option } from "effect";
 import { Flag } from "effect/cli";
 import { CliFailure } from "../cli-failure";
+import { findOne } from "../find-one";
 import { Folium, readNow } from "../folium";
 import { openProject } from "../projects/open-project";
 
@@ -17,33 +18,45 @@ export const findOrganization = Effect.fn("findOrganization")(function* (
 ) {
 	const folium = yield* Folium;
 	const { organizations } = yield* readNow(folium.Session({}));
-	const matches = Option.match(wanted, {
-		onNone: () => organizations,
-		onSome: (organization) =>
-			organizations.filter(
-				({ id, name }) => id === organization || name === organization,
-			),
-	});
-	const [match, ...others] = matches;
-	if (match === undefined || others.length > 0) {
+	const next = ["folium organizations list"];
+	if (Option.isSome(wanted)) {
+		return yield* findOne(
+			organizations,
+			wanted.value,
+			new CliFailure({
+				code: "not_found",
+				message: `You’re not in an organization called ${wanted.value}`,
+				next,
+			}),
+		);
+	}
+	const [only, ...others] = organizations;
+	if (only === undefined || others.length > 0) {
 		const choices = organizations.map(({ id, name }) => `${name} (${id})`);
 		return yield* new CliFailure({
-			code: match === undefined ? "not_found" : "bad_usage",
+			code: "bad_usage",
 			message: `Pick an organization with --organization: ${choices.join(", ")}`,
-			next: ["folium organizations list"],
+			next,
 		});
 	}
-	return match;
+	return only;
 });
 
 export const findOrganizationId = Effect.fn("findOrganizationId")(function* (
 	organization: Option.Option<string>,
 	project: Option.Option<string>,
 ) {
-	if (Option.isNone(organization) && Option.isSome(project)) {
-		const { organizationId } = yield* openProject(project);
-		return organizationId;
+	if (Option.isNone(project)) {
+		const { id } = yield* findOrganization(organization);
+		return id;
 	}
-	const { id } = yield* findOrganization(organization);
-	return id;
+	const { name, organizationId } = yield* openProject(project);
+	if (Option.isNone(organization)) return organizationId;
+	const chosen = yield* findOrganization(organization);
+	if (chosen.id === organizationId) return organizationId;
+	return yield* new CliFailure({
+		code: "bad_usage",
+		message: `${name} isn’t in ${chosen.name}. Use only --project or --organization`,
+		next: ["folium projects list"],
+	});
 });
