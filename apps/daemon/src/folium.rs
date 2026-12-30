@@ -88,11 +88,11 @@ impl Image {
             let (mut body, _) = self.request(first + piece.len() as u64, last)?;
             let mut body = body.as_reader();
             loop {
+                let earlier = piece.len();
+                let read = body.by_ref().take(READ_SIZE).read_to_end(&mut piece);
                 let Some(received) = received.upgrade() else {
                     return Ok(());
                 };
-                let earlier = piece.len();
-                let read = body.by_ref().take(READ_SIZE).read_to_end(&mut piece);
                 if piece.len() > earlier {
                     *arrived_at = Instant::now();
                     received.fetch_add((piece.len() - earlier) as u64, Ordering::Relaxed);
