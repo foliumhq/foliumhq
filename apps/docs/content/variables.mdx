@@ -112,4 +112,10 @@ Variables stay out of the image. A `Dockerfile` reads them as [build secrets](ht
 RUN --mount=type=secret,id=NPM_TOKEN,env=NPM_TOKEN npm ci
 ```
 
+A build that reads a `.env` file gets every variable in one secret called `env`:
+
+```dockerfile
+RUN --mount=type=secret,id=env,target=.env npm run build
+```
+
 Names starting with `NEXT_PUBLIC_`, `NUXT_PUBLIC_`, `PUBLIC_`, `REACT_APP_` or `VITE_` also work as `ARG`, because their values are public anyway.

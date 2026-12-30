@@ -42,7 +42,7 @@ for variable in $(compgen -e VARIABLE_ || true); do
 	esac
 done
 if [ -f Dockerfile ] && [ -z "$BUILD_COMMAND$START_COMMAND" ]; then
-	build "\${secrets[@]}" "\${public[@]}"
+	build --secret id=env,env=ENV_FILE "\${secrets[@]}" "\${public[@]}"
 else
 	add() {
 		export "$1=$2"

@@ -23,6 +23,7 @@ import {
 	type HttpClientResponse,
 } from "effect/http";
 import { ServerConfig } from "../config";
+import { writeVariables } from "../projects/write-variables";
 import type { BuildPlan } from "../repos/app";
 import { buildScript, IMAGE_PORT } from "./build-script";
 
@@ -132,6 +133,7 @@ const make = Effect.gen(function* () {
 			detached: true,
 			env: {
 				...buildVariables,
+				ENV_FILE: writeVariables(variables),
 				REPO: repo,
 				SHA: sha,
 				CLONE_TOKEN: Option.match(cloneToken, {
