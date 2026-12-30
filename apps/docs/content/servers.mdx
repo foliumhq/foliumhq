@@ -34,7 +34,7 @@ Run it as root on the machine (add `sudo` before `sh` if needed):
 curl -fsSL https://app.foliumhq.com/install | sudo sh -s -- <token>
 ```
 
-Each token works once, expires after 24 hours, and stops working if a member leaves the [organization](/organizations). Check status with:
+Each token works once, expires after 24 hours, and stops working if a member leaves the [organization](/organizations). On hosted Folium, how many servers you can connect depends on your [plan](/organizations#plans) (re-running the install command still updates an existing server when full). Check status with:
 
 ```bash
 folium servers list
@@ -63,7 +63,7 @@ Delete a server from the **Servers** dialog or with `folium servers delete`:
 - **Apps and images** move to another online server (or wait until one is online).
 - **Databases** stop and are deleted with the server, since their data lives on that machine.
 
-Restore the server (and its databases) within 7 days from the **Servers** dialog, `folium servers restore`, or a new install command. After 7 days, Folium forgets the server, and its volumes stay on disk until you remove them yourself.
+Restore the server (and its databases) within 7 days from the **Servers** dialog, `folium servers restore`, or a new install command (requires room on your [plan](/organizations#plans)). After 7 days, Folium forgets the server, and its volumes stay on disk until you remove them yourself.
 
 ## Next steps
 
