@@ -16,13 +16,13 @@ description: Core concepts, how deploys work, and what keeps running if Folium i
 
 - **GitHub repos**: built on push and deployed to your server with zero downtime.
 - **Databases and Docker images**: pulled and started directly on your server.
-- **Private by default**: services in the same project reach each other at `<service>.folium.internal` (including [across servers](/networking#private-network-between-servers)) and stay private from the internet unless they have a domain.
+- **Private by default**: services in the same project reach each other at `<service>.folium.internal` (including [across servers](/networking#private-network-between-servers)) and stay private from the internet unless they have a [domain](/domains) or a [public port](/ports).
 
 ## If Folium goes down
 
 Your apps and databases run on your own servers, so everything stays online if Folium is unreachable:
 
-- **Public traffic**: custom domains and free Folium URLs keep serving HTTPS.
+- **Public traffic**: custom domains, free Folium URLs, and [public ports](/ports) keep working.
 - **Private networking**: services keep talking to each other, even across servers and after restarts.
 - **Recovery**: you can't trigger new deploys or edit settings while Folium is down. Once it's back, servers reconnect and in-progress deploys resume automatically.
 
