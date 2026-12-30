@@ -180,15 +180,18 @@ async fn apply_proxy(
     reports: Reports,
 ) -> Result<()> {
     let mut proxy = proxy.lock().await;
-    for _ in 0..PROXY_RETRIES {
-        let applied = proxy.apply(&docker, &latest, &reports).await;
+    for _ in 0..=PROXY_RETRIES {
+        let Err(error) = proxy.apply(&docker, &latest, &reports).await else {
+            return Ok(());
+        };
         let is_connected = desired.has_changed().is_ok();
-        if applied.is_ok() || is_connected {
-            return applied;
+        if is_connected {
+            return Err(error);
         }
+        eprintln!("Couldn’t apply the proxy while disconnected: {error}");
         sleep(Duration::from_secs(5)).await;
     }
-    proxy.apply(&docker, &latest, &reports).await
+    Err("The proxy never applied".into())
 }
 
 pub async fn keep_applied(
