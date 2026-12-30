@@ -138,7 +138,7 @@ folium cancel api
 
 ## Failures and logs
 
-Every deployment moves through three phases: **Build**, **Deploy** (transferring the image to your server), and **Start** (starting the container and checking that it answers). If a repo import gets no answer from GitHub within 2 minutes, or a **Deploy** or **Start** phase doesn't finish within an hour, it fails so you can try again.
+Every deployment moves through three phases: **Build**, **Deploy** (transferring the image to your server), and **Start** (starting the container and checking that it answers). If a repo import gets no answer from GitHub within 2 minutes, an image stops arriving at your server for a minute, or a **Deploy** or **Start** phase doesn't finish within an hour, it fails so you can try again.
 
 - **Canvas**: Click a service. **Deployments** lists its last 50 deployments, and clicking one shows its phase timings, its error and its log. **Logs** shows what the live app prints, also while a new deployment is building.
 - **CLI**: Print the latest deployment's logs. `folium deployments api` lists the older ones, and `--deployment <id>` prints one of them:

@@ -99,6 +99,11 @@ export const Report = Schema.Union([
 		step: Schema.Literals(["pulling", "starting", "live"]),
 		internalPort: Schema.optional(Schema.Int),
 	}),
+	Schema.TaggedStruct("Received", {
+		deploymentId: Schema.String,
+		megabytes: Schema.Int,
+		totalMegabytes: Schema.Int,
+	}),
 	Schema.TaggedStruct("Failed", {
 		deploymentId: Schema.String,
 		error: Schema.String,
