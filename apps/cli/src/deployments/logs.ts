@@ -1,7 +1,7 @@
 import { Effect, Option, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { CliFailure } from "../cli-failure";
-import { Folium } from "../folium";
+import { Folium, readNow } from "../folium";
 import { Output } from "../output";
 import { findService, serviceArgument } from "../projects/find-service";
 import { openProject, projectFlag } from "../projects/open-project";
@@ -31,10 +31,11 @@ export const logs = Command.make(
 	}) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const { name, deployment } = yield* findService(
-			yield* openProject(wanted),
-			service,
-		);
+		const {
+			id: serviceId,
+			name,
+			deployment,
+		} = yield* findService(yield* openProject(wanted), service);
 		if (deployment === null) {
 			return yield* new CliFailure({
 				code: "not_found",
@@ -42,9 +43,23 @@ export const logs = Command.make(
 				next: [`folium redeploy ${name}`],
 			});
 		}
+		const deploymentId = Option.getOrElse(
+			wantedDeployment,
+			() => deployment.id,
+		);
+		if (deploymentId !== deployment.id) {
+			const found = yield* readNow(folium.Deployments({ serviceId }));
+			if (!found.some(({ id }) => id === deploymentId)) {
+				return yield* new CliFailure({
+					code: "not_found",
+					message: `${deploymentId} isn’t one of ${name}’s last 50 deployments`,
+					next: [`folium deployments ${name}`],
+				});
+			}
+		}
 		yield* folium
 			.DeploymentLogs({
-				deploymentId: Option.getOrElse(wantedDeployment, () => deployment.id),
+				deploymentId,
 				isFollowing: follow,
 			})
 			.pipe(
