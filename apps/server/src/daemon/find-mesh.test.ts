@@ -6,6 +6,7 @@ import { ConfigProvider, Effect, Layer } from "effect";
 import { organizations } from "../db/auth-tables";
 import { Database } from "../db/database";
 import { deployments, servers } from "../db/deploy-tables";
+import { domains } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
 import { findDesired } from "./find-desired";
@@ -82,6 +83,18 @@ const saveProject = Effect.fn(function* (
 	}
 });
 
+const saveDomain = Effect.fn(function* (serviceId: string, name: string) {
+	const db = yield* Writer;
+	yield* db.insert(domains).values({
+		serviceId,
+		serverId: "cloud",
+		name,
+		isFolium: false,
+		status: "live",
+		pointsHere: true,
+	});
+});
+
 test(
 	"a server only learns about apps that share a project with its own",
 	() =>
@@ -92,6 +105,8 @@ test(
 			yield* live.mutation(
 				saveProject("secret", { vault: "cloud", admin: "idle" }),
 			);
+			yield* live.mutation(saveDomain("shop-api", "api.shop.com"));
+			yield* live.mutation(saveDomain("secret-vault", "vault.secret.com"));
 			for (const id of ["home", "cloud", "idle"]) {
 				yield* live.mutation(
 					saveMesh(id, {
@@ -134,6 +149,11 @@ test(
 				web: getAddress("web"),
 				"web.folium.internal": getAddress("web"),
 			});
+			const proxyAddress = cloud.mesh.networks[0]?.proxyAddress ?? "";
+			expect(proxyAddress).toStartWith("10.");
+			expect(home.mesh.domains).toEqual([
+				{ projectId: "shop", name: "api.shop.com", proxyAddress },
+			]);
 			expect(getAddress("api")).toStartWith("10.");
 			expect(getAddress("api")).not.toBe(getAddress("web"));
 		}).pipe(

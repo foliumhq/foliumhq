@@ -1,0 +1,188 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "e687d28a-2e03-4109-a07f-5fcdfb8fe7b0",
+	"prevIds": ["b5b36abb-5659-4e4a-9d40-7e6ffc0e88c1"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "private_proxies"],
+			"writes": [
+				"s|tbl|public.private_proxies",
+				"n|tbl|public.private_proxies",
+				"e|tbl|public.private_proxies",
+				"n|rel|public.private_proxies",
+				"n|type|public.private_proxies",
+				"n|rel|public.private_proxies_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "domains", "points_here"],
+			"writes": [
+				"s|col|public.domains.points_here",
+				"n|col|public.domains.points_here",
+				"e|col|public.domains.points_here"
+			],
+			"reads": ["n|tbl|public.domains", "n|sch|public"]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "private_proxies"],
+			"writes": [
+				"s|fk|public.private_proxies.private_proxies_project_id_projects_id_fkey",
+				"n|fk|public.private_proxies.private_proxies_project_id_projects_id_fkey",
+				"e|fk|public.private_proxies.private_proxies_project_id_projects_id_fkey",
+				"n|con|public.private_proxies.private_proxies_project_id_projects_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.private_proxies",
+				"n|sch|public",
+				"n|tbl|public.projects",
+				"n|sch|public",
+				"n|col|public.private_proxies.project_id",
+				"n|col|public.projects.id",
+				"e|uniqueness|public.projects.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "private_proxies"],
+			"writes": [
+				"s|fk|public.private_proxies.private_proxies_server_id_servers_id_fkey",
+				"n|fk|public.private_proxies.private_proxies_server_id_servers_id_fkey",
+				"e|fk|public.private_proxies.private_proxies_server_id_servers_id_fkey",
+				"n|con|public.private_proxies.private_proxies_server_id_servers_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.private_proxies",
+				"n|sch|public",
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.private_proxies.server_id",
+				"n|col|public.servers.id",
+				"e|uniqueness|public.servers.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "private_proxies",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "points_here",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "false",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "private_proxies",
+				"name": "project_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "private_proxies",
+				"name": "server_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "private_proxies",
+				"name": "host",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "private_proxies",
+				"name": "private_proxies_project_id_projects_id_fkey",
+				"nameExplicit": false,
+				"columns": ["project_id"],
+				"schemaTo": "public",
+				"tableTo": "projects",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "private_proxies",
+				"name": "private_proxies_server_id_servers_id_fkey",
+				"nameExplicit": false,
+				"columns": ["server_id"],
+				"schemaTo": "public",
+				"tableTo": "servers",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "private_proxies",
+				"name": "private_proxies_pkey",
+				"columns": ["project_id", "server_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		}
+	]
+}

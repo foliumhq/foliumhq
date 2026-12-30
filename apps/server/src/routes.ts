@@ -28,6 +28,7 @@ import {
 import { StuckDeployments } from "./deployments/fail-stuck";
 import { StrandedDeployments } from "./deployments/move-stranded";
 import { Cloudflare } from "./domains/cloudflare";
+import { DirectDomains } from "./domains/direct-domains";
 import { DomainChecks } from "./domains/domain-checks";
 import { DomainsLive } from "./domains/domains-live";
 import { PublishDomainLive } from "./domains/publish-domain";
@@ -91,6 +92,7 @@ export const Routes = Layer.mergeAll(
 	StrandedDeployments,
 	StuckDeployments,
 	DomainChecks,
+	DirectDomains,
 	PurgeDeleted,
 	PreviewHttp,
 	Previews,

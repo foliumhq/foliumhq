@@ -22,7 +22,7 @@ use crate::{
 
 const NETWORK: &str = "folium-proxy";
 const TUNNEL_PROXY: &str = "folium-proxy";
-const PUBLIC_PROXY: &str = "folium-public";
+pub const PUBLIC_PROXY: &str = "folium-public";
 const PROXY_IMAGE: &str = "caddy:2.11.9-alpine";
 const TUNNEL: &str = "folium-tunnel";
 const TUNNEL_IMAGE: &str = "cloudflare/cloudflared:2026.12.2";
@@ -138,6 +138,7 @@ fn host_config(binds: Option<Vec<String>>) -> HostConfig {
 
 fn proxy_container(name: &str) -> ContainerCreateBody {
     let mut host = host_config(Some(vec![format!("{name}:/data")]));
+    host.sysctls = Some(HashMap::from([("net.ipv4.ip_forward".into(), "0".into())]));
     if name == PUBLIC_PROXY {
         let publish = |container: &str, port: &str| {
             let binding = PortBinding {
@@ -183,14 +184,23 @@ async fn ensure_container(docker: &Docker, name: &str, body: ContainerCreateBody
             let mut existing = current.env.iter().flatten();
             existing.any(|other| other == variable)
         });
-        if state.running == Some(true) && current.image == body.image && has_environment {
+        let sysctls = container.host_config.and_then(|host| host.sysctls);
+        let wanted_sysctls = body
+            .host_config
+            .as_ref()
+            .and_then(|host| host.sysctls.as_ref());
+        if state.running == Some(true)
+            && current.image == body.image
+            && has_environment
+            && sysctls.as_ref() == wanted_sysctls
+        {
             return Ok(false);
         }
-        remove_container(docker, name).await?;
     }
     if let Some(image) = &body.image {
         pull(docker, image).await?;
     }
+    remove_existing(docker, name).await?;
     let options = CreateContainerOptionsBuilder::new().name(name).build();
     docker.create_container(Some(options), body).await?;
     if let Err(error) = docker.start_container(name, None).await {

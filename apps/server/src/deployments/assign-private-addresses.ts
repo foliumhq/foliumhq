@@ -2,6 +2,7 @@ import { Writer } from "@foliumhq/live/live";
 import { asc, eq, max } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments } from "../db/deploy-tables";
+import { privateProxies } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 
 const LAST_NETWORK = 1_023;
@@ -46,6 +47,7 @@ export const assignPrivateAddresses = Effect.fn("assignPrivateAddresses")(
 			.select({
 				id: deployments.id,
 				status: deployments.status,
+				serverId: deployments.serverId,
 				host: deployments.privateHost,
 			})
 			.from(deployments)
@@ -55,7 +57,11 @@ export const assignPrivateAddresses = Effect.fn("assignPrivateAddresses")(
 		const active = rows.filter(
 			({ status }) => status === "running" || status === "live",
 		);
-		const taken = active.map(({ host }) => host);
+		const proxies = yield* db
+			.select()
+			.from(privateProxies)
+			.where(eq(privateProxies.projectId, projectId));
+		const taken = [...active, ...proxies].map(({ host }) => host);
 		const lastUsed = rows.findLast(({ host }) => host !== null);
 		let last = lastUsed?.host ?? FIRST_HOST - 1;
 		for (const { id, host } of active) {
@@ -67,6 +73,16 @@ export const assignPrivateAddresses = Effect.fn("assignPrivateAddresses")(
 				.where(eq(deployments.id, id));
 			taken.push(next);
 			last = next;
+		}
+
+		const serverIds = new Set(active.flatMap(({ serverId }) => serverId ?? []));
+		for (const serverId of serverIds) {
+			const host = getNextHost(last, taken);
+			const isAssigned = proxies.some((proxy) => proxy.serverId === serverId);
+			if (isAssigned || host === undefined) continue;
+			yield* db.insert(privateProxies).values({ projectId, serverId, host });
+			taken.push(host);
+			last = host;
 		}
 	},
 );

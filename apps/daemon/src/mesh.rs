@@ -1,8 +1,10 @@
 use std::{
     collections::HashMap,
-    fs,
-    net::Ipv4Addr,
+    fs::{self, File},
+    iter::once,
+    net::{Ipv4Addr, TcpStream},
     path::{Path, PathBuf},
+    thread,
     time::Duration,
 };
 
@@ -14,19 +16,24 @@ use bollard::{
     },
     query_parameters::{EventsOptionsBuilder, ListNetworksOptionsBuilder},
 };
-use futures_util::StreamExt;
+use futures_util::{StreamExt, future::join_all};
+use nix::sched::{CloneFlags, setns};
 use tokio::{sync::watch::Receiver, task::spawn_blocking, time::sleep};
 use wireguard_control::Key;
 
 use crate::{
     Result,
-    containers::{DEPLOYMENT_LABEL, list_labels},
+    containers::{DEPLOYMENT_LABEL, get_network, list_labels},
     link,
     protocol::{Mesh, PrivateNetwork, ProtocolDesired, Workload},
+    proxy::PUBLIC_PROXY,
     register::write_private,
 };
 
 const NETWORK_LABEL: &str = "folium.private";
+const DOMAIN_MARK: &str = "# folium domain";
+
+type Host = (String, Ipv4Addr);
 
 pub struct Saved {
     pub key: Key,
@@ -114,6 +121,11 @@ async fn watch(key: &Key, desired: &mut Receiver<Option<ProtocolDesired>>) -> Re
     let mut starts = docker.events(Some(options));
     loop {
         let latest = desired.borrow_and_update().clone();
+        let domains = latest
+            .as_ref()
+            .and_then(|latest| latest.mesh.domains.as_ref());
+        let has_domains = domains.is_some_and(|domains| !domains.is_empty());
+        let wait = Duration::from_secs(if has_domains { 10 } else { 30 });
         if let Some(latest) = latest {
             apply(&docker, key, &latest).await?;
         }
@@ -122,7 +134,7 @@ async fn watch(key: &Key, desired: &mut Receiver<Option<ProtocolDesired>>) -> Re
             start = starts.next() => {
                 start.ok_or("Docker stopped reporting what starts")??;
             }
-            _ = sleep(Duration::from_secs(30)) => {}
+            _ = sleep(wait) => {}
         }
     }
 }
@@ -150,17 +162,55 @@ async fn apply(docker: &Docker, key: &Key, desired: &ProtocolDesired) -> Result<
         spawn_blocking(move || link::apply(&mesh, &key)).await??;
     }
 
-    for (id, labels) in list_labels(docker).await? {
+    let proxy_networks = connect_proxy(docker, mesh).await;
+    let containers = list_labels(docker).await?;
+    let connecting = containers.iter().map(async |(id, labels)| {
         let deployment_id = labels.get(DEPLOYMENT_LABEL);
         let mut workloads = desired.workloads.iter();
         let workload = workloads.find(|workload| Some(&workload.deployment_id) == deployment_id);
         let network = workload.and_then(|workload| find_network(mesh, workload));
         let address = workload.and_then(|workload| workload.private_address.as_ref());
-        if let Err(error) = connect(docker, &id, network, address).await {
+        let domains = workload.map(|workload| find_domains(mesh, workload, &proxy_networks));
+        let domains = domains.unwrap_or_default();
+        if let Err(error) = connect(docker, id, network, address, domains).await {
             eprintln!("Couldn’t connect {id} to the other servers: {error}");
         }
-    }
+    });
+    join_all(connecting).await;
     Ok(())
+}
+
+async fn connect_proxy(docker: &Docker, mesh: &Mesh) -> HashMap<String, EndpointSettings> {
+    if docker.inspect_container(PUBLIC_PROXY, None).await.is_err() {
+        return HashMap::new();
+    }
+    for network in &mesh.networks {
+        let Some(address) = &network.proxy_address else {
+            continue;
+        };
+        if let Err(error) = join(docker, network, PUBLIC_PROXY, address).await {
+            eprintln!("Couldn’t open domains to the other servers: {error}");
+        }
+    }
+    let networks = get_networks(docker, PUBLIC_PROXY).await;
+    networks.unwrap_or_default()
+}
+
+fn find_domains(
+    mesh: &Mesh,
+    workload: &Workload,
+    proxy_networks: &HashMap<String, EndpointSettings>,
+) -> Vec<Host> {
+    let own_proxy = proxy_networks.get(&get_network(workload));
+    let own_address = own_proxy.and_then(|endpoint| endpoint.ip_address.as_ref());
+    let domains = mesh.domains.iter().flatten();
+    domains
+        .filter(|domain| domain.project_id == workload.project_id)
+        .filter_map(|domain| {
+            let address = domain.proxy_address.as_ref().or(own_address)?;
+            Some((domain.name.clone(), address.parse().ok()?))
+        })
+        .collect()
 }
 
 async fn connect(
@@ -168,11 +218,12 @@ async fn connect(
     id: &str,
     network: Option<&PrivateNetwork>,
     address: Option<&String>,
+    domains: Vec<Host>,
 ) -> Result<()> {
     if let (Some(network), Some(address)) = (network, address) {
         join(docker, network, id, address).await?;
     }
-    write_hosts(docker, id, network, address).await
+    write_hosts(docker, id, network, address, domains).await
 }
 
 async fn remove_unwanted(docker: &Docker, mesh: &Mesh) -> Result<()> {
@@ -189,8 +240,10 @@ async fn remove_unwanted(docker: &Docker, mesh: &Mesh) -> Result<()> {
         {
             continue;
         }
-        for (id, _) in list_labels(docker).await? {
-            if !get_networks(docker, &id).await?.contains_key(&name) {
+        let apps = list_labels(docker).await?.into_iter().map(|(id, _)| id);
+        for id in apps.chain(once(PUBLIC_PROXY.into())) {
+            let networks = get_networks(docker, &id).await;
+            if !networks.is_ok_and(|networks| networks.contains_key(&name)) {
                 continue;
             }
             let request = NetworkDisconnectRequest {
@@ -282,17 +335,21 @@ async fn write_hosts(
     id: &str,
     network: Option<&PrivateNetwork>,
     own_address: Option<&String>,
+    domains: Vec<Host>,
 ) -> Result<()> {
     let container = docker.inspect_container(id, None).await?;
-    let is_running = container.state.and_then(|state| state.running) == Some(true);
-    let Some(path) = container.hosts_path.filter(|_| is_running) else {
+    let state = container.state.unwrap_or_default();
+    let is_running = state.running == Some(true);
+    let (Some(path), Some(pid)) = (container.hosts_path.filter(|_| is_running), state.pid) else {
         return Ok(());
     };
+    let domains = spawn_blocking(move || keep_reachable(pid, domains)).await??;
     let current = fs::read_to_string(&path)?;
     let is_other_app = |line: &&str| {
         let address = line.split_whitespace().next().unwrap_or_default();
         let is_private = address.parse().is_ok_and(is_private_address);
-        is_private && own_address.is_none_or(|own| own != address)
+        let is_app = is_private && own_address.is_none_or(|own| own != address);
+        is_app || line.ends_with(DOMAIN_MARK)
     };
     let mut lines: Vec<String> = current
         .lines()
@@ -300,9 +357,10 @@ async fn write_hosts(
         .map(String::from)
         .collect();
     let hosts = network.into_iter().flat_map(|network| &network.hosts);
-    let mut others: Vec<String> = hosts
-        .map(|(name, address)| format!("{address}\t{name}"))
-        .collect();
+    let apps = hosts.map(|(name, address)| format!("{address}\t{name}"));
+    let domains = domains.iter();
+    let domains = domains.map(|(name, address)| format!("{address}\t{name}\t{DOMAIN_MARK}"));
+    let mut others: Vec<String> = apps.chain(domains).collect();
     others.sort();
     lines.extend(others);
     let next = lines.join("\n") + "\n";
@@ -310,6 +368,25 @@ async fn write_hosts(
         fs::write(path, next)?;
     }
     Ok(())
+}
+
+fn keep_reachable(pid: i64, mut domains: Vec<Host>) -> Result<Vec<Host>> {
+    if domains.is_empty() {
+        return Ok(domains);
+    }
+    let checking = thread::spawn(move || -> Result<Vec<Host>> {
+        let namespace = File::open(format!("/proc/{pid}/ns/net"))?;
+        setns(namespace, CloneFlags::CLONE_NEWNET)?;
+        let mut answers: HashMap<Ipv4Addr, bool> = HashMap::new();
+        domains.retain(|(_, address)| {
+            *answers.entry(*address).or_insert_with(|| {
+                TcpStream::connect_timeout(&(*address, 443).into(), Duration::from_secs(2)).is_ok()
+            })
+        });
+        Ok(domains)
+    });
+    let checked = checking.join();
+    checked.map_err(|_| "Checking the domains crashed")?
 }
 
 fn is_private_address(address: Ipv4Addr) -> bool {

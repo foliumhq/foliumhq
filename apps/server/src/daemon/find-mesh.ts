@@ -1,7 +1,8 @@
 import { Reader } from "@foliumhq/live/live";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { deployments, servers } from "../db/deploy-tables";
+import { domains, privateProxies } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { toInternalName } from "./to-internal-name";
 
@@ -51,6 +52,33 @@ export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 		)
 		.orderBy(asc(deployments.createdAt));
 
+	const directDomains = yield* db
+		.select({
+			name: domains.name,
+			serverId: domains.serverId,
+			projectId: services.projectId,
+			proxyHost: privateProxies.host,
+		})
+		.from(domains)
+		.innerJoin(services, eq(services.id, domains.serviceId))
+		.leftJoin(
+			privateProxies,
+			and(
+				eq(privateProxies.projectId, services.projectId),
+				eq(privateProxies.serverId, domains.serverId),
+			),
+		)
+		.where(
+			and(
+				inArray(services.projectId, ownProjectIds),
+				isNull(services.purgeAt),
+				eq(domains.isFolium, false),
+				eq(domains.status, "live"),
+				eq(domains.pointsHere, true),
+			),
+		)
+		.orderBy(asc(domains.name));
+
 	const remote = rows.flatMap(({ network, host, server, ...row }) => {
 		const { meshKey } = server;
 		const isReachable = network !== null && host !== null && meshKey !== null;
@@ -82,6 +110,11 @@ export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 				({ name, status }) =>
 					status === "live" && !localNames.includes(`${projectId}/${name}`),
 			);
+			const served = directDomains.find(
+				(domain) =>
+					domain.projectId === projectId && domain.serverId === serverId,
+			);
+			const proxyHost = served?.proxyHost ?? null;
 			return [
 				projectId,
 				{
@@ -97,13 +130,31 @@ export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 							]),
 						),
 					),
+					proxyAddress:
+						proxyHost === null
+							? undefined
+							: toPrivateAddress(network, proxyHost),
 				},
 			];
 		}),
+	);
+	const privateDomains = directDomains.flatMap(
+		({ name, projectId, serverId: ownerId, proxyHost }) => {
+			const owner = remote.find(
+				(other) => other.projectId === projectId && other.server.id === ownerId,
+			);
+			const proxyAddress =
+				owner === undefined || proxyHost === null
+					? undefined
+					: toPrivateAddress(owner.network, proxyHost);
+			const isReachable = ownerId === serverId || proxyAddress !== undefined;
+			return isReachable ? [{ projectId, name, proxyAddress }] : [];
+		},
 	);
 	return {
 		address: toAddress(self?.meshNumber ?? 0),
 		peers: [...peers.values()],
 		networks: [...networks.values()],
+		domains: privateDomains,
 	};
 });

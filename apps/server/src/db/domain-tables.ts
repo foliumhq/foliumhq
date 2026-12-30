@@ -3,12 +3,14 @@ import { sql } from "drizzle-orm";
 import {
 	boolean,
 	index,
+	integer,
+	primaryKey,
 	snakeCase,
 	text,
 	timestamp,
 } from "drizzle-orm/pg-core";
 import { servers } from "./deploy-tables";
-import { services } from "./project-tables";
+import { projects, services } from "./project-tables";
 
 export const domains = snakeCase.table(
 	"domains",
@@ -23,6 +25,7 @@ export const domains = snakeCase.table(
 		name: text().notNull(),
 		isFolium: boolean().notNull(),
 		status: text().$type<Domain["status"]>().notNull(),
+		pointsHere: boolean().notNull().default(false),
 		error: text(),
 		verifiedAt: timestamp({ withTimezone: true }),
 		publishedAt: timestamp({ withTimezone: true }),
@@ -38,3 +41,17 @@ export const tunnels = snakeCase.table("tunnels", {
 	tunnelId: text().notNull(),
 	token: text().notNull(),
 });
+
+export const privateProxies = snakeCase.table(
+	"private_proxies",
+	{
+		projectId: text()
+			.notNull()
+			.references(() => projects.id, { onDelete: "cascade" }),
+		serverId: text()
+			.notNull()
+			.references(() => servers.id, { onDelete: "cascade" }),
+		host: integer().notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.projectId, table.serverId] })],
+);

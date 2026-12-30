@@ -1,11 +1,35 @@
-import { Resolver } from "node:dns/promises";
-import { Effect } from "effect";
+import { NODATA, NOTFOUND, Resolver } from "node:dns/promises";
+import { Data, Effect, Predicate } from "effect";
 
-const ask = (lookup: () => Promise<ReadonlyArray<string>>) =>
-	Effect.tryPromise(lookup).pipe(
+class LookupFailed extends Data.TaggedError("LookupFailed")<{
+	readonly cause: unknown;
+}> {}
+
+type Lookup = () => Promise<ReadonlyArray<string>>;
+
+const isEmptyAnswer = ({ cause }: LookupFailed) =>
+	Predicate.hasProperty(cause, "code") &&
+	(cause.code === NODATA || cause.code === NOTFOUND);
+
+const ask = (lookup: Lookup) =>
+	Effect.tryPromise({
+		try: lookup,
+		catch: (cause) => new LookupFailed({ cause }),
+	}).pipe(
+		Effect.catchIf(isEmptyAnswer, () =>
+			Effect.succeed<ReadonlyArray<string>>([]),
+		),
 		Effect.timeout("5 seconds"),
-		Effect.orElseSucceed((): ReadonlyArray<string> => []),
 	);
+
+const askAll = Effect.fn("askAll")(function* (lookups: ReadonlyArray<Lookup>) {
+	const [answers, [failure]] = yield* Effect.partition(lookups, ask, {
+		concurrency: "unbounded",
+	});
+	const found = answers.filter((answer) => answer.length > 0);
+	if (found.length === 0 && failure !== undefined) return yield* failure;
+	return found;
+});
 
 export const findAddresses = Effect.fn("findAddresses")(function* (
 	name: string,
@@ -13,25 +37,18 @@ export const findAddresses = Effect.fn("findAddresses")(function* (
 	const resolver = new Resolver();
 	const labels = name.split(".");
 	const zones = labels.slice(0, -1).map((_, index) => labels.slice(index));
-	const nameServers = yield* Effect.reduce(
-		zones,
-		(): ReadonlyArray<string> => [],
-		(found, zone) =>
-			found.length > 0
-				? Effect.succeed(found)
-				: ask(() => resolver.resolveNs(zone.join("."))),
+	const [nameServers = []] = yield* askAll(
+		zones.map((zone) => () => resolver.resolveNs(zone.join("."))),
 	);
-	const hosts = yield* Effect.forEach(
-		nameServers,
-		(host) => ask(() => resolver.resolve4(host)),
-		{ concurrency: "unbounded" },
+	const hosts = yield* askAll(
+		nameServers.map((host) => () => resolver.resolve4(host)),
 	);
-	if (hosts.flat().length === 0) return [];
+	if (hosts.length === 0) return [];
 
 	resolver.setServers(hosts.flat());
-	const addresses = yield* Effect.all(
-		[ask(() => resolver.resolve4(name)), ask(() => resolver.resolve6(name))],
-		{ concurrency: "unbounded" },
-	);
+	const addresses = yield* askAll([
+		() => resolver.resolve4(name),
+		() => resolver.resolve6(name),
+	]);
 	return addresses.flat();
 });
