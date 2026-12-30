@@ -1470,6 +1470,15 @@ button.dialog-row:disabled {
 	flex-shrink: 0;
 	height: 40px;
 }
+.port-fields {
+	display: flex;
+	align-items: flex-end;
+	gap: 14px;
+	width: 100%;
+}
+.port-fields .dialog-select {
+	height: 40px;
+}
 .drawer-pane textarea {
 	flex: 1;
 	padding-block: 10px;
@@ -1682,13 +1691,16 @@ button.dialog-row:disabled {
 	.drawer-tabs {
 		order: 1;
 		width: 100%;
-		margin-left: -10px;
+		margin-left: -8px;
+		overflow-x: auto;
+		scrollbar-width: none;
 	}
 	.phases li + li::before {
 		width: 14px;
 	}
 	.drawer-tabs button {
-		padding-inline: 8px;
+		flex-shrink: 0;
+		padding-inline: 6px;
 	}
 	.drawer-split {
 		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);

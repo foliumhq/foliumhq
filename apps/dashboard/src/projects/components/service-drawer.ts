@@ -22,6 +22,7 @@ import { Log } from "#deployments/components/log";
 import { WatchDeploymentLogs } from "#deployments/queries/watch-deployment-logs";
 import { WatchDeployments } from "#deployments/queries/watch-deployments";
 import { Domains } from "#domains/components/domains";
+import { Ports } from "#ports/components/ports";
 import { ServerPicker } from "#servers/components/server-picker";
 import { getServerWait } from "#servers/get-server-wait";
 import { serviceIcons } from "./canvas/service-icons";
@@ -34,6 +35,7 @@ const DrawerTab = Schema.Literals([
 	"logs",
 	"variables",
 	"domains",
+	"ports",
 	"settings",
 ]);
 type DrawerTab = typeof DrawerTab.Type;
@@ -45,6 +47,7 @@ const tabLabels: Record<DrawerTab, string> = {
 	logs: "Logs",
 	variables: "Variables",
 	domains: "Domains",
+	ports: "Ports",
 	settings: "Settings",
 };
 
@@ -78,8 +81,8 @@ function getShown(
 function getTabs({ kind, port }: Service): ReadonlyArray<DrawerTab> {
 	if (kind === "database") return ["deployments", "logs", "settings"];
 	return port === null
-		? ["deployments", "logs", "variables", "settings"]
-		: ["deployments", "logs", "variables", "domains", "settings"];
+		? ["deployments", "logs", "variables", "ports", "settings"]
+		: ["deployments", "logs", "variables", "domains", "ports", "settings"];
 }
 
 function getTab(
@@ -396,6 +399,13 @@ const ServiceDrawerNoDeps = Html.component({
 									parts.panel({ element: h.div, value: "domains" })?.children(
 										Domains(h, {
 											key: `domains-${shown.id}`,
+											props: { service: shown },
+										}),
+									),
+								tabs.includes("ports") &&
+									parts.panel({ element: h.div, value: "ports" })?.children(
+										Ports(h, {
+											key: `ports-${shown.id}`,
 											props: { service: shown },
 										}),
 									),

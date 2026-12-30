@@ -17,7 +17,7 @@ use tokio::{io::AsyncWriteExt, sync::mpsc::UnboundedSender};
 use crate::{
     Result,
     containers::{get_name, get_network, pull, remove_container},
-    protocol::{ProtocolDesired, Report, Workload},
+    protocol::{ProtocolDesired, Relay, Report, Workload},
 };
 
 const NETWORK: &str = "folium-proxy";
@@ -95,7 +95,8 @@ impl Proxy {
 
     async fn connect_relay(&mut self, docker: &Docker, desired: &ProtocolDesired) -> Result<()> {
         let relay = desired.relay.as_ref();
-        let Some(relay) = relay.filter(|relay| !relay.domains.is_empty()) else {
+        let is_used = |relay: &&Relay| !relay.domains.is_empty() || !relay.ports.is_empty();
+        let Some(relay) = relay.filter(is_used) else {
             self.applied.remove(RELAY);
             return remove_existing(docker, RELAY).await;
         };
@@ -104,25 +105,46 @@ impl Proxy {
             "serverPort": 443,
             "user": desired.server_id,
             "loginFailExit": false,
+            "udpPacketSize": 65535,
             "transport": { "tls": { "disableCustomTLSFirstByte": false } },
             "webServer": { "addr": "127.0.0.1", "port": 7400 },
         });
         ensure_network(docker, NETWORK).await?;
         let is_new = ensure_container(docker, RELAY, relay_container(&config)).await?;
-        let domains = relay.domains.iter();
-        config["proxies"] = domains
-            .map(|domain| {
-                json!({
-                    "name": domain.name,
-                    "type": "https",
-                    "localIP": PUBLIC_PROXY,
-                    "localPort": 443,
-                    "customDomains": [domain.name],
-                    "transport": { "proxyProtocolVersion": "v2" },
-                    "metadatas": { "permission": domain.permission },
-                })
+        let domains = relay.domains.iter().map(|domain| {
+            json!({
+                "name": domain.name,
+                "type": "https",
+                "localIP": PUBLIC_PROXY,
+                "localPort": 443,
+                "customDomains": [domain.name],
+                "transport": { "proxyProtocolVersion": "v2" },
+                "metadatas": { "permission": domain.permission },
             })
-            .collect();
+        });
+        let mut proxies: Vec<Value> = domains.collect();
+        for port in &relay.ports {
+            let mut workloads = desired.workloads.iter();
+            let is_owner = |workload: &&Workload| workload.deployment_id == port.deployment_id;
+            let Some(workload) = workloads.find(is_owner) else {
+                continue;
+            };
+            let (app, network) = (get_name(workload), get_network(workload));
+            ensure_network(docker, &network).await?;
+            connect(docker, RELAY, &network).await?;
+            proxies.push(json!({
+                "name": format!("{}-{}", port.protocol, port.public_port),
+                "type": port.protocol,
+                "localIP": app,
+                "localPort": port.port,
+                "remotePort": port.public_port,
+                "metadatas": {
+                    "permission": port.permission,
+                    "address": find_address(docker, &app, &network).await,
+                },
+            }));
+        }
+        config["proxies"] = proxies.into();
         if is_new || self.applied.get(RELAY) != Some(&config) {
             load(docker, RELAY, &["sh", "-c", RELAY_RELOAD], &config).await?;
             self.applied.insert(RELAY, config);
@@ -219,9 +241,13 @@ fn public_config(routes: Vec<Value>, opens_ports: bool) -> Value {
     })
 }
 
+fn without_forwarding() -> Option<HashMap<String, String>> {
+    Some(HashMap::from([("net.ipv4.ip_forward".into(), "0".into())]))
+}
+
 fn proxy_container(name: &str, opens_ports: bool) -> ContainerCreateBody {
     let mut host = host_config(Some(vec![format!("{name}:/data")]));
-    host.sysctls = Some(HashMap::from([("net.ipv4.ip_forward".into(), "0".into())]));
+    host.sysctls = without_forwarding();
     if opens_ports {
         let publish = |container: &str, port: &str| {
             let binding = PortBinding {
@@ -260,11 +286,13 @@ fn tunnel_container(token: &str) -> ContainerCreateBody {
 }
 
 fn relay_container(config: &Value) -> ContainerCreateBody {
+    let mut host = host_config(None);
+    host.sysctls = without_forwarding();
     ContainerCreateBody {
         image: Some(RELAY_IMAGE.into()),
         entrypoint: Some(vec!["sh".into(), "-c".into(), RELAY_START.into()]),
         env: Some(vec![format!("RELAY={config}")]),
-        host_config: Some(host_config(None)),
+        host_config: Some(host),
         ..Default::default()
     }
 }
@@ -325,6 +353,16 @@ async fn connect(docker: &Docker, name: &str, network: &str) -> Result<()> {
     };
     docker.connect_network(network, request).await?;
     Ok(())
+}
+
+async fn find_address(docker: &Docker, name: &str, network: &str) -> String {
+    let container = docker.inspect_container(name, None).await.ok();
+    let networks = container
+        .and_then(|container| container.network_settings)
+        .and_then(|settings| settings.networks);
+    networks
+        .and_then(|networks| networks.get(network)?.ip_address.clone())
+        .unwrap_or_default()
 }
 
 fn to_https(routes: Vec<Value>) -> Vec<Value> {

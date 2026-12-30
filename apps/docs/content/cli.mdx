@@ -122,6 +122,9 @@ folium logs api
 | `folium domains list`                      | List domains, status, and DNS records. Alias: `ls`.       |
 | `folium domains add <service> <domain>`    | Add a custom domain and print its DNS record.             |
 | `folium domains remove <domain>`           | Remove a custom domain. Alias: `rm`.                      |
+| `folium ports list`                        | List public ports and their addresses. Alias: `ls`.       |
+| `folium ports open <service> <port>`       | Open a public TCP port, or UDP with `--udp`.              |
+| `folium ports close <service> <port>`      | Close a public port (`--udp` for UDP).                    |
 | `folium servers list`                      | List servers, status, and free memory. Alias: `ls`.       |
 | `folium servers add`                       | Print a one-time server install command (24h expiry).     |
 | `folium servers rename <server> <name>`    | Rename a server.                                          |

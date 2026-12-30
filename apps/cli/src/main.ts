@@ -17,6 +17,7 @@ import { Help } from "./help";
 import { members } from "./organizations/members";
 import { organizations } from "./organizations/organizations";
 import { Json, Output } from "./output";
+import { ports } from "./ports/ports";
 import { deleteCommand } from "./projects/delete";
 import { list } from "./projects/list";
 import { projects } from "./projects/projects";
@@ -57,6 +58,7 @@ const folium = Command.make("folium").pipe(
 				env,
 				settings,
 				domains,
+				ports,
 				repos,
 				servers,
 				move,

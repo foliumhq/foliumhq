@@ -15,7 +15,7 @@ const PermissionHttp = HttpRouter.use((router) =>
 					HttpServerResponse.jsonUnsafe(
 						isAllowed
 							? { reject: false, unchange: true }
-							: { reject: true, reject_reason: "Not your domain" },
+							: { reject: true, reject_reason: "Not your address" },
 					),
 				),
 			),

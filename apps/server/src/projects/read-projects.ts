@@ -15,6 +15,7 @@ import { RelayConfig } from "../config";
 import { toInternalName } from "../daemon/to-internal-name";
 import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
+import { publicPorts } from "../db/port-tables";
 import { previews } from "../db/preview-tables";
 import { connections, type projects, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
@@ -65,6 +66,12 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.orderBy(asc(domains.createdAt));
 	const relay = yield* RelayConfig.pipe(Effect.orDie);
 	const claims = yield* findClaims(addresses.map(({ name }) => name));
+	const ports = yield* db
+		.select(getTableColumns(publicPorts))
+		.from(publicPorts)
+		.innerJoin(services, eq(services.id, publicPorts.serviceId))
+		.where(isWanted)
+		.orderBy(asc(publicPorts.createdAt));
 	const pictures = yield* db
 		.select({
 			serviceId: previews.serviceId,
@@ -132,6 +139,16 @@ export const readProjects = Effect.fn("readProjects")(function* (
 										isContested(claims, domain.name, project.organizationId),
 								}),
 							})),
+						publicPorts: Option.match(relay, {
+							onNone: () => [],
+							onSome: ({ host }) =>
+								ports
+									.filter(({ serviceId }) => serviceId === service.id)
+									.map(({ publicPort, ...port }) => ({
+										...port,
+										address: `${host}:${publicPort}`,
+									})),
+						}),
 						deployment:
 							latest.find(({ serviceId }) => serviceId === service.id) ?? null,
 						isServing: copies.length > 0,

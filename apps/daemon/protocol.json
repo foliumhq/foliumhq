@@ -215,9 +215,38 @@
 										"required": ["name", "permission"],
 										"additionalProperties": true
 									}
+								},
+								"ports": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"protocol": { "type": "string", "enum": ["tcp", "udp"] },
+											"port": {
+												"type": "integer",
+												"minimum": -9007199254740991,
+												"maximum": 9007199254740991
+											},
+											"publicPort": {
+												"type": "integer",
+												"minimum": -9007199254740991,
+												"maximum": 9007199254740991
+											},
+											"deploymentId": { "type": "string" },
+											"permission": { "type": "string" }
+										},
+										"required": [
+											"protocol",
+											"port",
+											"publicPort",
+											"deploymentId",
+											"permission"
+										],
+										"additionalProperties": true
+									}
 								}
 							},
-							"required": ["address", "domains"],
+							"required": ["address", "domains", "ports"],
 							"additionalProperties": true
 						},
 						{ "type": "null" }

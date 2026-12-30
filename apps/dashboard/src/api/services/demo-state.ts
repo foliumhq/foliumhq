@@ -72,6 +72,7 @@ function liveService(
 		settings: { startCommand: null, healthPath: null },
 		deploysOnPush: true,
 		domains: service.domains.map(liveDomain),
+		publicPorts: [],
 		internalAddress: toInternalAddress(service),
 		deployment: {
 			id: `${id}-live`,

@@ -5,6 +5,7 @@ import { Auth } from "./auth";
 import { Deployment } from "./deployment";
 import { Domain } from "./domain";
 import { NotFound } from "./not-found";
+import { PublicPort } from "./public-port";
 import { Unavailable } from "./unavailable";
 
 export const CanvasPosition = Schema.Struct({
@@ -76,6 +77,9 @@ export const Service = Schema.Struct({
 		Schema.withDecodingDefaultKey(Effect.succeed(false)),
 	),
 	domains: Schema.Array(Domain),
+	publicPorts: Schema.Array(PublicPort).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([])),
+	),
 	internalAddress: Schema.NullOr(Schema.String).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),

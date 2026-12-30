@@ -1,6 +1,8 @@
 {
 	"bindPort": 443,
 	"vhostHTTPSPort": 443,
+	"udpPacketSize": 65535,
+	"allowPorts": [{ "start": 20000, "end": 29999 }],
 	"transport": { "tls": { "force": true } },
 	"httpPlugins": [
 		{

@@ -84,6 +84,7 @@
     },
     "apps/relay": {
       "name": "relay",
+      "version": "1.0.0",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@foliumhq/api": "workspace:*",

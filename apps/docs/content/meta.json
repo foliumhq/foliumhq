@@ -15,6 +15,7 @@
 		"variables",
 		"networking",
 		"domains",
+		"ports",
 		"---Operate---",
 		"servers",
 		"placement",

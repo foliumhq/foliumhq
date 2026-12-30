@@ -87,16 +87,12 @@ Finish this right after starting—whoever opens a fresh instance first can clai
 
 ## Relay
 
-A relay lets people put their own domains on servers with no open ports. It runs on any small Linux machine with a public IPv4 address, ideally in the same region as your servers, with ports `80/tcp` and `443/tcp` open and free. It can't share a machine with Folium or anything else on those ports.
-
-Build the image from the root of the repo on that machine, then start it:
+A relay gives servers with no open ports [custom domains](/domains) and [public ports](/ports). It runs on its own small Linux machine with a public IPv4 address, ideally near your servers. Open `80/tcp`, `443/tcp`, and `20000-29999` for both TCP and UDP in its firewall.
 
 ```bash
-docker build -f apps/relay/Dockerfile -t folium-relay .
-docker run -d --name folium-relay --restart unless-stopped \
-  -p 80:80 -p 443:443 \
+docker run -d --name folium-relay --restart unless-stopped --network host \
   -e RELAY_SECRET="<output of openssl rand -hex 32>" \
-  folium-relay
+  ghcr.io/foliumhq/relay
 ```
 
 Then start Folium with `RELAY_ADDRESS` set to that machine's IP and the same `RELAY_SECRET`, and run the install command again on each server.

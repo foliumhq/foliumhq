@@ -42,6 +42,7 @@ import { GitHubHttp } from "./github/github-http";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
 import { OrganizationsLive } from "./organizations/organizations-live";
+import { PublicPortsLive } from "./ports/public-ports-live";
 import { PreviewHttp } from "./previews/preview-http";
 import { Previews } from "./previews/take-next-preview";
 import { ProjectsLive } from "./projects/projects-live";
@@ -67,6 +68,7 @@ const Rpc = RpcServer.layerHttp({
 		ServerOffersLive,
 		ReposLive,
 		DomainsLive,
+		PublicPortsLive,
 		AuthLive,
 	]),
 	Layer.provide(ReadRepoLive),
