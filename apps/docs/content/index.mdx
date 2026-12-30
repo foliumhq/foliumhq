@@ -1,60 +1,69 @@
 ---
-title: What is Folium
-description: Deploy apps, databases, and Docker images to Linux servers you already own.
+title: Introduction
+description: Deploy GitHub repositories, Postgres, Redis, and Docker images to Linux servers you already own.
 ---
 
-## How Folium works
-
-Folium has two parts: the control plane (where you manage projects from the canvas or the CLI) and `foliumd`, a small daemon you install on each of your Linux servers.
-
-When you deploy a GitHub repo, the control plane builds a container image in an isolated build VM. Your server downloads that image over an outbound WebSocket and HTTPS connection, starts the container in Docker, checks that it answers on its port, and reloads Caddy to route traffic to it.
-
-For databases and Docker images, `foliumd` pulls the image straight from the registry on your server and starts it locally.
-
-Every project gets its own Docker bridge network on the server (`folium-<projectId>`). Services in the same project reach each other at `<service>.folium.internal` (or by service name), also [between servers](/servers#private-network-between-servers), while staying private from the internet unless you give them a domain.
-
-## What keeps running if Folium is down
-
-Your apps and databases run in Docker on your own machines with the `unless-stopped` restart policy, so they keep running and serving traffic if the Folium control plane is unreachable or down.
-
-Caddy runs on your server with its last saved configuration (`--resume`). Custom domains keep serving HTTPS directly from ports 80 and 443, and sites with a free Folium address keep serving through the local `cloudflared` tunnel container.
-
-Services on different servers keep reaching each other, also after a server restarts, because each server remembers the others.
-
-While Folium is unreachable, you cannot trigger new deploys, change variables, or see updated status in the dashboard. Once Folium comes back, `foliumd` reconnects automatically every two seconds, and builds, repo imports, and domain setups that were in progress continue by themselves.
-
-## Current status
-
-Hosted Folium at `app.foliumhq.com` is in early access. Anyone can try the interactive storefront demo on `foliumhq.com`, and you can email [hello@foliumhq.com](mailto:hello@foliumhq.com) for early access to connect your own servers and build repos.
-
-You can also [self-host Folium](/self-hosting) today.
-
-These don't work yet:
-
-- Private image registries
-- Running a service on more than one server
-- Private traffic between two servers that are both behind strict routers
-- Moving or backing up a database
+Folium is a deployment platform for your own Linux servers. Connect any machine with one command, then deploy GitHub repositories, databases, and container images from a visual canvas, the CLI, or a coding agent.
 
 <Cards>
 	<Card
 		title="Quickstart"
 		href="/quickstart"
-		description="Sign in, connect a Linux server, and deploy a GitHub repo."
+		description="Sign in, connect a Linux server, and deploy your first GitHub repo."
 	/>
 	<Card
-		title="Deploying a repo"
-		href="/repos"
-		description="Framework detection, monorepos, Dockerfiles, and logs."
+		title="Use with coding agents"
+		href="/agents"
+		description="Install the agent skill, read docs as Markdown, and automate deploys in JSON."
 	/>
 	<Card
-		title="Servers"
-		href="/servers"
-		description="Machine requirements, what gets installed, and moving services."
+		title="Fundamentals"
+		href="/fundamentals"
+		description="How the control plane, foliumd daemon, and server resilience work."
 	/>
 	<Card
-		title="CLI reference"
-		href="/cli"
-		description="Install the CLI and run every action from your terminal."
+		title="Self-host Folium"
+		href="/self-hosting"
+		description="Run the open-source control plane on your own infrastructure with Docker."
 	/>
 </Cards>
+
+## What you can run
+
+| Capability                                       | What Folium handles                                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| [GitHub repositories](/repos)                    | Auto-detects frameworks, monorepos, and Dockerfiles, builds in isolated VMs, and deploys on push.  |
+| [Databases and images](/databases-and-images)    | Runs Postgres and Redis with persistent volumes, or pulls any public Docker image on your servers. |
+| [Environment variables](/variables)              | Manages `.env` variables, build secrets, and `${{service.NAME}}` references between services.      |
+| [Private networking](/networking)                | Connects services in a project at `<service>.folium.internal`, also across servers over WireGuard. |
+| [Domains and HTTPS](/domains)                    | Assigns free HTTPS addresses to web sites and manages TLS certificates for your own domains.       |
+| [Servers and placement](/servers)                | Places services on the server with the most free memory, moves them, and recovers offline hosts.   |
+| [CLI and coding agents](/cli)                    | Exposes every canvas action from the terminal with automatic single-line JSON output for agents.   |
+
+## How it works
+
+Every deploy follows the same three steps, whether you start it from the canvas, the CLI, or an agent.
+
+### 1. Connect a server
+
+Run a one-time install command on any `x86_64` Linux machine. It installs Docker if needed and starts `foliumd`, a small Rust daemon that connects outbound to Folium—no open inbound ports required.
+
+### 2. Deploy your code or database
+
+Push to GitHub and deploy a repo, add Postgres or Redis, or pull a Docker image. Repo builds run in isolated [Boat](https://boat.dev) VMs; your server downloads the image, runs a health check, and swaps containers without dropping traffic.
+
+### 3. Route and operate
+
+Services in the same project reach each other privately on `<service>.folium.internal`—even across servers. Attach a custom domain for automatic HTTPS, or move services between machines as your stack grows. Your apps keep serving on your own machines even if Folium itself goes down.
+
+See [Fundamentals](/fundamentals) for the full architecture and resilience model.
+
+## Current status
+
+Hosted Folium at [app.foliumhq.com](https://app.foliumhq.com) is in early access. You can try the interactive storefront demo on [foliumhq.com](https://foliumhq.com), write to [hello@foliumhq.com](mailto:hello@foliumhq.com) to request access, or [self-host Folium](/self-hosting) today.
+
+See [Limits and status](/limits) for current constraints and what is not supported yet.
+
+## For AI agents
+
+Every page on this site is available as Markdown—click **Copy Markdown** at the top of any page, read the index at `/llms.txt`, fetch the full documentation at `/llms-full.txt`, or install the agent skill with `folium agent install`. See [Coding agents](/agents).
