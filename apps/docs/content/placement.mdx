@@ -56,9 +56,9 @@ If Folium receives no heartbeat from a server for 30 seconds, the server status 
 
 After 5 minutes offline, Folium automatically redeploys eligible services on another online server from the same commit:
 
-| Service type                                            | Behavior after 5 minutes offline                                               |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Standalone stateless app/image (**Automatic** placement) | Redeploys once on another online server from the same commit.                 |
+| Service type                                             | Behavior after 5 minutes offline                                                |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Standalone stateless app/image (**Automatic** placement) | Redeploys once on another online server from the same commit.                   |
 | In-progress deployment (standalone, **Automatic**)       | Moves to another online server, or waits for an eligible server to come online. |
-| Pinned service                                           | Waits for its pinned server to come back online.                              |
-| Database or service sharing references with another      | Waits for the server to come back so co-located services stay together.       |
+| Pinned service                                           | Waits for its pinned server to come back online.                                |
+| Database or service sharing references with another      | Waits for the server to come back so co-located services stay together.         |

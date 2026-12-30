@@ -109,27 +109,27 @@ folium logs api
 
 ## Configure
 
-| Command                                    | What it does                                                                                        |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `folium connect <service> <database>`      | Give an app a database's address, and redeploy it.                                                  |
-| `folium env list <service>`                | List variable names, without their values. Alias: `ls`.                                             |
-| `folium env references <service>`          | List what a service can use from the others in its project.                                         |
-| `folium env set <service> <NAME=value...>` | Set one or more variables, and redeploy.                                                            |
-| `folium env remove <service> <name...>`    | Remove one or more variables, and redeploy. Alias: `rm`.                                            |
-| `folium env pull <service> [<file>]`       | Save the variables to a file, `.env` by default. `--force` replaces the file.                       |
-| `folium env push <service> <file>`         | Replace all variables with a file, and redeploy.                                                    |
+| Command                                    | What it does                                                                                         |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `folium connect <service> <database>`      | Give an app a database's address, and redeploy it.                                                   |
+| `folium env list <service>`                | List variable names, without their values. Alias: `ls`.                                              |
+| `folium env references <service>`          | List what a service can use from the others in its project.                                          |
+| `folium env set <service> <NAME=value...>` | Set one or more variables, and redeploy.                                                             |
+| `folium env remove <service> <name...>`    | Remove one or more variables, and redeploy. Alias: `rm`.                                             |
+| `folium env pull <service> [<file>]`       | Save the variables to a file, `.env` by default. `--force` replaces the file.                        |
+| `folium env push <service> <file>`         | Replace all variables with a file, and redeploy.                                                     |
 | `folium settings <service>`                | Show the branch, start command, and health check. `--branch`, `--start`, and `--health` change them. |
-| `folium repos list [<search>]`             | List your GitHub repos, last pushed first. Alias: `ls`.                                             |
-| `folium repos add`                         | Print the page where you pick which GitHub repos Folium can see.                                    |
-| `folium domains list`                      | List domains with their status and DNS records. Alias: `ls`.                                        |
-| `folium domains add <service> <domain>`    | Put your own domain on a service, and print its DNS record.                                         |
-| `folium domains remove <domain>`           | Take a domain off its service. Alias: `rm`.                                                         |
-| `folium servers list`                      | List servers with their status and free memory. Alias: `ls`.                                        |
-| `folium servers add`                       | Print the command that connects a server. It works once, for 24 hours.                              |
-| `folium servers rename <server> <name>`    | Rename a server.                                                                                    |
-| `folium servers delete <server>`           | Delete a server. Add `--with-services` if services run on it. Alias: `rm`.                          |
-| `folium servers restore [<server>]`        | Bring back a server deleted in the last 7 days. Leave it out to list them.                          |
-| `folium move <service> [<server>]`         | Pin a service to a server. Leave the server out to go back to automatic.                            |
+| `folium repos list [<search>]`             | List your GitHub repos, last pushed first. Alias: `ls`.                                              |
+| `folium repos add`                         | Print the page where you pick which GitHub repos Folium can see.                                     |
+| `folium domains list`                      | List domains with their status and DNS records. Alias: `ls`.                                         |
+| `folium domains add <service> <domain>`    | Put your own domain on a service, and print its DNS record.                                          |
+| `folium domains remove <domain>`           | Take a domain off its service. Alias: `rm`.                                                          |
+| `folium servers list`                      | List servers with their status and free memory. Alias: `ls`.                                         |
+| `folium servers add`                       | Print the command that connects a server. It works once, for 24 hours.                               |
+| `folium servers rename <server> <name>`    | Rename a server.                                                                                     |
+| `folium servers delete <server>`           | Delete a server. Add `--with-services` if services run on it. Alias: `rm`.                           |
+| `folium servers restore [<server>]`        | Bring back a server deleted in the last 7 days. Leave it out to list them.                           |
+| `folium move <service> [<server>]`         | Pin a service to a server. Leave the server out to go back to automatic.                             |
 
 ```bash
 folium env set api LOG_LEVEL=debug WORKERS=4

@@ -21,19 +21,19 @@ The `next` array suggests commands that can inspect or recover from the error.
 
 ## Error codes
 
-| Code            | Meaning                                                                                                                             | Typical next step                                               |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Code            | Meaning                                                                                                                             | Typical next step                                                     |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `bad_usage`     | Invalid arguments, flags, or ambiguous project/organization selection.                                                              | Run `folium <command> --help` or pass `--project` / `--organization`. |
-| `not_logged_in` | No local credentials or expired session.                                                                                            | Run `folium login`.                                             |
-| `login_failed`  | Device code expired or already used.                                                                                                | Start a fresh `folium login`.                                   |
-| `unreachable`   | Control plane could not be reached or disconnected while waiting.                                                                   | Retry or check control plane availability.                      |
-| `not_found`     | Project, service, server, domain, or deployment was not found.                                                                      | List resources (`folium list`, `folium servers list`, etc.).    |
-| `unavailable`   | Operation is rejected or not supported (for example moving a database, domain already in use, or builds disabled for your account). | Check the error message and [Limits and status](/limits).       |
-| `deploy_failed` | Repo import, build, startup check, or free address setup failed.                                                                    | Run `folium logs <service>` to inspect the failure.             |
+| `not_logged_in` | No local credentials or expired session.                                                                                            | Run `folium login`.                                                   |
+| `login_failed`  | Device code expired or already used.                                                                                                | Start a fresh `folium login`.                                         |
+| `unreachable`   | Control plane could not be reached or disconnected while waiting.                                                                   | Retry or check control plane availability.                            |
+| `not_found`     | Project, service, server, domain, or deployment was not found.                                                                      | List resources (`folium list`, `folium servers list`, etc.).          |
+| `unavailable`   | Operation is rejected or not supported (for example moving a database, domain already in use, or builds disabled for your account). | Check the error message and [Limits and status](/limits).             |
+| `deploy_failed` | Repo import, build, startup check, or free address setup failed.                                                                    | Run `folium logs <service>` to inspect the failure.                   |
 | `no_server`     | No eligible server is online to place the deployment.                                                                               | Check `folium servers list` or connect one with `folium servers add`. |
-| `file_exists`   | `folium env pull` target file already exists without `--force`.                                                                     | Pass `--force` or choose a different file path.                 |
-| `has_services`  | Services run on the server you want to delete. The message says what happens to each.                                               | Confirm impact and re-run with `--with-services`.               |
-| `unexpected`    | Unhandled client or server error.                                                                                                   | Retry and inspect control plane logs if self-hosting.           |
+| `file_exists`   | `folium env pull` target file already exists without `--force`.                                                                     | Pass `--force` or choose a different file path.                       |
+| `has_services`  | Services run on the server you want to delete. The message says what happens to each.                                               | Confirm impact and re-run with `--with-services`.                     |
+| `unexpected`    | Unhandled client or server error.                                                                                                   | Retry and inspect control plane logs if self-hosting.                 |
 
 ## Direct RPC API (`folium api`)
 

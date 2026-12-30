@@ -7,10 +7,10 @@ description: Deployment phases and timeouts, zero-downtime redeploys, cancelling
 
 Every deployment moves through three phases:
 
-| Phase      | What happens                                                            | Timeout                                                                         |
-| ---------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| **Build**  | Imports the repo from GitHub and builds the container image in a VM.    | 2 minutes for GitHub import; 15 minutes for the build.                          |
-| **Deploy** | Transfers the built image to your server (or pulls it from a registry). | Up to 1 hour. Older servers time out after 2 minutes—re-run the install script. |
+| Phase      | What happens                                                                              | Timeout                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Build**  | Imports the repo from GitHub and builds the container image in a VM.                      | 2 minutes for GitHub import; 15 minutes for the build.                           |
+| **Deploy** | Transfers the built image to your server (or pulls it from a registry).                   | Up to 1 hour. Older servers time out after 2 minutes—re-run the install script.  |
 | **Start**  | Starts the container and runs the [health check](/builds#start-command-and-health-check). | 60 seconds for the health check; 1 hour overall cap for **Deploy** or **Start**. |
 
 On the same server, the old container keeps serving traffic until the new container passes its startup check and Caddy reloads.

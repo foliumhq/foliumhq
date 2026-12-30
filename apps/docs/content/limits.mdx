@@ -11,23 +11,23 @@ You can also [self-host Folium](/self-hosting) today under `AGPL-3.0-only`.
 
 ## Platform limits
 
-| Area                                        | Limit or timeout                                                                   |
-| ------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [Environment variables](/variables)         | 100 KB per service.                                                                |
-| [Repo scanning](/builds)                    | Up to 50 `package.json` files, up to 3 directories deep (skipping `node_modules`). |
-| [GitHub repo import](/deployments)          | 2-minute timeout.                                                                  |
-| [Repo build VM](/builds)                    | 15-minute build timeout.                                                           |
-| [Deploy and Start phases](/deployments)     | Up to 1 hour per phase (including large image transfers on updated daemons).       |
-| [Startup health check](/builds#start-command-and-health-check) | 60 seconds; requires 3 consecutive healthy responses.           |
-| [App logs](/deployments#log-retention)      | 30 MB retained on your server; canvas **Logs** tab opens on the last 500 lines.    |
-| [Deployment history](/deployments)          | Last 50 deployments per service.                                                   |
-| [Server install token](/servers)            | Single use, expires after 24 hours (or earlier if a member leaves/is removed).     |
-| [Organization invite link](/organizations)  | Single use, expires after 7 days.                                                  |
-| [Deleted services & servers](/servers)      | Restorable for 7 days (including database volumes).                                |
-| [Server offline failover](/placement)       | Marked **Offline** after 30 s; eligible standalone services move after 5 minutes.  |
-| [Custom domain certificate](/domains)       | DNS checked every 5 s; fails if certificate is not live within 5 minutes of DNS.   |
-| [Domain move grace window](/domains#moving-a-service-with-domains) | 6 minutes for free addresses; 1 hour after DNS switch for custom domains. |
-| [Free sites on Cloudflare](/self-hosting-config#optional) | 200 sites on a free Cloudflare plan when self-hosting `APPS_DOMAIN`.       |
+| Area                                                               | Limit or timeout                                                                   |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| [Environment variables](/variables)                                | 100 KB per service.                                                                |
+| [Repo scanning](/builds)                                           | Up to 50 `package.json` files, up to 3 directories deep (skipping `node_modules`). |
+| [GitHub repo import](/deployments)                                 | 2-minute timeout.                                                                  |
+| [Repo build VM](/builds)                                           | 15-minute build timeout.                                                           |
+| [Deploy and Start phases](/deployments)                            | Up to 1 hour per phase (including large image transfers on updated daemons).       |
+| [Startup health check](/builds#start-command-and-health-check)     | 60 seconds; requires 3 consecutive healthy responses.                              |
+| [App logs](/deployments#log-retention)                             | 30 MB retained on your server; canvas **Logs** tab opens on the last 500 lines.    |
+| [Deployment history](/deployments)                                 | Last 50 deployments per service.                                                   |
+| [Server install token](/servers)                                   | Single use, expires after 24 hours (or earlier if a member leaves/is removed).     |
+| [Organization invite link](/organizations)                         | Single use, expires after 7 days.                                                  |
+| [Deleted services & servers](/servers)                             | Restorable for 7 days (including database volumes).                                |
+| [Server offline failover](/placement)                              | Marked **Offline** after 30 s; eligible standalone services move after 5 minutes.  |
+| [Custom domain certificate](/domains)                              | DNS checked every 5 s; fails if certificate is not live within 5 minutes of DNS.   |
+| [Domain move grace window](/domains#moving-a-service-with-domains) | 6 minutes for free addresses; 1 hour after DNS switch for custom domains.          |
+| [Free sites on Cloudflare](/self-hosting-config#optional)          | 200 sites on a free Cloudflare plan when self-hosting `APPS_DOMAIN`.               |
 
 ## Not supported yet
 
