@@ -5,7 +5,17 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { Popover } from "effect/ui/kit";
-import { Check, ChevronsUpDown, Pencil, Plus, Trash2, Users } from "lucide";
+import {
+	Check,
+	ChevronsUpDown,
+	CreditCard,
+	Pencil,
+	Plus,
+	Trash2,
+	Users,
+} from "lucide";
+import { PlanDialog } from "#plans/components/plan-dialog";
+import { WatchPlan } from "#plans/queries/watch-plan";
 import { AppRoute } from "#routes";
 import { WatchSession } from "#session/queries/watch-session";
 import { RenameOrganization } from "../commands/rename-organization";
@@ -20,6 +30,7 @@ const OrganizationMenuMessage = UiSchema.TaggedEnum({
 	RequestedCloseMenu: {},
 	ClickedNew: {},
 	ClickedMembers: {},
+	ClickedPlan: {},
 	ClickedRename: {},
 	UpdatedName: { name: Schema.String },
 	SubmittedName: {},
@@ -49,6 +60,7 @@ const OrganizationMenuNoDeps = Html.component({
 			"menu",
 			"new",
 			"members",
+			"plan",
 			"rename",
 			"delete",
 		]),
@@ -56,7 +68,13 @@ const OrganizationMenuNoDeps = Html.component({
 	}),
 	message: OrganizationMenuMessage,
 	events: OrganizationMenuEvents,
-	queries: { session: { query: WatchSession, args: () => ({}) } },
+	queries: {
+		session: { query: WatchSession, args: () => ({}) },
+		plan: {
+			query: WatchPlan,
+			args: ({ props }) => ({ organizationId: props.organization.id }),
+		},
+	},
 }).make({
 	init: () => ({ mode: "closed", name: "" }),
 	update: {
@@ -65,6 +83,7 @@ const OrganizationMenuNoDeps = Html.component({
 			$.model.mode === "menu" ? $.evolve({ mode: "closed" }) : $.model,
 		ClickedNew: ($) => $.evolve({ mode: "new" }),
 		ClickedMembers: ($) => $.evolve({ mode: "members" }),
+		ClickedPlan: ($) => $.evolve({ mode: "plan" }),
 		ClickedRename: ($) =>
 			$.evolve({ mode: "rename", name: $.props.organization.name })
 				.emit(OrganizationMenuEvents.StartedRename())
@@ -106,6 +125,9 @@ const OrganizationMenuNoDeps = Html.component({
 		const { organization } = h.props;
 		const session = AsyncResult.isSuccess(h.queries.session)
 			? h.queries.session.value
+			: null;
+		const plan = AsyncResult.isSuccess(h.queries.plan)
+			? h.queries.plan.value
 			: null;
 
 		if (mode === "rename") {
@@ -200,6 +222,14 @@ const OrganizationMenuNoDeps = Html.component({
 													.on("click", OrganizationMenuMessage.ClickedMembers())
 													.children(Icon(h, { icon: Users }), "Members"),
 												organization.role === "owner" &&
+													plan !== null &&
+													h.button
+														.key("plan")
+														.class("menu-row")
+														.attr("type", "button")
+														.on("click", OrganizationMenuMessage.ClickedPlan())
+														.children(Icon(h, { icon: CreditCard }), "Plan"),
+												organization.role === "owner" &&
 													h.button
 														.key("rename")
 														.class("menu-row")
@@ -249,6 +279,16 @@ const OrganizationMenuNoDeps = Html.component({
 								OrganizationMenuMessage.RequestedCloseDialog(),
 						},
 					}),
+				mode === "plan" &&
+					plan !== null &&
+					PlanDialog(h, {
+						key: "plan",
+						props: { organizationId: organization.id, plan },
+						onEmit: {
+							RequestedClose: () =>
+								OrganizationMenuMessage.RequestedCloseDialog(),
+						},
+					}),
 				mode === "delete" &&
 					DeleteOrganizationDialog(h, {
 						key: "delete",
@@ -263,5 +303,11 @@ const OrganizationMenuNoDeps = Html.component({
 });
 
 export const OrganizationMenu = OrganizationMenuNoDeps.pipe(
-	Component.provide(Layer.merge(WatchSession.layer, RenameOrganization.layer)),
+	Component.provide(
+		Layer.mergeAll(
+			WatchSession.layer,
+			WatchPlan.layer,
+			RenameOrganization.layer,
+		),
+	),
 );

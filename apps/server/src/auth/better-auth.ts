@@ -5,6 +5,7 @@ import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { Cache, Context, Effect, Layer, Option, Redacted } from "effect";
+import type { HttpServerRequest } from "effect/http";
 import { ServerConfig } from "../config";
 import * as authTables from "../db/auth-tables";
 import { GitHubApp } from "../github/github-app";
@@ -76,11 +77,21 @@ const make = Effect.gen(function* () {
 		lookup: (gitHub: GitHubSignIn) => Effect.sync(() => build(gitHub)),
 	});
 
-	return {
-		current: Effect.flatMap(gitHubApp.current, (gitHub) =>
-			Cache.get(instances, gitHub),
-		),
-	};
+	const current = Effect.flatMap(gitHubApp.current, (gitHub) =>
+		Cache.get(instances, gitHub),
+	);
+
+	const findUserId = Effect.fn("BetterAuth.findUserId")(function* ({
+		headers,
+	}: HttpServerRequest.HttpServerRequest) {
+		const auth = yield* current;
+		const session = yield* Effect.tryPromise(() =>
+			auth.api.getSession({ headers: new Headers(headers) }),
+		);
+		return session?.user.id ?? null;
+	});
+
+	return { current, findUserId };
 });
 
 export class BetterAuth extends Context.Service<

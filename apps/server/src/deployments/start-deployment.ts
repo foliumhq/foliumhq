@@ -111,6 +111,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 		for (const { deploymentId } of started) {
 			yield* buildImage.schedule({
 				deploymentId,
+				organizationId: project.organizationId,
 				repo,
 				branch,
 				commit,

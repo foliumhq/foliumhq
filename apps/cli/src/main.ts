@@ -17,6 +17,7 @@ import { Help } from "./help";
 import { members } from "./organizations/members";
 import { organizations } from "./organizations/organizations";
 import { Json, Output } from "./output";
+import { plan } from "./plans/plan";
 import { ports } from "./ports/ports";
 import { deleteCommand } from "./projects/delete";
 import { list } from "./projects/list";
@@ -66,7 +67,7 @@ const folium = Command.make("folium").pipe(
 		},
 		{
 			group: "Account",
-			commands: [login, logout, whoami, organizations, members],
+			commands: [login, logout, whoami, organizations, members, plan],
 		},
 		{ group: "Agents", commands: [agent, api] },
 	]),

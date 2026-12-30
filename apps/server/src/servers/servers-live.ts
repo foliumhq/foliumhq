@@ -19,6 +19,7 @@ import {
 } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
+import { hasServerRoom } from "../billing/has-server-room";
 import { ServerConfig } from "../config";
 import { hashToken } from "../daemon/hash-token";
 import { members } from "../db/auth-tables";
@@ -78,6 +79,7 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 		});
 		return {
 			command: `curl -fsSL ${apiUrl.origin}/install | sh -s -- ${token}`,
+			hasRoom: yield* hasServerRoom(organizationId),
 		};
 	}),
 	RenameServer: Effect.fn("RenameServer")(function* ({
@@ -176,7 +178,12 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 		yield* deleteServer(yield* findServer(serverId, isActive));
 	}),
 	RestoreServer: Effect.fn("RestoreServer")(function* ({ serverId }) {
-		yield* findServer(serverId, isRestorable);
+		const { organizationId } = yield* findServer(serverId, isRestorable);
+		if (!(yield* hasServerRoom(organizationId))) {
+			return yield* new Unavailable({
+				message: "Your plan has no room for this server. Change plans first",
+			});
+		}
 		yield* restoreServer(serverId);
 	}),
 	PurgeServer: Effect.fn("PurgeServer")(function* ({ serverId }) {

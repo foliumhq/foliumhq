@@ -7,6 +7,8 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { createWorkspace } from "../auth/create-workspace";
+import { deleteCustomer } from "../billing/delete-customer";
+import { findPlan } from "../billing/find-plan";
 import { ServerConfig } from "../config";
 import { hashToken } from "../daemon/hash-token";
 import { invites, members, organizations, users } from "../db/auth-tables";
@@ -85,12 +87,17 @@ export const OrganizationsLive = LiveHandlers.toLayer(OrganizationsRpc)({
 						: "Delete its servers for good first. That can take a minute",
 			});
 		}
+		const plan = yield* findPlan(organizationId);
+		if (plan !== null && (plan.next ?? plan).id !== "free") {
+			return yield* new Unavailable({ message: "Cancel its plan first" });
+		}
 		const people = yield* db
 			.delete(members)
 			.where(eq(members.organizationId, organizationId))
 			.returning();
 		yield* db.delete(organizations).where(eq(organizations.id, organizationId));
 		for (const { userId } of people) yield* createWorkspace(userId);
+		if (plan !== null) yield* deleteCustomer.schedule({ organizationId });
 	}),
 	Members: Effect.fn("Members")(function* ({ organizationId }) {
 		const db = yield* Reader;

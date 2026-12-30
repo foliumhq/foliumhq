@@ -79,6 +79,7 @@ const saveOutput = Effect.fn("saveOutput")(function* (
 });
 
 export const BuildImageLive = buildImage.toLayer({
+	takesTurnsBy: ({ organizationId = "" }) => organizationId,
 	run: Effect.fn("BuildImage")(function* ({
 		deploymentId,
 		repo: savedRepo,

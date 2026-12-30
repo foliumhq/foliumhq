@@ -57,7 +57,7 @@ const Server = Layer.merge(ServersLive, CheckHostnameLive).pipe(
 	Layer.provideMerge(Builds),
 	Layer.provide(Jev),
 	Layer.provideMerge(Database),
-	Layer.provide(Config),
+	Layer.provideMerge(Config),
 );
 
 const signIn = Effect.fn(function* (id: string) {

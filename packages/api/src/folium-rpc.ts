@@ -1,6 +1,7 @@
 import { DeploymentLogsRpc, DeploymentsRpc } from "./deployment";
 import { DomainsRpc } from "./domain";
 import { OrganizationsRpc } from "./organization";
+import { BillingRpc, PlansRpc } from "./plan";
 import { ProjectsRpc } from "./project";
 import { PublicPortsRpc } from "./public-port";
 import { ReposRpc } from "./repo";
@@ -17,4 +18,6 @@ export const FoliumRpc = SessionRpc.merge(
 	ReposRpc,
 	DomainsRpc,
 	PublicPortsRpc,
+	PlansRpc,
+	BillingRpc,
 );
