@@ -38,17 +38,19 @@ export class WatchDeploymentLogs extends Query.StreamService<WatchDeploymentLogs
 		Effect.gen(function* () {
 			const folium = yield* Folium;
 			return (args) =>
-				folium.DeploymentLogs({ ...args, isFollowing: true }).pipe(
-					Stream.groupedWithin(MAX_LINES, "100 millis"),
-					Stream.mapAccum(
-						(): ReadonlyArray<LogLine> => [],
-						(lines, added) => {
-							const next = keepRecent([...lines, ...added]);
-							return [next, [next]] as const;
-						},
-					),
-					Stream.retry(reconnect),
-				);
+				folium
+					.DeploymentLogs({ ...args, isFollowing: true, isRecentOnly: true })
+					.pipe(
+						Stream.groupedWithin(MAX_LINES, "100 millis"),
+						Stream.mapAccum(
+							(): ReadonlyArray<LogLine> => [],
+							(lines, added) => {
+								const next = keepRecent([...lines, ...added]);
+								return [next, [next]] as const;
+							},
+						),
+						Stream.retry(reconnect),
+					);
 		}),
 	);
 }

@@ -54,6 +54,7 @@ export class DeploymentLogsRpc extends RpcGroup.make(
 		payload: {
 			deploymentId: Schema.String,
 			isFollowing: Schema.optional(Schema.Boolean),
+			isRecentOnly: Schema.optional(Schema.Boolean),
 		},
 		success: LogLine,
 		error: NotFound,
