@@ -30,7 +30,8 @@ const canRunOn = (service: Service, { id, status }: Server) =>
 const isWaitingFor = ({ deployment }: Service, { name, status }: Server) =>
 	status !== "online" && deployment?.deploy.where === name;
 
-const isIssuingAddress = ({ domains }: Service) =>
+const isIssuingAddress = ({ domains, isServing }: Service) =>
+	isServing &&
 	domains.some(({ isFolium, status }) => isFolium && status === "issuing");
 
 const getProblem = (service: Service) => {

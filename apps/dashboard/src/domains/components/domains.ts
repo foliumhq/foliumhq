@@ -137,7 +137,7 @@ const DomainsNoDeps = Html.component({
 		CompletedCopy: ($, { copied }) => $.evolve({ copied }),
 	},
 	view: (h, { selected, name, copied, error }) => {
-		const { domains } = h.props.service;
+		const { domains, isServing } = h.props.service;
 		const domain = domains.find(({ id }) => id === selected);
 		const alert =
 			error !== null &&
@@ -225,7 +225,8 @@ const DomainsNoDeps = Html.component({
 							domain.error !== null &&
 								h.p.class("form-error").children(domain.error),
 							alert,
-							domain.status === "live" &&
+							isServing &&
+								domain.status === "live" &&
 								ButtonLink(h, {
 									href: `https://${domain.name}`,
 									variant: "outline",
