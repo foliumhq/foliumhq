@@ -1,5 +1,6 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { getCutOff } from "./get-cut-off";
 
 test("a first deploy goes from a repo to a live site with its own domain", async ({
 	app,
@@ -41,6 +42,54 @@ test("a visitor opens the workspace, redeploys a service and goes back", async (
 	await expect(screen.getByRole("button", "Open workspace")).toBeVisible();
 });
 
+test("logs follow the live app while a new deployment builds", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^web Live/).tap();
+	const deployments = screen.getByRole("group", "Deployments");
+	const log = screen.getByRole("list", "Log");
+	await deployments.getByRole("button", /Try the new cart/).tap();
+	await expect(log).toContainText("bun run build");
+
+	await screen.getByRole("button", "Redeploy").tap();
+	await expect(log).toContainText("Found a Bun app");
+	await expect(log).not.toContainText("GET /cart");
+	await screen.getByRole("tab", "Logs").tap();
+	await expect(log).toContainText("GET /cart 200");
+	await expect(log).not.toContainText("Found a Bun app");
+	await expect(screen.getByRole("button", /^web Live/)).toBeVisible({
+		timeout: 30_000,
+	});
+	await expect(log).toContainText("Checking GET /");
+});
+
+test("everything in a service's panel can be reached", async ({
+	app,
+	screen,
+	browser,
+}) => {
+	for (const { path, service } of [
+		{ path: "/p/storefront", service: /^web Live/ },
+		{ path: "/p/analytics", service: /^customer-lifetime-value\S* Live/ },
+	]) {
+		await app.open(path);
+		await screen.getByRole("button", service).tap();
+		for (const { tab, text } of [
+			{ tab: "Deployments", text: "GET /cart 200" },
+			{ tab: "Logs", text: "GET /cart 200" },
+			{ tab: "Variables", text: "New variable" },
+			{ tab: "Domains", text: "example.com" },
+			{ tab: "Settings", text: "Delete" },
+		]) {
+			await screen.getByRole("tab", tab).tap();
+			await expect(screen.getByRole("tabpanel", tab)).toContainText(text);
+			await expect.poll(() => getCutOff(browser)).toEqual([]);
+		}
+	}
+});
+
 test("a renamed server keeps its new name everywhere", async ({
 	app,
 	screen,
@@ -78,6 +127,7 @@ test("a deleted database and a deleted server come back", async ({
 }) => {
 	await app.open("/p/storefront");
 	await screen.getByRole("button", /^redis Live/).tap();
+	await screen.getByRole("tab", "Settings").tap();
 	await screen.getByRole("button", "Delete redis").tap();
 	await screen
 		.getByRole("dialog", "Delete redis?")
@@ -104,24 +154,14 @@ test("a deleted database and a deleted server come back", async ({
 	});
 });
 
-test("connecting a database writes a reference, and typing one is completed", async ({
+test("a typed reference to another service is completed", async ({
 	app,
 	screen,
 }) => {
 	await app.open("/p/storefront");
 	await screen.getByRole("button", /^web Live/).tap();
-	await screen.getByRole("button", "Connect postgres").tap();
-	await expect(screen.getByRole("button", /^web Building/)).toBeVisible();
-	await expect(
-		screen.getByRole("button", "Connect postgres"),
-	).not.toBeVisible();
-
 	await screen.getByRole("tab", "Variables").tap();
 	const value = screen.getByRole("textbox", "Value");
-	await screen.getByRole("button", "DATABASE_URL").tap();
-	await expect(value).toHaveValue(`\${{postgres.DATABASE_URL}}`);
-
-	await screen.getByRole("button", "New variable").tap();
 	await screen.getByRole("textbox", "Name").fill("REDIS_URL");
 	await value.tap();
 	await expect(screen.getByRole("option").first()).toHaveText(

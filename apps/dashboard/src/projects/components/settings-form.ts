@@ -1,8 +1,11 @@
 import { Service } from "@foliumhq/api/project";
-import { buttonVariants } from "@foliumhq/ui/components/button";
+import { Button, buttonVariants } from "@foliumhq/ui/components/button";
+import { Icon } from "@foliumhq/ui/components/icon";
 import { Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Check, Copy } from "lucide";
+import { CopyText } from "#components/copy-text";
 import { SetSettings } from "../commands/set-settings";
 
 const getBranch = (source: Service["source"]) =>
@@ -15,6 +18,13 @@ const SettingsFormMessage = UiSchema.TaggedEnum({
 	SubmittedSettings: {},
 	SucceededSetSettings: {},
 	FailedSetSettings: { reason: Schema.String },
+	ClickedCopy: { address: Schema.String },
+	CompletedCopy: { isCopied: Schema.Boolean },
+	ClickedDelete: {},
+});
+
+const SettingsFormEvents = UiSchema.TaggedEnum({
+	RequestedDelete: {},
 });
 
 const SettingsFormNoDeps = Html.component({
@@ -24,9 +34,11 @@ const SettingsFormNoDeps = Html.component({
 		branch: Schema.String,
 		startCommand: Schema.String,
 		healthPath: Schema.String,
+		isCopied: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: SettingsFormMessage,
+	events: SettingsFormEvents,
 }).make({
 	init: ({
 		props: {
@@ -36,6 +48,7 @@ const SettingsFormNoDeps = Html.component({
 		branch: getBranch(source),
 		startCommand: settings.startCommand ?? "",
 		healthPath: settings.healthPath ?? "",
+		isCopied: false,
 		error: null,
 	}),
 	update: {
@@ -73,9 +86,20 @@ const SettingsFormNoDeps = Html.component({
 				healthPath: (healthPath) => healthPath.trim(),
 			}),
 		FailedSetSettings: ($, { reason }) => $.evolve({ error: reason }),
+		ClickedCopy: ($, { address }) =>
+			$.run(
+				CopyText.make({ text: address }).pipe(
+					Command.map((isCopied) =>
+						SettingsFormMessage.CompletedCopy({ isCopied }),
+					),
+				),
+			),
+		CompletedCopy: ($, { isCopied }) => $.evolve({ isCopied }),
+		ClickedDelete: ($) => $.emit(SettingsFormEvents.RequestedDelete()),
 	},
-	view: (h, { branch, startCommand, healthPath, error }) => {
-		const { settings, source, deploysOnPush } = h.props.service;
+	view: (h, { branch, startCommand, healthPath, isCopied, error }) => {
+		const { name, settings, source, deploysOnPush, internalAddress } =
+			h.props.service;
 		const isUnchanged =
 			branch === getBranch(source) &&
 			startCommand === (settings.startCommand ?? "") &&
@@ -85,6 +109,22 @@ const SettingsFormNoDeps = Html.component({
 			.class("drawer-pane")
 			.on("submit", SettingsFormMessage.SubmittedSettings())
 			.children(
+				internalAddress !== null && [
+					h.p.class("drawer-pane-label").children("Internal address"),
+					Button(h, {
+						variant: "ghost",
+						size: "none",
+						class: "internal-address",
+						onPress: SettingsFormMessage.ClickedCopy({
+							address: internalAddress,
+						}),
+					})
+						.attr("aria-label", `Copy ${internalAddress}`)
+						.children(
+							internalAddress,
+							Icon(h, { icon: isCopied ? Check : Copy }),
+						),
+				],
 				source._tag === "Repo" &&
 					h.label.children(
 						"Branch",
@@ -106,46 +146,55 @@ const SettingsFormNoDeps = Html.component({
 						.class("drawer-pane-hint")
 						.attrs({ href: "/api/github/connect", rel: "external" })
 						.children("Add this repo from GitHub to deploy every push"),
-				h.label.children(
-					"Start command",
-					h.input
-						.attrs({
-							placeholder: "Automatic",
-							autocomplete: "off",
-							autocapitalize: "off",
-							spellcheck: "false",
-						})
-						.value(startCommand)
-						.on("input", ({ value }) =>
-							SettingsFormMessage.UpdatedStartCommand({
-								startCommand: value,
-							}),
-						),
-				),
-				h.label.children(
-					"Health check",
-					h.input
-						.attrs({
-							placeholder: "/",
-							autocomplete: "off",
-							autocapitalize: "off",
-							spellcheck: "false",
-						})
-						.value(healthPath)
-						.on("input", ({ value }) =>
-							SettingsFormMessage.UpdatedHealthPath({
-								healthPath: value,
-							}),
-						),
-				),
+				source._tag !== "Database" && [
+					h.label.children(
+						"Start command",
+						h.input
+							.attrs({
+								placeholder: "Automatic",
+								autocomplete: "off",
+								autocapitalize: "off",
+								spellcheck: "false",
+							})
+							.value(startCommand)
+							.on("input", ({ value }) =>
+								SettingsFormMessage.UpdatedStartCommand({
+									startCommand: value,
+								}),
+							),
+					),
+					h.label.children(
+						"Health check",
+						h.input
+							.attrs({
+								placeholder: "/",
+								autocomplete: "off",
+								autocapitalize: "off",
+								spellcheck: "false",
+							})
+							.value(healthPath)
+							.on("input", ({ value }) =>
+								SettingsFormMessage.UpdatedHealthPath({
+									healthPath: value,
+								}),
+							),
+					),
+				],
 				h.div.class("drawer-pane-actions").children(
-					h.button
-						.class(buttonVariants({ size: "sm" }))
-						.attr("type", "submit")
-						.disabled(isUnchanged || h.isRunning(SetSettings))
-						.children("Save and redeploy"),
+					source._tag !== "Database" &&
+						h.button
+							.class(buttonVariants({ size: "sm" }))
+							.attr("type", "submit")
+							.disabled(isUnchanged || h.isRunning(SetSettings))
+							.children("Save and redeploy"),
 					error !== null &&
 						h.p.class("form-error").attr("role", "alert").children(error),
+					Button(h, {
+						variant: "outline",
+						size: "sm",
+						class: "delete-service",
+						onPress: SettingsFormMessage.ClickedDelete(),
+					}).children(`Delete ${name}`),
 				),
 			);
 	},

@@ -4,6 +4,7 @@ import { Command, Component, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { isLive } from "#api/services/folium";
 import { OpenUrl } from "#components/open-url";
+import { SaveLastOrganization } from "#organizations/commands/last-organization";
 import { ProjectCanvas } from "#projects/components/canvas/project-canvas";
 import { WatchProject } from "#projects/queries/watch-project";
 import { AppRoute } from "#routes";
@@ -41,7 +42,10 @@ const ProjectPageNoDeps = Html.component({
 		ChangedProject: ($) => {
 			const { project } = $.queries;
 			if (AsyncResult.isSuccess(project)) {
-				return $.evolve({ organizationId: project.value.organizationId });
+				const { organizationId } = project.value;
+				return $.evolve({ organizationId }).run(
+					SaveLastOrganization.make({ organizationId }).pipe(Command.asNoop),
+				);
 			}
 			const isGone = AsyncResult.builder(project)
 				.onErrorTag("NotFound", () => true)

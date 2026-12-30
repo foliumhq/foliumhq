@@ -64,6 +64,7 @@ export const checkMember = Effect.fn("checkMember")(function* (id: string) {
 	if (member === undefined) {
 		return yield* new NotFound({ entity: "organization", id });
 	}
+	return member;
 });
 
 export const findProjectServers = Effect.fn("findProjectServers")(function* (

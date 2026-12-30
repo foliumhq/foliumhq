@@ -28,6 +28,11 @@ const VariablesMessage = UiSchema.TaggedEnum({
 	FailedEditVariables: { reason: Schema.String },
 	ClickedCopy: { value: Schema.String },
 	CompletedCopy: { isCopied: Schema.Boolean },
+	ClickedRawEditor: {},
+});
+
+const VariablesEvents = UiSchema.TaggedEnum({
+	RequestedRawEditor: {},
 });
 
 const VariablesNoDeps = Html.component({
@@ -40,6 +45,7 @@ const VariablesNoDeps = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: VariablesMessage,
+	events: VariablesEvents,
 	queries: {
 		variables: {
 			query: WatchVariableList,
@@ -123,6 +129,7 @@ const VariablesNoDeps = Html.component({
 					),
 				),
 			CompletedCopy: ({ isCopied }) => $.evolve({ isCopied }),
+			ClickedRawEditor: () => $.emit(VariablesEvents.RequestedRawEditor()),
 		});
 	},
 	view: (h, { selected, draft, isCopied, error }) => {
@@ -240,6 +247,12 @@ const VariablesNoDeps = Html.component({
 								.class("form-error")
 								.attr("role", "alert")
 								.children(isTaken ? `${name} already exists` : error),
+						Button(h, {
+							variant: "ghost",
+							size: "sm",
+							class: "ml-auto",
+							onPress: VariablesMessage.ClickedRawEditor(),
+						}).children("Raw editor"),
 					),
 				),
 		);

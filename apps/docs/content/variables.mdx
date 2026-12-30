@@ -59,19 +59,19 @@ folium env push api .env.production
 
 Every service with a port has an internal address, like `api.folium.internal:3000` or `postgres.folium.internal:5432`. Services in the same project reach each other there, on the same server or on different ones. Services in other projects can't, and neither can your browser.
 
-Click a service's card to copy its internal address. It shows up once the service is live. The short name, like `http://api:3000`, works too.
+Click a service's card, then open **Settings** to copy its internal address. It shows up once the service is live. The short name, like `http://api:3000`, works too.
 
 If a service was already running before Folium had internal addresses, run the install command again on each server, then redeploy it.
 
 Between servers, the traffic goes through an encrypted [private network](/servers#private-network-between-servers) with no ports to open.
 
-Click your app's card, then **Connect postgres** in the panel below. From the CLI:
+To give an app a database, open **Variables** on the app, click **New variable**, name it `DATABASE_URL` and pick `postgres DATABASE_URL` as its value. From the CLI:
 
 ```bash
 folium connect api postgres
 ```
 
-That adds a line to the app's variables, which you can edit or remove like any other:
+Both add this line to the app's variables:
 
 ```bash
 DATABASE_URL=${{postgres.DATABASE_URL}}

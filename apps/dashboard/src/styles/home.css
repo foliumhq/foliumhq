@@ -94,7 +94,7 @@
 }
 @keyframes reveal {
 	from {
-		transform: translateY(5px);
+		translate: 0 5px;
 		opacity: 0.2;
 	}
 }

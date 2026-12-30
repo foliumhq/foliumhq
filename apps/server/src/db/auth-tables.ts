@@ -1,3 +1,4 @@
+import type { Role } from "@foliumhq/api/organization";
 import {
 	boolean,
 	index,
@@ -93,7 +94,7 @@ export const members = snakeCase.table(
 		userId: text()
 			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
-		role: text().notNull().default("member"),
+		role: text().$type<Role>().notNull().default("member"),
 		createdAt,
 	},
 	(table) => [index().on(table.userId), index().on(table.organizationId)],
@@ -112,6 +113,22 @@ export const invitations = snakeCase.table(
 		email: text().notNull(),
 		role: text(),
 		status: text().notNull().default("pending"),
+		expiresAt: timestamp({ withTimezone: true }).notNull(),
+		createdAt,
+	},
+	(table) => [index().on(table.organizationId)],
+);
+
+export const invites = snakeCase.table(
+	"invites",
+	{
+		id: text().primaryKey(),
+		organizationId: text()
+			.notNull()
+			.references(() => organizations.id, { onDelete: "cascade" }),
+		inviterId: text()
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
 		expiresAt: timestamp({ withTimezone: true }).notNull(),
 		createdAt,
 	},

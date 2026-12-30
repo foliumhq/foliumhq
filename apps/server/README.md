@@ -18,7 +18,7 @@ GitHub sign-in, private repos and deploys on push all come from one GitHub App, 
 
 On a new Folium, press **Continue with GitHub**: GitHub asks you to create the app, then which repos it can see. Folium keeps the app's keys in its database, encrypted with `AUTH_SECRET`. Only the first person to sign up can create it, and only while there are no `GITHUB_*` variables. To make an organization own the app, open `/api/github/setup?organization=<name>` instead.
 
-- A private repo deploys only for people who can read it on GitHub. That's checked on every deploy, so losing access to the repo stops its deploys too
+- New code from a private repo deploys only for people who can read it on GitHub. Building the live commit again, like after a variable changes, and pushes use the access of whoever deployed the service last, so it stops when that person loses access
 - A push deploys the services that follow that branch. In a repo with several apps, one is skipped only when every changed file is in another app's folder, so a change to shared code deploys them all
 - GitHub can't reach `localhost`, so pushes deploy nothing there. Set `PUBLIC_URL` to a tunnel to try it
 

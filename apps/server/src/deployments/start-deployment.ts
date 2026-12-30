@@ -42,7 +42,8 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 		.where(and(eq(services.id, serviceId), isNull(services.purgeAt)));
 
 	for (const { services: service, projects: project } of found) {
-		const { source, plan, startCommand } = service;
+		const { source, plan, startCommand, userId: deployerId } = service;
+		const isKnownCode = commit !== null && deployerId !== null;
 		const { variables, error } = yield* prepareService(
 			service,
 			yield* findProjectServices(service.projectId),
@@ -115,7 +116,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				commit,
 				plan,
 				repoId: service.repoId,
-				userId: Option.isSome(user) ? user.value.id : service.userId,
+				userId: Option.isNone(user) || isKnownCode ? deployerId : user.value.id,
 				startCommand,
 			});
 		}

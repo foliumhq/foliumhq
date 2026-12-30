@@ -1,4 +1,4 @@
-import { buttonVariants } from "@foliumhq/ui/components/button";
+import { Button, buttonVariants } from "@foliumhq/ui/components/button";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
@@ -14,6 +14,11 @@ const RawVariablesMessage = UiSchema.TaggedEnum({
 	UpdatedVariables: { variables: Schema.String },
 	SubmittedVariables: { variables: Schema.String },
 	FailedSetVariables: { reason: Schema.String },
+	ClickedList: {},
+});
+
+const RawVariablesEvents = UiSchema.TaggedEnum({
+	RequestedList: {},
 });
 
 const RawVariablesNoDeps = Html.component({
@@ -24,6 +29,7 @@ const RawVariablesNoDeps = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: RawVariablesMessage,
+	events: RawVariablesEvents,
 	queries: {
 		variables: {
 			query: WatchVariables,
@@ -58,6 +64,7 @@ const RawVariablesNoDeps = Html.component({
 				),
 			),
 		FailedSetVariables: ($, { reason }) => $.evolve({ error: reason }),
+		ClickedList: ($) => $.emit(RawVariablesEvents.RequestedList()),
 	},
 	view: (h, { edited, error }) => {
 		const saved = AsyncResult.isSuccess(h.queries.variables)
@@ -100,6 +107,12 @@ const RawVariablesNoDeps = Html.component({
 							.class("form-error")
 							.attr("role", "alert")
 							.children(error ?? UNREACHABLE),
+					Button(h, {
+						variant: "ghost",
+						size: "sm",
+						class: "ml-auto",
+						onPress: RawVariablesMessage.ClickedList(),
+					}).children("List"),
 				),
 			);
 	},

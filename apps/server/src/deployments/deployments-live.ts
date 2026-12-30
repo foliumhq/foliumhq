@@ -7,15 +7,16 @@ import {
 import { NotFound } from "@foliumhq/api/not-found";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, asc, eq, getTableColumns, gt } from "drizzle-orm";
-import { DateTime, Effect, Option, Ref, Stream } from "effect";
+import { and, asc, desc, eq, getTableColumns, gt } from "drizzle-orm";
+import { DateTime, Effect, Option, Order, Ref, Stream } from "effect";
 import { members } from "../db/auth-tables";
-import { deploymentLogs, deployments } from "../db/deploy-tables";
+import { deploymentLogs, deployments, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { findProject, findService } from "../projects/find-owned";
 import { AppLogs, parseTime } from "./app-logs";
 import { placeDeployments } from "./place-deployments";
 import { startDeployment } from "./start-deployment";
+import { toDeployment } from "./to-deployment";
 
 const findDeployment = Effect.fn("findDeployment")(function* (id: string) {
 	const db = yield* Reader;
@@ -34,6 +35,23 @@ const findDeployment = Effect.fn("findDeployment")(function* (id: string) {
 });
 
 export const DeploymentsLive = LiveHandlers.toLayer(DeploymentsRpc)({
+	Deployments: Effect.fn("Deployments")(function* ({ serviceId }) {
+		const db = yield* Reader;
+		yield* findService(serviceId);
+		const rows = yield* db
+			.select()
+			.from(deployments)
+			.leftJoin(servers, eq(servers.id, deployments.serverId))
+			.where(eq(deployments.serviceId, serviceId))
+			.orderBy(
+				desc(eq(deployments.status, "live")),
+				desc(deployments.createdAt),
+			)
+			.limit(50);
+		return rows
+			.map((row) => toDeployment(row.deployments, row.servers))
+			.toSorted((a, b) => Order.flip(DateTime.Order)(a.createdAt, b.createdAt));
+	}),
 	Redeploy: Effect.fn("Redeploy")(function* ({ serviceId }) {
 		yield* findService(serviceId);
 		yield* startDeployment(serviceId);
@@ -59,6 +77,18 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 		const live = yield* Live;
 		const appLogs = yield* AppLogs;
 
+		const findRecentStart = Effect.fnUntraced(function* (id: string) {
+			const db = yield* Reader;
+			const [before = { line: -1 }] = yield* db
+				.select({ line: deploymentLogs.line })
+				.from(deploymentLogs)
+				.where(eq(deploymentLogs.deploymentId, id))
+				.orderBy(desc(deploymentLogs.line))
+				.offset(PAGE_SIZE)
+				.limit(1);
+			return before.line;
+		});
+
 		const readPage = Effect.fnUntraced(function* (id: string, after: number) {
 			const db = yield* Reader;
 			const { status } = yield* findDeployment(id);
@@ -80,8 +110,8 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 			return { lines, isRunning: status === "running" };
 		});
 
-		const readSaved = (deploymentId: string) =>
-			Stream.paginate(-1, (after) =>
+		const readSaved = (deploymentId: string, start: number) =>
+			Stream.paginate(start, (after) =>
 				live.read(readPage(deploymentId, after)).pipe(
 					Effect.map(({ lines, isRunning }) => {
 						const next = lines.at(-1)?.line ?? Math.max(after, 0);
@@ -91,7 +121,7 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 							hasMore ? Option.some(next) : Option.none<number>(),
 						] as const;
 					}),
-					Effect.delay(after < 0 ? 0 : "300 millis"),
+					Effect.delay(after === start ? 0 : "300 millis"),
 				),
 			);
 
@@ -134,16 +164,26 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 		});
 
 		return {
-			DeploymentLogs: ({ deploymentId, isFollowing = false }) =>
+			DeploymentLogs: ({
+				deploymentId,
+				isFollowing = false,
+				isRecentOnly = false,
+			}) =>
 				Stream.unwrap(
 					Effect.gen(function* () {
 						const saved = yield* Ref.make<ReadonlyArray<LogLine>>([]);
-						return readSaved(deploymentId).pipe(
-							Stream.tap((line) =>
-								line.phase === "start" || line.phase === "deploy"
-									? Ref.update(saved, (lines) => [...lines, line])
-									: Effect.void,
+						const start = isRecentOnly
+							? yield* live.read(findRecentStart(deploymentId))
+							: -1;
+						return readSaved(deploymentId, start).pipe(
+							Stream.chunks,
+							Stream.tap((page) =>
+								Ref.update(saved, (lines) => [
+									...lines,
+									...page.filter(({ phase }) => phase !== "build"),
+								]),
 							),
+							Stream.flattenArray,
 							Stream.concat(
 								Stream.unwrap(
 									Effect.flatMap(Ref.get(saved), (lines) =>

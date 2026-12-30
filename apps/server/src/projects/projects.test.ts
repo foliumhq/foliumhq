@@ -154,6 +154,9 @@ test(
 
 			const errors = [
 				yield* Effect.flip(Stream.runHead(bob.client.Project({ projectId }))),
+				yield* Effect.flip(
+					Stream.runHead(bob.client.Deployments({ serviceId })),
+				),
 				yield* Effect.flip(bob.client.AddImage({ projectId, image: "nginx" })),
 				yield* Effect.flip(
 					bob.client.MoveService({
@@ -173,6 +176,7 @@ test(
 				),
 			];
 			expect(errors.map(({ _tag }) => _tag)).toEqual([
+				"NotFound",
 				"NotFound",
 				"NotFound",
 				"NotFound",

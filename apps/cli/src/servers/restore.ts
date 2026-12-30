@@ -5,8 +5,11 @@ import { findOne } from "../find-one";
 import { Folium, readNow } from "../folium";
 import { formatDay } from "../format-day";
 import { formatTable } from "../format-table";
+import {
+	findOrganizationId,
+	organizationFlag,
+} from "../organizations/find-organization";
 import { Output } from "../output";
-import { findOrganization } from "../projects/find-organization";
 import { projectFlag } from "../projects/open-project";
 
 export const restoreServer = Command.make(
@@ -19,11 +22,12 @@ export const restoreServer = Command.make(
 			Argument.optional,
 		),
 		project: projectFlag,
+		organization: organizationFlag,
 	},
-	Effect.fn("servers.restore")(function* ({ server, project: wanted }) {
+	Effect.fn("servers.restore")(function* ({ server, project, organization }) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const organizationId = yield* findOrganization(wanted);
+		const organizationId = yield* findOrganizationId(organization, project);
 		const deleted = yield* readNow(folium.DeletedServers({ organizationId }));
 		if (Option.isNone(server)) {
 			return yield* output.print(

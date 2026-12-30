@@ -14,7 +14,9 @@ export const openProject = Effect.fn("openProject")(function* (
 ) {
 	const folium = yield* Folium;
 	const { organizations } = yield* readNow(folium.Session({}));
-	const projects = organizations.flatMap(({ projects }) => projects);
+	const projects = organizations.flatMap(({ name: organization, projects }) =>
+		projects.map((project) => ({ ...project, organization })),
+	);
 	if (projects.length === 0) {
 		return yield* new CliFailure({
 			code: "not_found",
@@ -29,7 +31,9 @@ export const openProject = Effect.fn("openProject")(function* (
 	});
 	const [match, ...others] = matches;
 	if (match === undefined || others.length > 0) {
-		const choices = projects.map(({ id, name }) => `${name} (${id})`);
+		const choices = projects.map(
+			({ id, name, organization }) => `${name} in ${organization} (${id})`,
+		);
 		return yield* new CliFailure({
 			code: match === undefined ? "not_found" : "bad_usage",
 			message: `Pick a project with --project: ${choices.join(", ")}`,

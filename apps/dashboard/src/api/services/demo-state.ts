@@ -3,15 +3,20 @@ import type { Domain } from "@foliumhq/api/domain";
 import type { Service, ServiceSource } from "@foliumhq/api/project";
 import { DateTime } from "effect";
 import type { DemoState } from "./demo-handlers";
+import { demoOrganizations } from "./demo-organizations";
 
 const deployedAt = DateTime.makeUnsafe("2026-12-17T14:02:00Z");
 
-function done(where: string, seconds: number): Phase {
+export function done(
+	where: string,
+	seconds: number,
+	startedAt = deployedAt,
+): Phase {
 	return {
 		status: "done",
 		where,
-		startedAt: deployedAt,
-		finishedAt: DateTime.add(deployedAt, { seconds }),
+		startedAt,
+		finishedAt: DateTime.add(startedAt, { seconds }),
 	};
 }
 
@@ -110,7 +115,8 @@ export const demoRepos = [
 	isPrivate: false,
 }));
 
-export const demoState: DemoState = {
+export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
+	...demoOrganizations,
 	projects: [
 		{
 			id: "website",
@@ -259,7 +265,7 @@ export const demoState: DemoState = {
 			organizationId: "acme",
 			services: [
 				liveService("analytics", {
-					name: "charts",
+					name: "customer-lifetime-value-charts-for-the-marketing-team",
 					kind: "site",
 					source: repo("analytics", "apps/charts", "Vite"),
 					port: 5173,
@@ -295,7 +301,10 @@ export const demoState: DemoState = {
 				}),
 			],
 			connections: [
-				{ from: "analytics-charts", to: "analytics-postgres" },
+				{
+					from: "analytics-customer-lifetime-value-charts-for-the-marketing-team",
+					to: "analytics-postgres",
+				},
 				{ from: "analytics-ingest", to: "analytics-postgres" },
 			],
 			imports: [],
@@ -349,6 +358,5 @@ export const demoState: DemoState = {
 			].join("\n"),
 		],
 	]),
-	logs: new Map(),
 	deploymentCount: 0,
 };

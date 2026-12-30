@@ -74,7 +74,7 @@ impl Proxy {
                 if !is_taken {
                     return Err(error);
                 }
-                reports.send(Report::PortsTaken {})?;
+                reports.send(Report::PortsTaken {}).map_err(|_| error)?;
             }
         }
         Ok(())

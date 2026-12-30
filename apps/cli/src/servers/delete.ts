@@ -3,8 +3,11 @@ import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { CliFailure } from "../cli-failure";
 import { Folium, readNow } from "../folium";
+import {
+	findOrganizationId,
+	organizationFlag,
+} from "../organizations/find-organization";
 import { Output } from "../output";
-import { findOrganization } from "../projects/find-organization";
 import { projectFlag } from "../projects/open-project";
 import { findServer } from "./find-server";
 
@@ -37,15 +40,17 @@ export const deleteServer = Command.make(
 			Flag.withDefault(false),
 		),
 		project: projectFlag,
+		organization: organizationFlag,
 	},
 	Effect.fn("servers.delete")(function* ({
 		server,
 		withServices,
-		project: wanted,
+		project,
+		organization,
 	}) {
 		const folium = yield* Folium;
 		const output = yield* Output;
-		const organizationId = yield* findOrganization(wanted);
+		const organizationId = yield* findOrganizationId(organization, project);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
 		const { id, name } = yield* findServer(servers, server);
 		const services = yield* readNow(folium.ServerServices({ serverId: id }));

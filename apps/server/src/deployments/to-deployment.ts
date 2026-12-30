@@ -26,7 +26,6 @@ export const toDeployment = (
 	server: typeof servers.$inferSelect | null,
 ): Deployment => ({
 	...row,
-	status: row.status === "replaced" ? "cancelled" : row.status,
 	build: toPhase(row.build),
 	deploy: toServerPhase(row.deploy, server),
 	start: toServerPhase(row.start, server),

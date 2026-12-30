@@ -2,10 +2,15 @@ import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, Head, UiSchema } from "effect/ui";
+import { Command, Component, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { Input } from "effect/ui/kit";
 import { Plus, Search } from "lucide";
+import {
+	ReadLastOrganization,
+	SaveLastOrganization,
+} from "#organizations/commands/last-organization";
+import { OrganizationMenu } from "#organizations/components/organization-menu";
 import { findProjects } from "#projects/components/find-projects";
 import { ProjectTile } from "#projects/components/project-tile";
 import { ServersButton } from "#projects/components/servers-button";
@@ -20,7 +25,11 @@ import { SignIn } from "#session/components/sign-in";
 import { WatchSession } from "#session/queries/watch-session";
 import { NotFoundPage } from "../not-found-page";
 
+const Navigation = Router.navigable(AppRoute);
+
 const OrganizationPageMessage = UiSchema.TaggedEnum({
+	ChangedSession: {},
+	CompletedReadLastOrganization: { lastId: Schema.NullOr(Schema.String) },
 	UpdatedSearch: { search: Schema.String },
 	ClickedServers: {},
 	RequestedCloseServers: {},
@@ -28,6 +37,8 @@ const OrganizationPageMessage = UiSchema.TaggedEnum({
 	RequestedRenameServer: { serverId: Schema.String, name: Schema.String },
 	SucceededRenameServer: {},
 	FailedRenameServer: { reason: Schema.String },
+	StartedRenameOrganization: {},
+	FailedRenameOrganization: { reason: Schema.String },
 	ClickedDismissNotice: {},
 });
 
@@ -35,13 +46,19 @@ const OrganizationPageNoDeps = Html.component({
 	name: "OrganizationPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
+		wasMember: Schema.Boolean,
+		isStranger: Schema.Boolean,
 		search: Schema.String,
 		isServersOpen: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: OrganizationPageMessage,
 	queries: {
-		session: { query: WatchSession, args: () => ({}) },
+		session: {
+			query: WatchSession,
+			args: () => ({}),
+			onChange: () => OrganizationPageMessage.ChangedSession(),
+		},
 		projects: {
 			query: WatchProjects,
 			args: ({ props }) => ({ organizationId: props.id }),
@@ -52,8 +69,40 @@ const OrganizationPageNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ search: "", isServersOpen: false, error: null }),
+	init: () => ({
+		wasMember: false,
+		isStranger: false,
+		search: "",
+		isServersOpen: false,
+		error: null,
+	}),
 	update: {
+		ChangedSession: ($) => {
+			const { session } = $.queries;
+			if (!AsyncResult.isSuccess(session)) return $.model;
+			const isMember = session.value.organizations.some(
+				({ id }) => id === $.props.id,
+			);
+			return isMember
+				? $.evolve({ wasMember: true }).run(
+						SaveLastOrganization.make({ organizationId: $.props.id }).pipe(
+							Command.asNoop,
+						),
+					)
+				: $.run(
+						ReadLastOrganization.make({}).pipe(
+							Command.map((lastId) =>
+								OrganizationPageMessage.CompletedReadLastOrganization({
+									lastId,
+								}),
+							),
+						),
+					);
+		},
+		CompletedReadLastOrganization: ($, { lastId }) =>
+			$.model.wasMember || lastId === $.props.id
+				? $.run(Navigation.App.replace().pipe(Command.asNoop))
+				: $.evolve({ isStranger: true }),
 		UpdatedSearch: ($, { search }) => $.evolve({ search }),
 		ClickedServers: ($) => $.evolve({ isServersOpen: true, error: null }),
 		RequestedCloseServers: ($) => $.evolve({ isServersOpen: false }),
@@ -79,13 +128,15 @@ const OrganizationPageNoDeps = Html.component({
 			),
 		SucceededRenameServer: ($) => $.model,
 		FailedRenameServer: ($, { reason }) => $.evolve({ error: reason }),
+		StartedRenameOrganization: ($) => $.evolve({ error: null }),
+		FailedRenameOrganization: ($, { reason }) => $.evolve({ error: reason }),
 		ClickedDismissNotice: ($) => $.evolve({ error: null }),
 	},
 	head: () => [
 		Head.title("Projects | Folium"),
 		HtmlHead.meta({ name: "robots", content: "noindex" }),
 	],
-	view: (h, { search, isServersOpen, error }) => {
+	view: (h, { isStranger, search, isServersOpen, error }) => {
 		const organizationId = h.props.id;
 		const organization = AsyncResult.isSuccess(h.queries.session)
 			? h.queries.session.value.organizations.find(
@@ -97,7 +148,11 @@ const OrganizationPageNoDeps = Html.component({
 			: [];
 
 		return AsyncResult.builder(h.queries.projects)
-			.onErrorTag("NotFound", () => NotFoundPage(h, { key: "missing" }))
+			.onErrorTag("NotFound", () =>
+				isStranger
+					? NotFoundPage(h, { key: "missing" })
+					: h.main.attr("aria-busy", "true"),
+			)
 			.onErrorTag("Unauthorized", () =>
 				SignIn(h, {
 					key: "sign-in",
@@ -120,9 +175,23 @@ const OrganizationPageNoDeps = Html.component({
 					.attr("data-stage", "open")
 					.children(
 						WorkspaceBar(h, {
-							organization: organization ?? null,
+							organization: null,
 							isLinked: false,
-							title: [],
+							title: [
+								organization !== undefined &&
+									OrganizationMenu(h, {
+										key: "organization",
+										props: { organization },
+										onEmit: {
+											StartedRename: () =>
+												OrganizationPageMessage.StartedRenameOrganization(),
+											FailedRename: ({ reason }) =>
+												OrganizationPageMessage.FailedRenameOrganization({
+													reason,
+												}),
+										},
+									}),
+							],
 							actions: [
 								ServersButton(h, {
 									serverCount: servers.length,

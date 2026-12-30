@@ -8,9 +8,9 @@ mod protocol;
 mod proxy;
 mod register;
 
-use std::{env, error::Error, time::Duration};
+use std::{env, error::Error, sync::Arc, time::Duration};
 
-use tokio::sync::watch;
+use tokio::sync::{Mutex, watch};
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -28,8 +28,9 @@ async fn main() -> Result<()> {
     tokio::spawn(mesh::keep_applied(saved.key, desired.subscribe()));
     tokio::spawn(mesh::keep_saved(state_dir, desired.subscribe()));
 
+    let proxy = Arc::new(Mutex::new(proxy::Proxy::default()));
     loop {
-        if let Err(error) = connection::run(&folium, &public_key, &desired).await {
+        if let Err(error) = connection::run(&folium, &public_key, &desired, &proxy).await {
             eprintln!("Disconnected from Folium: {error}");
         }
         tokio::time::sleep(Duration::from_secs(2)).await;

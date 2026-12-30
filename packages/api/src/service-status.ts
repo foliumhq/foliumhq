@@ -14,8 +14,18 @@ export type ServiceStatus =
 export const phaseNames = ["build", "deploy", "start"] as const;
 export type PhaseName = (typeof phaseNames)[number];
 
+export const deploymentLabels: Record<Deployment["status"], string> = {
+	running: "Deploying",
+	live: "Live",
+	failed: "Failed",
+	cancelled: "Cancelled",
+	replaced: "Replaced",
+};
+
 export function getServiceStatus({ deployment }: Service): ServiceStatus {
-	if (deployment === null || deployment.status === "cancelled") return "idle";
+	if (deployment === null) return "idle";
+	if (deployment.status === "cancelled") return "idle";
+	if (deployment.status === "replaced") return "idle";
 	if (deployment.status === "failed") return "failed";
 	if (deployment.status === "live") return "live";
 	if (deployment.build.status !== "done") return "build";

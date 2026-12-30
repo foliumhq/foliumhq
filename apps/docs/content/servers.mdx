@@ -29,7 +29,7 @@ Run the command as root on the machine. If you are not root, insert `sudo` befor
 curl -fsSL https://app.foliumhq.com/install | sudo sh -s -- <token>
 ```
 
-Each install token works once and expires after 24 hours. Check connection status in the dialog or with:
+Each install token works once, expires after 24 hours, and stops working if someone leaves or is removed from the [organization](/organizations). Check connection status in the dialog or with:
 
 ```bash
 folium servers list

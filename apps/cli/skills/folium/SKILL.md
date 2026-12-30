@@ -23,7 +23,7 @@ The CLI describes itself, so this file lists no flags. Run `folium --help`, and
   stderr. `next` has the commands that help. Run one only if it fits the task.
 - Nothing asks questions, and nothing asks for confirmation either. Check with
   the user before `env push`, `env remove`, `domains remove`, `projects delete`,
-  `move`, `delete` or `servers delete`.
+  `move`, `delete`, `servers delete`, `organizations delete` or `members remove`.
 
 ## Log in
 
@@ -40,7 +40,7 @@ until they approve. Never approve it for them.
 3. It waits until the app is live or failed. A build can take minutes: use a
    long timeout, or `--no-wait` and then `folium list`.
 4. On `deploy_failed`, read `folium logs <service>`, fix the code, push, and
-   deploy again.
+   deploy again. `folium deployments <service>` lists the earlier ones.
 5. On `no_server`, no server can run it. `folium servers add` prints a command
    the user runs as root on their machine.
 
@@ -51,6 +51,12 @@ repos Folium can see.
 
 With several projects, commands need `--project <name>`. `folium projects list`
 shows them, and `folium projects create <name>` starts a new one.
+
+Projects and servers belong to an **organization**. With several, commands that
+create a project or handle servers or members need `--organization <name>`.
+`folium organizations list` shows them. `folium members invite` prints a link
+that lets one person see and change everything in it: only make one when the user
+asks.
 
 ## Variables
 
