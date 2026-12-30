@@ -36,6 +36,7 @@ const RepoRow = Schema.Struct({
 	pushed_at: Schema.DateTimeUtcFromString,
 	private: Schema.Boolean,
 	default_branch: Schema.String,
+	owner: Schema.Struct({ id: Schema.Int }),
 });
 
 type OpenRepo = {
@@ -307,10 +308,25 @@ const make = Effect.gen(function* () {
 		}).pipe(explainAs(`Couldn’t read ${branch} in ${source.repo}`));
 	});
 
+	const getAddPage = Effect.fn("GitHub.getAddPage")(function* (
+		userId: string,
+		repo: string | null,
+	) {
+		const page = yield* client.getInstallPage;
+		if (repo === null) return page;
+		const open = yield* Effect.option(openAs(userId, repo));
+		return Option.match(open, {
+			onNone: () => page,
+			onSome: ({ row }) =>
+				`${page}/permissions?suggested_target_id=${row.owner.id}&repository_ids[]=${row.id}`,
+		});
+	});
+
 	return {
 		listRepos,
 		readRepo,
 		readHead,
+		getAddPage,
 		forgetRepos: (userId: string) => Cache.invalidate(ownRepos, userId),
 	};
 });

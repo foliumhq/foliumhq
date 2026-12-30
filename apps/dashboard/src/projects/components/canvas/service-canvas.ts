@@ -6,6 +6,7 @@ import { FlowControls } from "@foliumhq/ui/flow/flow-controls";
 import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import { Mount } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
+import type { ServerWait } from "#servers/get-server-wait";
 import type { CanvasCard, Screen } from "./canvas-layout";
 import { ServerMenu } from "./server-menu";
 import { ServiceCard } from "./service-card";
@@ -16,6 +17,7 @@ export const FlowRef = Html.ref("ServiceFlow", "div");
 export type ServiceCanvasProps<M> = {
 	project: Project;
 	servers: ReadonlyArray<Server>;
+	serverWaits: ReadonlyMap<string, ServerWait>;
 	cards: ReadonlyMap<string, FlowNode>;
 	screen: Screen | null;
 	interaction: FlowArgs["interaction"];
@@ -50,6 +52,7 @@ export function ServiceCanvas<M>(
 	{
 		project,
 		servers,
+		serverWaits,
 		cards,
 		screen,
 		interaction,
@@ -96,6 +99,7 @@ export function ServiceCanvas<M>(
 					service,
 					node,
 					servers: getServerNames(service, servers),
+					serverWait: serverWaits.get(service.id) ?? null,
 					isSelected: service.id === selectedServiceId,
 					isMenuOpen: service.id === menuServiceId,
 					onPress: onPressCard(service.id),
