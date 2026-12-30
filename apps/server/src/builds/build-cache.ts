@@ -42,7 +42,7 @@ const make = Effect.gen(function* () {
 
 	const getKey = ({ branch, variables }: CachedBuild) =>
 		new CryptoHasher("sha256", Redacted.value(authSecret))
-			.update(JSON.stringify([branch, variables]))
+			.update(JSON.stringify(["build-cache", branch, variables]))
 			.digest("hex");
 
 	const sign = (

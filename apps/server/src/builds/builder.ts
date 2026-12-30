@@ -329,7 +329,7 @@ const make = Effect.gen(function* () {
 					until: ({ running }) => !running,
 					schedule: Schedule.spaced("2 seconds"),
 				}),
-				Effect.timeout("10 minutes"),
+				Effect.timeout("5 minutes"),
 				Effect.onExit((exit) =>
 					Exit.hasInterrupts(exit) ? Effect.void : deleteMachine(sandboxId),
 				),
