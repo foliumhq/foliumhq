@@ -2,7 +2,7 @@ use std::{collections::HashMap, time::Duration};
 
 use bollard::{
     Docker,
-    models::{ContainerCreateBody, HostConfig, RestartPolicy, RestartPolicyNameEnum},
+    models::{ContainerCreateBody, HostConfig},
     query_parameters::{
         CreateContainerOptionsBuilder, ListContainersOptionsBuilder, RemoveVolumeOptionsBuilder,
         RenameContainerOptionsBuilder,
@@ -81,20 +81,12 @@ pub async fn ensure(docker: &Docker, workload: &Workload) -> Result<()> {
         user: Some("root".into()),
         env: Some(list_variables(&gateway.environment)),
         labels: Some(labels.clone()),
-        host_config: Some(HostConfig {
-            restart_policy: Some(RestartPolicy {
-                name: Some(RestartPolicyNameEnum::UNLESS_STOPPED),
-                ..Default::default()
-            }),
-            ..beside(workload)
-        }),
+        host_config: Some(beside(workload)),
         ..Default::default()
     };
     start(docker, &starting, body).await?;
     loop {
-        let container = docker.inspect_container(&starting, None).await?;
-        let has_stopped = container.restart_count.unwrap_or(0) > 0
-            || container.state.and_then(|state| state.running) != Some(true);
+        let has_stopped = find_start(docker, &starting).await.is_none();
         let lines = read_logs(docker, &starting).await?;
         if has_stopped {
             let _ = remove_container(docker, &starting).await;

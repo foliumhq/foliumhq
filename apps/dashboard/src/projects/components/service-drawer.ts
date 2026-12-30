@@ -363,6 +363,7 @@ const ServiceDrawerNoDeps = Html.component({
 										}),
 									}).children("Redeploy"),
 								isDeploying(shown) &&
+									getMoveLabel(shown) === null &&
 									Button(h, {
 										variant: "ghost",
 										size: "sm",

@@ -7,6 +7,7 @@ import { hostings } from "../db/hosting-tables";
 import { projects, services } from "../db/project-tables";
 import { findMoveJobs } from "../hosting/find-move-jobs";
 import { getGateway } from "../hosting/run-gateway";
+import { databases } from "../projects/databases";
 import { parseVariables } from "../projects/parse-variables";
 import { findMesh, toPrivateAddress } from "./find-mesh";
 import type { Workload } from "./protocol";
@@ -134,7 +135,8 @@ export const findDesired = Effect.fn("findDesired")(function* (
 					addresses.filter(({ serviceId }) => serviceId === service.id),
 				),
 				environment,
-				volumePath,
+				volumePath:
+					hosting === null ? volumePath : databases.postgres.volumePath,
 				tunnelDomains: served
 					.filter(({ isFolium }) => isFolium)
 					.map((domain) => domain.name),

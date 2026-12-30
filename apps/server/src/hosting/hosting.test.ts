@@ -32,7 +32,7 @@ import { SessionLive } from "../session/session-live";
 import { CreateHostedDatabaseLive } from "./create-hosted-database";
 import { saveAccount } from "./host-accounts";
 import { PlanetScale } from "./planet-scale";
-import { leaveOldDatabases } from "./settle-moves";
+import { settleMoves } from "./settle-moves";
 
 const postgres = makeTestPostgres();
 
@@ -245,13 +245,13 @@ test(
 			);
 			expect(next?.environment.DATABASE_URL).toBe(environment.TARGET_URL ?? "");
 
-			yield* live.mutation(leaveOldDatabases());
+			yield* live.mutation(settleMoves());
 			const isOldRunning = Effect.map(home.desired, ({ workloads }) =>
 				workloads.some((workload) => workload.serviceId === serviceId),
 			);
 			expect(yield* isOldRunning).toBe(true);
 			yield* home.goLive;
-			yield* live.mutation(leaveOldDatabases());
+			yield* live.mutation(settleMoves());
 			expect(yield* isOldRunning).toBe(true);
 			const [leaving] = (yield* home.desired).jobs;
 			yield* home.report({ _tag: "JobDone", jobId: leaving?.id ?? "" });

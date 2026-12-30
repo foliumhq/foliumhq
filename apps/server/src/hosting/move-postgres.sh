@@ -41,7 +41,8 @@ begin
 end $$;
 drop publication if exists folium_move;
 SQL
-	while read -r table; do source_sql -c "alter table $table replica identity default"; done <keyless.txt
+	while read -r table; do source_sql -c "alter table if exists $table replica identity default"; done <keyless.txt
+	: >keyless.txt
 }
 stop_copy() {
 	pkill -KILL pgcopydb || true
@@ -79,7 +80,10 @@ until gateway "show version" >/dev/null 2>&1; do sleep 0.2; done
 touch keyless.txt
 trap undo EXIT
 trap '[ -f switched ] || exit 143' TERM
+[ -z "${IS_CANCELLED:-}" ] || exit 143
 
+[ "$(source_sql -c "select count(*) from pg_database where not datistemplate and datname <> 'postgres'")" = 0 ] || stop_with "It holds more than one database"
+[ "$(source_sql -c "select count(*) from pg_roles where rolcanlogin and rolname <> 'postgres'")" = 0 ] || stop_with "It has users besides postgres, which can’t move yet"
 [ "$(source_sql -c "select count(*) from pg_largeobject_metadata")" = 0 ] || stop_with "It stores large objects, which can’t move yet"
 [ "$(sql "$TARGET_URL" -c "select has_function_privilege('pg_replication_origin_create(text)', 'execute') and has_parameter_privilege('session_replication_role', 'set')")" = t ] || stop_with "PlanetScale didn’t let Folium follow changes in this database"
 available=$(sql "$TARGET_URL" -c "select name from pg_available_extensions")

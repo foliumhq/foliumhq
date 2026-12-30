@@ -2,9 +2,10 @@ use std::{collections::HashMap, time::Duration};
 
 use bollard::{
     Docker,
-    models::ContainerCreateBody,
+    models::{ContainerCreateBody, ContainerStateStatusEnum as Status},
     query_parameters::{
-        CreateContainerOptionsBuilder, ListContainersOptionsBuilder, StopContainerOptionsBuilder,
+        CreateContainerOptionsBuilder, ListContainersOptionsBuilder, RenameContainerOptionsBuilder,
+        StopContainerOptionsBuilder,
     },
 };
 use tokio::{sync::mpsc::UnboundedSender, time::sleep};
@@ -25,62 +26,75 @@ fn get_job_name(job: &Job) -> String {
     format!("folium-job-{}", job.id)
 }
 
-pub async fn run(docker: Docker, job: Job, workload: Workload, reports: UnboundedSender<Report>) {
-    let job_id = job.id.clone();
-    let report = match finish(&docker, &job, &workload).await {
-        Ok(()) => Report::JobDone { job_id },
-        Err(error) => Report::JobFailed {
-            job_id,
-            error: error.to_string(),
-        },
-    };
-    let _ = reports.send(report);
+enum Outcome {
+    Done,
+    Failed(String),
 }
 
-async fn finish(docker: &Docker, job: &Job, workload: &Workload) -> Result<()> {
-    let name = get_job_name(job);
-    if docker.inspect_container(&name, None).await.is_err() {
-        if job.is_cancelled {
-            return Err("Cancelled".into());
+pub async fn run(docker: Docker, job: Job, workload: Workload, reports: UnboundedSender<Report>) {
+    let outcome = loop {
+        match finish(&docker, &job, &workload).await {
+            Ok(outcome) => break outcome,
+            Err(error) => eprintln!("Couldn’t follow {}: {error}", get_job_name(&job)),
         }
-        pull(docker, &job.image).await?;
-        create(docker, job, workload, &name).await?;
-        docker.start_container(&name, None).await?;
+        sleep(Duration::from_secs(5)).await;
+    };
+    let job_id = job.id;
+    let _ = reports.send(match outcome {
+        Outcome::Done => Report::JobDone { job_id },
+        Outcome::Failed(error) => Report::JobFailed { job_id, error },
+    });
+}
+
+async fn finish(docker: &Docker, job: &Job, workload: &Workload) -> Result<Outcome> {
+    let name = get_job_name(job);
+    let previous = format!("{name}-previous");
+    if docker.inspect_container(&name, None).await.is_err() {
+        let has_run = docker.inspect_container(&previous, None).await.is_ok();
+        if let Err(error) = create(docker, job, workload, &name).await {
+            return if has_run || job.never_fails {
+                Err(error)
+            } else {
+                Ok(Outcome::Failed(error.to_string()))
+            };
+        }
     }
     loop {
         let container = docker.inspect_container(&name, None).await?;
         let state = container.state.unwrap_or_default();
-        if state.running == Some(true) {
-            if job.is_cancelled {
-                stop(docker, &name).await?;
+        match state.status {
+            Some(Status::CREATED) => {
+                docker.start_container(&name, None).await?;
             }
-            sleep(Duration::from_secs(1)).await;
-            continue;
-        }
-        let exit_code = state.exit_code.unwrap_or_default();
-        if exit_code == 0 {
-            return Ok(());
-        }
-        let is_stopped = exit_code == STOPPED && !job.is_cancelled;
-        if job.never_fails || is_stopped || INTERRUPTED.contains(&exit_code) {
-            sleep(Duration::from_secs(5)).await;
-            remove_container(docker, &name).await?;
-            while let Err(error) = create(docker, job, workload, &name).await {
-                eprintln!("Couldn’t start {name} again: {error}");
-                sleep(Duration::from_secs(5)).await;
+            Some(Status::EXITED) => {
+                let exit_code = state.exit_code.ok_or("Docker didn’t say how it ended")?;
+                if exit_code == 0 {
+                    return Ok(Outcome::Done);
+                }
+                let is_stopped = exit_code == STOPPED && !job.is_cancelled;
+                if !job.never_fails && !is_stopped && !INTERRUPTED.contains(&exit_code) {
+                    return Ok(Outcome::Failed(find_reason(docker, &name).await?));
+                }
+                let _ = remove_container(docker, &previous).await;
+                let options = RenameContainerOptionsBuilder::new().name(&previous).build();
+                docker.rename_container(&name, options).await?;
+                return Err(format!("It was interrupted with {exit_code}").into());
             }
-            docker.start_container(&name, None).await?;
-            continue;
+            _ if job.is_cancelled => stop(docker, &name).await?,
+            _ => {}
         }
-        let lines = read_logs(docker, &name).await?;
-        let mut latest_first = lines.iter().rev().filter(|line| !line.is_empty());
-        let last = latest_first.clone().next();
-        let reason = latest_first.find(|line| line.contains("ERROR:")).or(last);
-        return Err(reason
-            .cloned()
-            .unwrap_or("It stopped without saying why".into())
-            .into());
+        sleep(Duration::from_secs(1)).await;
     }
+}
+
+async fn find_reason(docker: &Docker, name: &str) -> Result<String> {
+    let lines = read_logs(docker, name).await?;
+    let mut latest_first = lines.iter().rev().filter(|line| !line.is_empty());
+    let last = latest_first.clone().next();
+    let reason = latest_first.find(|line| line.contains("ERROR:")).or(last);
+    Ok(reason
+        .cloned()
+        .unwrap_or("It stopped without saying why".into()))
 }
 
 async fn stop(docker: &Docker, name: &str) -> Result<()> {
@@ -91,11 +105,16 @@ async fn stop(docker: &Docker, name: &str) -> Result<()> {
 
 async fn create(docker: &Docker, job: &Job, workload: &Workload, name: &str) -> Result<()> {
     wait_for_gateway(docker, workload).await?;
+    pull(docker, &job.image).await?;
+    let mut variables = list_variables(&job.environment);
+    if job.is_cancelled {
+        variables.push("IS_CANCELLED=true".into());
+    }
     let body = ContainerCreateBody {
         image: Some(job.image.clone()),
         entrypoint: Some(job.command.clone()),
         user: Some("root".into()),
-        env: Some(list_variables(&job.environment)),
+        env: Some(variables),
         labels: Some(HashMap::from([(JOB_LABEL.into(), job.id.clone())])),
         host_config: Some(beside(workload)),
         ..Default::default()
@@ -106,16 +125,17 @@ async fn create(docker: &Docker, job: &Job, workload: &Workload, name: &str) -> 
 }
 
 async fn wait_for_gateway(docker: &Docker, workload: &Workload) -> Result<()> {
+    let mut problem = format!("{} isn’t running", workload.name);
     for _ in 0..GATEWAY_TRIES {
-        match gateway::ensure(docker, workload).await {
-            Ok(()) if is_ready(docker, workload).await => return Ok(()),
-            Ok(()) => {}
-            Err(error) => eprintln!("Couldn’t start the gateway of {}: {error}", workload.name),
+        if let Err(error) = gateway::ensure(docker, workload).await {
+            problem = error.to_string();
+        }
+        if is_ready(docker, workload).await {
+            return Ok(());
         }
         sleep(Duration::from_secs(3)).await;
     }
-    gateway::ensure(docker, workload).await?;
-    Err(format!("{} isn’t running", workload.name).into())
+    Err(problem.into())
 }
 
 pub async fn remove_unwanted(docker: &Docker, desired: &ProtocolDesired) -> Result<()> {
