@@ -50,6 +50,7 @@ export class WatchDeploymentLogs extends Query.StreamService<WatchDeploymentLogs
 							},
 						),
 						Stream.retry(reconnect),
+						Stream.orElseIfEmpty(() => Stream.make([])),
 					);
 		}),
 	);

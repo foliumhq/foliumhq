@@ -153,7 +153,7 @@ const ServiceDrawerNoDeps = Html.component({
 		ClickedService: ($, { serviceId }) =>
 			$.emit(ServiceDrawerEvents.Selected({ serviceId })),
 		SelectedTab: ($, { tab, serviceId }) =>
-			$.evolve({ tab, isFolded: false }).emit(
+			$.evolve({ tab, isFolded: false, deploymentId: null }).emit(
 				ServiceDrawerEvents.Selected({ serviceId }),
 			),
 		ClickedDeployment: ($, { deploymentId, serviceId }) =>

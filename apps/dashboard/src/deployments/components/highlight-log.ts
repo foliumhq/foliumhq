@@ -32,8 +32,20 @@ const syntaxPattern = new RegExp(
 	"g",
 );
 
+function getBasicCode(layer: string, index: string | undefined) {
+	if (layer === "48") return "49";
+	const number = Number(index ?? 16);
+	if (number < 8) return `${30 + number}`;
+	return number < 16 ? `${82 + number}` : "39";
+}
+
 function getAnsiColor(style: string, current: LogColor | null) {
-	const codes = style.replace(/^38;5;([0-7])$/, "3$1").split(";");
+	const codes = style
+		.replace(
+			/\b([34]8);(?:5;(\d+)|2;\d+;\d+;\d+)/g,
+			(_, layer: string, index?: string) => getBasicCode(layer, index),
+		)
+		.split(";");
 	const color = codes
 		.map((code) => ansiColors[code])
 		.findLast((found) => found !== undefined);

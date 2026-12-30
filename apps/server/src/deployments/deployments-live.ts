@@ -8,7 +8,7 @@ import { NotFound } from "@foliumhq/api/not-found";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { and, asc, desc, eq, getTableColumns, gt } from "drizzle-orm";
-import { DateTime, Effect, Option, Ref, Stream } from "effect";
+import { DateTime, Effect, Option, Order, Ref, Stream } from "effect";
 import { members } from "../db/auth-tables";
 import { deploymentLogs, deployments, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
@@ -43,9 +43,14 @@ export const DeploymentsLive = LiveHandlers.toLayer(DeploymentsRpc)({
 			.from(deployments)
 			.leftJoin(servers, eq(servers.id, deployments.serverId))
 			.where(eq(deployments.serviceId, serviceId))
-			.orderBy(desc(deployments.createdAt))
+			.orderBy(
+				desc(eq(deployments.status, "live")),
+				desc(deployments.createdAt),
+			)
 			.limit(50);
-		return rows.map((row) => toDeployment(row.deployments, row.servers));
+		return rows
+			.map((row) => toDeployment(row.deployments, row.servers))
+			.toSorted((a, b) => Order.flip(DateTime.Order)(a.createdAt, b.createdAt));
 	}),
 	Redeploy: Effect.fn("Redeploy")(function* ({ serviceId }) {
 		yield* findService(serviceId);
