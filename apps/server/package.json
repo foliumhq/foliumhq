@@ -6,7 +6,7 @@
 		"dev": "docker compose up -d --wait && bun --env-file=.env.development --env-file=.env.local --hot src/main.ts",
 		"daemon:protocol": "bun src/daemon/write-protocol.ts",
 		"db:generate": "drizzle-kit generate",
-		"plans:save": "bun src/billing/save-plans.ts",
+		"plans:push": "atmn push --safe",
 		"build": "bun build src/main.ts --target bun --outdir dist",
 		"start": "NODE_ENV=production bun dist/main.js",
 		"test": "bun test --pass-with-no-tests",
@@ -24,6 +24,7 @@
 	},
 	"devDependencies": {
 		"@foliumhq/config": "workspace:*",
+		"atmn": "2.0.434",
 		"drizzle-kit": "1.0.0-rc.6"
 	}
 }
