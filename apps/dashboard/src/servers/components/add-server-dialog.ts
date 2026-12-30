@@ -1,5 +1,4 @@
 import type { Server } from "@foliumhq/api/server";
-import { CloudProvider } from "@foliumhq/api/server";
 import { Button } from "@foliumhq/ui/components/button";
 import { Dialog } from "@foliumhq/ui/components/dialog";
 import { Icon } from "@foliumhq/ui/components/icon";
@@ -11,39 +10,14 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import {
-	Check,
-	ChevronRight,
-	Copy,
-	Pencil,
-	Server as ServerIcon,
-	Trash2,
-} from "lucide";
-import { CopyText } from "#components/copy-text";
+import { Pencil, Server as ServerIcon, Trash2 } from "lucide";
 import { formatDay } from "#components/format-day";
-import { OpenUrl } from "#components/open-url";
-import { CreateInstallCommand } from "../commands/create-install-command";
-import { CreateServer } from "../commands/create-server";
 import { RestoreServer } from "../commands/restore-server";
-import { ListServerOffers } from "../queries/list-server-offers";
 import { WatchDeletedServers } from "../queries/watch-deleted-servers";
 import { WatchServers } from "../queries/watch-servers";
+import { serverStatuses } from "../server-statuses";
 import { DeleteServerDialog, ServerDeletion } from "./delete-server-dialog";
-
-const providerNames: Record<Server["provider"], string> = {
-	vultr: "Vultr",
-	digitalocean: "DigitalOcean",
-	aws: "AWS",
-	own: "Your machine",
-};
-
-const serverStatuses: Record<Server["status"], string> = {
-	creating: "Creating",
-	connecting: "Connecting",
-	online: "Online",
-	offline: "Offline",
-	failed: "Failed",
-};
+import { providerNames, ServerPicker } from "./server-picker";
 
 const serverDots: Record<Server["status"], StatusDotProps["status"]> = {
 	creating: "pending",
@@ -64,11 +38,6 @@ const leaveServerName = (serverId: string) =>
 
 const AddServerDialogMessage = UiSchema.TaggedEnum({
 	RequestedCloseDialog: {},
-	ClickedOffer: { provider: CloudProvider },
-	SucceededCreateServer: { authorizeUrl: Schema.NullOr(Schema.String) },
-	SucceededCreateInstallCommand: { command: Schema.String },
-	ClickedCopy: {},
-	CompletedCopy: { isCopied: Schema.Boolean },
 	ClickedDelete: { deletion: ServerDeletion },
 	RequestedCloseDelete: {},
 	ClickedRestore: { serverId: Schema.String },
@@ -91,8 +60,6 @@ const AddServerDialogNoDeps = Html.component({
 		renameError: Schema.NullOr(Schema.String),
 	}),
 	model: Schema.Struct({
-		command: Schema.NullOr(Schema.String),
-		isCopied: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 		deletion: Schema.NullOr(ServerDeletion),
 		renaming: Schema.NullOr(
@@ -102,7 +69,6 @@ const AddServerDialogNoDeps = Html.component({
 	message: AddServerDialogMessage,
 	events: AddServerDialogEvents,
 	queries: {
-		offers: { query: ListServerOffers, args: () => ({}) },
 		servers: {
 			query: WatchServers,
 			args: ({ props }) => ({ organizationId: props.organizationId }),
@@ -113,64 +79,9 @@ const AddServerDialogNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: ($) =>
-		$.set({
-			command: null,
-			isCopied: false,
-			error: null,
-			deletion: null,
-			renaming: null,
-		}).run(
-			CreateInstallCommand.make({
-				organizationId: $.props.organizationId,
-			}).pipe(
-				Command.match({
-					onSuccess: ({ command }) =>
-						AddServerDialogMessage.SucceededCreateInstallCommand({ command }),
-					onFailure: () =>
-						AddServerDialogMessage.FailedRequest({ reason: UNREACHABLE }),
-				}),
-			),
-		),
+	init: () => ({ error: null, deletion: null, renaming: null }),
 	update: {
 		RequestedCloseDialog: ($) => $.emit(AddServerDialogEvents.RequestedClose()),
-		ClickedOffer: ($, { provider }) =>
-			$.evolve({ error: null }).run(
-				CreateServer.make({
-					organizationId: $.props.organizationId,
-					provider,
-				}).pipe(
-					Command.match({
-						onSuccess: ({ authorizeUrl }) =>
-							AddServerDialogMessage.SucceededCreateServer({ authorizeUrl }),
-						onFailure: (error) =>
-							AddServerDialogMessage.FailedRequest({
-								reason:
-									error._tag === "Unavailable" ? error.message : UNREACHABLE,
-							}),
-					}),
-				),
-			),
-		SucceededCreateServer: ($, { authorizeUrl }) =>
-			authorizeUrl === null
-				? $.model
-				: $.run(
-						OpenUrl.make({ url: authorizeUrl, target: "_blank" }).pipe(
-							Command.asNoop,
-						),
-					),
-		SucceededCreateInstallCommand: ($, { command }) => $.evolve({ command }),
-		ClickedCopy: ($) =>
-			$.model.command === null
-				? $.model
-				: $.run(
-						CopyText.make({ text: $.model.command }).pipe(
-							Command.map((isCopied) =>
-								AddServerDialogMessage.CompletedCopy({ isCopied }),
-							),
-						),
-					),
-		CompletedCopy: ($, { isCopied }) => $.evolve({ isCopied }),
 		ClickedDelete: ($, { deletion }) => $.evolve({ deletion }),
 		RequestedCloseDelete: ($) => $.evolve({ deletion: null }),
 		ClickedRestore: ($, { serverId }) =>
@@ -206,7 +117,7 @@ const AddServerDialogNoDeps = Html.component({
 			$.evolve({ renaming: null }).run(leaveServerName(serverId)),
 		FailedRequest: ($, { reason }) => $.evolve({ error: reason }),
 	},
-	view: (h, { command, isCopied, error, deletion, renaming }) => {
+	view: (h, { error, deletion, renaming }) => {
 		if (deletion !== null) {
 			return DeleteServerDialog(h, {
 				key: `delete-${deletion.id}`,
@@ -219,13 +130,9 @@ const AddServerDialogNoDeps = Html.component({
 		const servers = AsyncResult.isSuccess(h.queries.servers)
 			? h.queries.servers.value
 			: [];
-		const offers = AsyncResult.isSuccess(h.queries.offers)
-			? h.queries.offers.value
-			: [];
 		const deleted = AsyncResult.isSuccess(h.queries.deleted)
 			? h.queries.deleted.value
 			: [];
-		const isCreating = h.isRunning(CreateServer);
 
 		return Dialog(h, {
 			key: "add-server",
@@ -352,48 +259,10 @@ const AddServerDialogNoDeps = Html.component({
 									),
 							),
 						),
-				offers.length > 0 && h.h3.key("create").children("Create one"),
-				h.div
-					.class("dialog-list")
-					.attr("aria-busy", `${isCreating}`)
-					.children(
-						offers.map(({ provider, specs, location, pricePerMonth }) =>
-							h.button
-								.key(provider)
-								.class("dialog-row")
-								.attr("type", "button")
-								.disabled(isCreating)
-								.on("click", AddServerDialogMessage.ClickedOffer({ provider }))
-								.children(
-									providerNames[provider],
-									h.small(`${specs} · ${location}`),
-									h.span
-										.class("row-end")
-										.children(
-											`$${pricePerMonth}/mo`,
-											Icon(h, { icon: ChevronRight }),
-										),
-								),
-						),
-					),
-				h.h3
-					.key("install")
-					.children(
-						offers.length > 0
-							? "Or run this on any Linux machine"
-							: "Run this on any Linux machine",
-					),
-				h.div.class("dialog-command").children(
-					h.code(command),
-					Button(h, {
-						variant: "ghost",
-						size: "icon",
-						disabled: command === null,
-						onPress: AddServerDialogMessage.ClickedCopy(),
-					})
-						.attr("aria-label", isCopied ? "Copied" : "Copy the command")
-						.children(Icon(h, { icon: isCopied ? Check : Copy })),
-				),
+				ServerPicker(h, {
+					key: "picker",
+					props: { organizationId: h.props.organizationId },
+				}),
 				h.p
 					.class("dialog-status")
 					.attr("role", "status")
@@ -411,11 +280,8 @@ const AddServerDialogNoDeps = Html.component({
 
 export const AddServerDialog = AddServerDialogNoDeps.pipe(
 	Component.provide([
-		ListServerOffers.layer,
 		WatchServers.layer,
 		WatchDeletedServers.layer,
 		RestoreServer.layer,
-		CreateServer.layer,
-		CreateInstallCommand.layer,
 	]),
 );

@@ -620,6 +620,9 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	width: 14px;
 	height: 14px;
 }
+.placement.needed {
+	color: var(--warning);
+}
 
 .card-menu {
 	position: absolute;
@@ -1052,6 +1055,10 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	border-color: var(--destructive);
 	background: var(--destructive);
 }
+.phases [data-status="stuck"] i {
+	border-color: var(--warning);
+	background: var(--warning);
+}
 .phases :is([data-status="running"], [data-status="waiting"]) i {
 	border-color: color-mix(in srgb, var(--warning) 28%, transparent);
 	border-top-color: var(--warning);
@@ -1073,6 +1080,18 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 }
 .phases :is(small, time):empty {
 	display: none;
+}
+.deployment-split {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+.deployment-split .server-picker {
+	flex: none;
+	width: min(500px, 46%);
+	padding: 4px 22px 14px 28px;
+	overflow: auto;
+	border-left: 1px solid var(--rule);
 }
 .log {
 	display: flex;
@@ -1111,6 +1130,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	white-space: normal;
 }
 .log-empty {
+	flex: 1;
 	padding: 12px 22px;
 	color: var(--muted-foreground);
 	animation: reveal 0.35s 2s var(--ease-spring) backwards;
@@ -1154,7 +1174,8 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	font-size: 17px;
 	letter-spacing: -0.024em;
 }
-.workspace [role="dialog"] h3 {
+.workspace [role="dialog"] h3,
+.server-picker h3 {
 	margin: 22px 0 8px;
 	color: var(--muted-foreground);
 	font-size: 12px;
@@ -1162,6 +1183,18 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 }
 .workspace [role="dialog"] > div:first-child + h3 {
 	margin-top: 4px;
+}
+.workspace .server-picker h3:first-child {
+	margin-top: 0;
+}
+.workspace [role="dialog"] .server-picker {
+	margin-top: 4px;
+}
+.workspace [role="dialog"] .dialog-list + .server-picker {
+	margin-top: 22px;
+}
+.server-picker .form-error {
+	margin-top: 14px;
 }
 .dialog-row {
 	display: flex;
@@ -1634,6 +1667,24 @@ button.dialog-row:disabled {
 	}
 	.drawer-split {
 		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+	}
+	.phases [data-status="stuck"] small {
+		display: inline;
+	}
+	.deployment-split:has(.server-picker) {
+		flex-direction: column;
+		overflow: auto;
+	}
+	.deployment-split .server-picker {
+		order: -1;
+		width: auto;
+		padding: 2px 15px 12px;
+		overflow: visible;
+		border-left: 0;
+	}
+	.deployment-split:has(.server-picker) .log {
+		flex: none;
+		overflow: visible;
 	}
 	.drawer-items {
 		flex-direction: row;

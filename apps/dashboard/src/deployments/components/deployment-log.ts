@@ -2,21 +2,44 @@ import type { Deployment, LogLine } from "@foliumhq/api/deployment";
 import {
 	getPhaseDuration,
 	getPhaseStatus,
+	type PhaseName,
 	phaseNames,
 } from "@foliumhq/api/service-status";
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
+import type { ServerWait } from "#servers/get-server-wait";
+import { serverStatuses } from "#servers/server-statuses";
 import { Log } from "./log";
 
 const phaseLabels = { build: "Build", deploy: "Deploy", start: "Start" };
 
-export type DeploymentLogProps = {
+export type DeploymentLogProps<Picker> = {
 	deployment: Deployment;
 	lines: ReadonlyArray<LogLine>;
+	serverWait: ServerWait;
+	picker: Picker;
 };
 
-export function DeploymentLog<M>(
+function getStatus(
+	deployment: Deployment,
+	name: PhaseName,
+	serverWait: ServerWait,
+) {
+	if (name !== "deploy" || serverWait === null) {
+		return getPhaseStatus(deployment, name);
+	}
+	return serverWait === "needed" ? "stuck" : "waiting";
+}
+
+function getWait(where: string | null, serverWait: ServerWait) {
+	if (serverWait === "needed") return "Needs a server";
+	if (serverWait === null) return `Waiting for ${where ?? "a server"}`;
+	return `${serverStatuses[serverWait.status]} ${serverWait.name}`;
+}
+
+export function DeploymentLog<M, Picker extends View.Children<M>>(
 	h: Html.H<M>,
-	{ deployment, lines }: DeploymentLogProps,
+	{ deployment, lines, serverWait, picker }: DeploymentLogProps<Picker>,
 ) {
 	const failedAt = phaseNames
 		.map((name) => deployment[name].finishedAt)
@@ -29,7 +52,7 @@ export function DeploymentLog<M>(
 				h.ol.class("phases").children(
 					phaseNames.map((name) => {
 						const phase = deployment[name];
-						const status = getPhaseStatus(deployment, name);
+						const status = getStatus(deployment, name, serverWait);
 						return h.li
 							.key(name)
 							.attr("data-status", status)
@@ -37,8 +60,8 @@ export function DeploymentLog<M>(
 								h.i,
 								phaseLabels[name],
 								h.small(
-									status === "waiting"
-										? `Waiting for ${phase.where ?? "a server"}`
+									status === "waiting" || status === "stuck"
+										? getWait(phase.where, serverWait)
 										: phase.where,
 								),
 								h.time(getPhaseDuration(phase)),
@@ -53,12 +76,18 @@ export function DeploymentLog<M>(
 							deployment.commit.message,
 						),
 			),
-			Log(h, {
-				lines,
-				error:
-					deployment.error === null
-						? null
-						: { at: failedAt ?? deployment.createdAt, text: deployment.error },
-			}),
+			h.div.class("deployment-split").children(
+				Log(h, {
+					lines,
+					error:
+						deployment.error === null
+							? null
+							: {
+									at: failedAt ?? deployment.createdAt,
+									text: deployment.error,
+								},
+				}),
+				...picker,
+			),
 		);
 }

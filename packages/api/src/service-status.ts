@@ -43,6 +43,13 @@ export function getShownStatus(service: Service): ServiceStatus {
 	return service.isServing ? "live" : status;
 }
 
+export function isPinned({ placement, kind }: Service) {
+	return (
+		!placement.isAutomatic ||
+		(kind === "database" && placement.serverIds.length > 0)
+	);
+}
+
 export function isDeploying(service: Service) {
 	const status = getServiceStatus(service);
 	return status === "build" || status === "deploy" || status === "start";

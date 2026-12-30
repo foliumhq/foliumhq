@@ -13,6 +13,7 @@ export type CanvasBarProps<M, Title> = {
 	organization: { id: string; name: string } | null;
 	title: Title;
 	serverCount: number;
+	isServerNeeded: boolean;
 	canAdd: boolean;
 	isExpanded: boolean;
 	canToggleExpanded: boolean;
@@ -27,6 +28,7 @@ export function CanvasBar<M, Title extends View.Children<M>>(
 		organization,
 		title,
 		serverCount,
+		isServerNeeded,
 		canAdd,
 		isExpanded,
 		canToggleExpanded,
@@ -47,7 +49,11 @@ export function CanvasBar<M, Title extends View.Children<M>>(
 				.children(StatusDot(h, { status: "online" }), "Production"),
 		],
 		actions: [
-			ServersButton(h, { serverCount, onPress: onPressServers }),
+			ServersButton(h, {
+				serverCount,
+				isNeeded: isServerNeeded,
+				onPress: onPressServers,
+			}),
 			canAdd &&
 				Button(h, {
 					variant: "outline",
