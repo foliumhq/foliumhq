@@ -23,7 +23,8 @@ export const formatServers = (count: number) =>
 export const Plan = Schema.Struct({
 	id: PlanId,
 	serverLimit: Schema.Int,
-	hasRoom: Schema.Boolean,
+	serverCount: Schema.Int,
+	canChange: Schema.Boolean,
 	next: Schema.NullOr(
 		Schema.Struct({ id: PlanId, startsAt: Schema.DateTimeUtcFromMillis }),
 	),

@@ -12,6 +12,7 @@ import { BetterAuth } from "./auth/better-auth";
 import { Autumn } from "./billing/autumn";
 import { BillingHttp } from "./billing/billing-http";
 import { BillingLive, PlansLive } from "./billing/billing-live";
+import { DeleteCustomerLive } from "./billing/delete-customer";
 import { BuildCache } from "./builds/build-cache";
 import { BuildImageLive, ImageCleanup } from "./builds/build-image-live";
 import { Builder } from "./builds/builder";
@@ -74,7 +75,7 @@ const Rpc = RpcServer.layerHttp({
 		BillingLive,
 		AuthLive,
 	]),
-	Layer.provide(ReadRepoLive),
+	Layer.provide([ReadRepoLive, DeleteCustomerLive]),
 	Layer.provide(RpcSerialization.layerNdjson),
 );
 

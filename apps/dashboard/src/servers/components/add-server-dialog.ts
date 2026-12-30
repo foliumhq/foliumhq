@@ -138,9 +138,10 @@ const AddServerDialogNoDeps = Html.component({
 		const deleted = AsyncResult.isSuccess(h.queries.deleted)
 			? h.queries.deleted.value
 			: [];
-		const isFull =
-			AsyncResult.isSuccess(h.queries.plan) &&
-			h.queries.plan.value?.hasRoom === false;
+		const plan = AsyncResult.isSuccess(h.queries.plan)
+			? h.queries.plan.value
+			: null;
+		const isFull = plan !== null && plan.serverCount >= plan.serverLimit;
 		const problem = error ?? h.props.renameError;
 
 		return Dialog(h, {

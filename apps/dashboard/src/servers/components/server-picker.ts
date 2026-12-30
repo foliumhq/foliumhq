@@ -1,4 +1,4 @@
-import { formatServers, plans } from "@foliumhq/api/plan";
+import { formatServers, type Plan, plans } from "@foliumhq/api/plan";
 import type { Server } from "@foliumhq/api/server";
 import { CloudProvider } from "@foliumhq/api/server";
 import { Button } from "@foliumhq/ui/components/button";
@@ -11,6 +11,7 @@ import { Check, ChevronRight, Copy } from "lucide";
 import { CopyText } from "#components/copy-text";
 import { OpenUrl } from "#components/open-url";
 import { PlanPicker } from "#plans/components/plan-picker";
+import { getRoomierPlans } from "#plans/get-roomier-plans";
 import { WatchPlan } from "#plans/queries/watch-plan";
 import { CreateInstallCommand } from "../commands/create-install-command";
 import { CreateServer } from "../commands/create-server";
@@ -24,6 +25,13 @@ export const providerNames: Record<Server["provider"], string> = {
 };
 
 const UNREACHABLE = "Couldn’t reach Folium. Try again.";
+
+const getNextStep = (plan: Plan) => {
+	if (getRoomierPlans(plan).length === 0) {
+		return "Write to hello@foliumhq.com to add more";
+	}
+	return plan.canChange ? "Upgrade to add more" : "Ask an owner to upgrade";
+};
 
 const ServerPickerMessage = UiSchema.TaggedEnum({
 	ClickedRetry: {},
@@ -115,8 +123,7 @@ const ServerPickerNoDeps = Html.component({
 		const plan = AsyncResult.isSuccess(h.queries.plan)
 			? h.queries.plan.value
 			: null;
-		const isFull = plan?.hasRoom === false;
-		const isBiggest = plan?.id === "pro";
+		const isFull = plan !== null && plan.serverCount >= plan.serverLimit;
 		const offers =
 			!isFull && AsyncResult.isSuccess(h.queries.offers)
 				? h.queries.offers.value
@@ -129,17 +136,14 @@ const ServerPickerNoDeps = Html.component({
 				h.h3
 					.key("full")
 					.children(
-						`${plans[plan.id].name} includes ${formatServers(plan.serverLimit)}. `,
-						isBiggest
-							? "Write to hello@foliumhq.com to add more"
-							: "Upgrade to add more",
+						`${plans[plan.id].name} includes ${formatServers(plan.serverLimit)}. ${getNextStep(plan)}`,
 					),
 			plan !== null &&
 				isFull &&
-				!isBiggest &&
+				plan.canChange &&
 				PlanPicker(h, {
 					key: "plans",
-					props: { organizationId, plan, isUpgrade: true },
+					props: { organizationId, plan, offered: getRoomierPlans(plan) },
 				}),
 			h.h3(
 				isFull

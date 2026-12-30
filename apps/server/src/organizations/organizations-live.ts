@@ -7,6 +7,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { createWorkspace } from "../auth/create-workspace";
+import { deleteCustomer } from "../billing/delete-customer";
 import { findPlan } from "../billing/find-plan";
 import { ServerConfig } from "../config";
 import { hashToken } from "../daemon/hash-token";
@@ -96,6 +97,7 @@ export const OrganizationsLive = LiveHandlers.toLayer(OrganizationsRpc)({
 			.returning();
 		yield* db.delete(organizations).where(eq(organizations.id, organizationId));
 		for (const { userId } of people) yield* createWorkspace(userId);
+		if (plan !== null) yield* deleteCustomer.schedule({ organizationId });
 	}),
 	Members: Effect.fn("Members")(function* ({ organizationId }) {
 		const db = yield* Reader;

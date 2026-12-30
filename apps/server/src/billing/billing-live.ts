@@ -9,15 +9,19 @@ import { members, organizations, users } from "../db/auth-tables";
 import { checkOwner } from "../organizations/check-owner";
 import { checkMember } from "../projects/find-owned";
 import { Autumn } from "./autumn";
+import { countServers } from "./count-servers";
 import { findPlan } from "./find-plan";
-import { hasServerRoom } from "./has-server-room";
 
 export const PlansLive = LiveHandlers.toLayer(PlansRpc)({
 	Plan: Effect.fn("Plan")(function* ({ organizationId }) {
-		yield* checkMember(organizationId);
+		const { role } = yield* checkMember(organizationId);
 		const plan = yield* findPlan(organizationId);
 		if (plan === null) return null;
-		return { ...plan, hasRoom: yield* hasServerRoom(organizationId) };
+		return {
+			...plan,
+			serverCount: yield* countServers(organizationId),
+			canChange: role === "owner",
+		};
 	}),
 });
 
@@ -70,6 +74,13 @@ export const BillingLive = BillingRpc.toLayer(
 					return yield* orUnavailable(autumn.changePlan(payer, wanted));
 				}
 				if (plan.next !== null) {
+					const { isAgent } = yield* CurrentUser;
+					if (isAgent) {
+						return yield* new Unavailable({
+							message:
+								"Only a person can keep paying for a plan that ends, on the canvas",
+						});
+					}
 					yield* orUnavailable(autumn.keepPlan(organizationId, wanted));
 				}
 				return { url: null };

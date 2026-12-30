@@ -158,13 +158,14 @@ export const makeDemoOrganizations = (
 				if (organization === undefined) return null;
 				const { plan: id } = organization;
 				const { serverLimit } = plans[id];
-				const connected = servers.filter(
+				const { length: serverCount } = servers.filter(
 					(server) => server.organizationId === organizationId,
 				);
 				return {
 					id,
 					serverLimit,
-					hasRoom: connected.length < serverLimit,
+					serverCount,
+					canChange: true,
 					next: null,
 				};
 			}),

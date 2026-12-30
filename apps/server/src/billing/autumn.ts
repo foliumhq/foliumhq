@@ -6,6 +6,7 @@ import {
 	Effect,
 	Layer,
 	Option,
+	RcMap,
 	Redacted,
 	Schema,
 	Semaphore,
@@ -13,6 +14,7 @@ import {
 import { Mac, SecureRandom } from "effect/crypto";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ServerConfig } from "../config";
+import { noneIfMissing } from "../github/github-client";
 import { saveOrganizationPlan } from "./save-organization-plan";
 
 const Subscription = Schema.Struct({
@@ -45,7 +47,7 @@ const make = Effect.gen(function* () {
 
 	const send = Effect.fnUntraced(function* <A>(
 		path: string,
-		body: Readonly<Record<string, string>>,
+		body: Readonly<Record<string, string | boolean>>,
 		schema: Schema.Codec<A, unknown>,
 	) {
 		const { secretKey } = yield* Effect.fromOption(autumn);
@@ -89,7 +91,9 @@ const make = Effect.gen(function* () {
 		return { url };
 	});
 
-	const oneAtATime = Semaphore.makeUnsafe(1);
+	const locks = yield* RcMap.make({
+		lookup: (_organizationId: string) => Semaphore.make(1),
+	});
 
 	const refreshPlan = Effect.fn("Autumn.refreshPlan")(
 		function* (organizationId: string) {
@@ -119,7 +123,11 @@ const make = Effect.gen(function* () {
 				}),
 			);
 		},
-		(refresh) => oneAtATime.withPermit(refresh),
+		(refresh, organizationId) =>
+			RcMap.get(locks, organizationId).pipe(
+				Effect.flatMap((lock) => lock.withPermit(refresh)),
+				Effect.scoped,
+			),
 	);
 
 	const keepPlan = Effect.fn("Autumn.keepPlan")(function* (
@@ -151,6 +159,13 @@ const make = Effect.gen(function* () {
 		);
 	});
 
+	const deleteCustomer = (organizationId: string) =>
+		send(
+			"customers.delete",
+			{ customer_id: organizationId, delete_in_stripe: true },
+			Schema.Struct({}),
+		).pipe(noneIfMissing);
+
 	const isFromAutumn = Effect.fn("Autumn.isFromAutumn")(
 		function* (
 			body: string,
@@ -176,7 +191,14 @@ const make = Effect.gen(function* () {
 		Effect.orElseSucceed(() => false),
 	);
 
-	return { changePlan, keepPlan, openPortal, refreshPlan, isFromAutumn };
+	return {
+		changePlan,
+		keepPlan,
+		openPortal,
+		refreshPlan,
+		deleteCustomer,
+		isFromAutumn,
+	};
 });
 
 export class Autumn extends Context.Service<

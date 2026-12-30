@@ -1,5 +1,9 @@
+import { CurrentUser } from "@foliumhq/api/auth";
+import { Live } from "@foliumhq/live/live";
 import { Effect, Schema } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
+import { BetterAuth } from "../auth/better-auth";
+import { checkMember } from "../projects/find-owned";
 import { Autumn } from "./autumn";
 
 const BillingUpdated = Schema.Struct({
@@ -11,6 +15,8 @@ const decodeEvent = Schema.decodeEffect(Schema.fromJsonString(BillingUpdated));
 
 export const BillingHttp = HttpRouter.use((router) =>
 	Effect.gen(function* () {
+		const live = yield* Live;
+		const betterAuth = yield* BetterAuth;
 		const autumn = yield* Autumn;
 
 		yield* router.add(
@@ -30,9 +36,19 @@ export const BillingHttp = HttpRouter.use((router) =>
 		yield* router.add(
 			"GET",
 			"/api/billing/return/:id",
-			Effect.gen(function* () {
+			Effect.fnUntraced(function* (request) {
 				const { id = "" } = yield* HttpRouter.params;
-				yield* autumn.refreshPlan(id).pipe(
+				yield* Effect.gen(function* () {
+					const userId = yield* betterAuth.findUserId(request);
+					if (userId === null) return;
+					yield* live.read(checkMember(id)).pipe(
+						Effect.provideService(CurrentUser, {
+							id: userId,
+							isAgent: false,
+						}),
+					);
+					yield* autumn.refreshPlan(id);
+				}).pipe(
 					Effect.tapCause((cause) =>
 						Effect.logError("Could not refresh a plan", cause),
 					),

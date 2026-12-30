@@ -1,4 +1,4 @@
-import { Plan } from "@foliumhq/api/plan";
+import { Plan, PlanId } from "@foliumhq/api/plan";
 import { Button } from "@foliumhq/ui/components/button";
 import { Dialog } from "@foliumhq/ui/components/dialog";
 import { Schema } from "effect";
@@ -58,7 +58,7 @@ const PlanDialogNoDeps = Html.component({
 			children: [
 				PlanPicker(h, {
 					key: "picker",
-					props: { organizationId, plan, isUpgrade: false },
+					props: { organizationId, plan, offered: PlanId.literals },
 				}),
 				error !== null &&
 					h.p

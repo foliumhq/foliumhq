@@ -40,7 +40,7 @@ A database's data is a Docker volume on its server. A daemon only removes a volu
 
 Autumn knows who pays for what, and Stripe takes the payment. Folium keeps a copy of each organization's plan in `organization_plans`, so nothing waits on Autumn when a server connects. Folium reads the plan from Autumn again when someone comes back from paying, and when the webhook says it changed, so events can arrive late, twice or out of order.
 
-A plan only decides if a server can connect or be restored. It never stops one that is already there.
+A plan only decides if a server can connect or be restored. It never stops one that is already there. Deleting an organization also deletes its Stripe customer, so a checkout left open can’t charge anyone.
 
 ## Run Folium on Folium
 

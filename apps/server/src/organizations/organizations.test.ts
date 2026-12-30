@@ -9,6 +9,7 @@ import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { ConfigProvider, Effect, Layer, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
+import { deleteCustomer } from "../billing/delete-customer";
 import { buildImage } from "../builds/build-image";
 import { removeCache } from "../builds/remove-cache";
 import { registerServer } from "../daemon/register-server";
@@ -49,6 +50,10 @@ const Workers = Layer.mergeAll(
 		onFailure: () => Effect.void,
 	}),
 	removeCache.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	deleteCustomer.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),

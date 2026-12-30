@@ -54,7 +54,18 @@ export const registerServer = Effect.fn("registerServer")(function* ({
 		.returning();
 	if (known !== undefined && known.purgeAt === null) return;
 	if (!(yield* hasServerRoom(organizationId))) {
-		return yield* new ServerLimitReached();
+		const [elsewhere] = yield* db
+			.select()
+			.from(servers)
+			.where(
+				and(
+					eq(servers.credentialHash, previousCredentialHash),
+					isNull(servers.purgeAt),
+				),
+			);
+		return yield* elsewhere === undefined
+			? new ServerLimitReached()
+			: new TokenExpired();
 	}
 	if (known !== undefined) {
 		yield* Effect.orDie(restoreServer(known.id));

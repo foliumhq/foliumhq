@@ -19,7 +19,7 @@ const PlanPickerNoDeps = Html.component({
 	props: Schema.Struct({
 		organizationId: Schema.String,
 		plan: Plan,
-		isUpgrade: Schema.Boolean,
+		offered: Schema.Array(PlanId),
 	}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: PlanPickerMessage,
@@ -52,19 +52,16 @@ const PlanPickerNoDeps = Html.component({
 		FailedChangePlan: ($, { reason }) => $.evolve({ error: reason }),
 	},
 	view: (h, { error }) => {
-		const { plan, isUpgrade } = h.props;
+		const { plan, offered } = h.props;
 		const { next } = plan;
 		const isChanging = h.isRunning(ChangePlan);
-		const shown = PlanId.literals.filter(
-			(id) => !isUpgrade || plans[id].serverLimit > plan.serverLimit,
-		);
 
 		return h.div.class("contents").children(
 			h.div
 				.class("dialog-list")
 				.attr("aria-busy", `${isChanging}`)
 				.children(
-					shown.map((id) => {
+					offered.map((id) => {
 						const { name, dollarsPerMonth, serverLimit } = plans[id];
 						const isCurrent = id === plan.id;
 						const servers = formatServers(

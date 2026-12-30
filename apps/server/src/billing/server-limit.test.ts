@@ -54,14 +54,14 @@ const Server = ServersLive.pipe(
 	Layer.provideMerge(Config),
 );
 
-const saveOrganization = Effect.gen(function* () {
+const saveOrganization = Effect.fn(function* (name: string) {
 	const db = yield* Writer;
-	yield* db.insert(users).values({ id: "ana", name: "ana", email: "ana" });
-	yield* createWorkspace("ana");
+	yield* db.insert(users).values({ id: name, name, email: name });
+	yield* createWorkspace(name);
 	const [member] = yield* db
 		.select()
 		.from(members)
-		.where(eq(members.userId, "ana"));
+		.where(eq(members.userId, name));
 	return member?.organizationId ?? "";
 });
 
@@ -84,11 +84,11 @@ const findServer = Effect.fn(function* (credential: string) {
 });
 
 test(
-	"a full plan refuses new servers until it has room, and never one it already has",
+	"a full plan refuses new servers until it has room, and stops none that is connected",
 	() =>
 		Effect.gen(function* () {
 			const live = yield* Live;
-			const organizationId = yield* live.mutation(saveOrganization);
+			const organizationId = yield* live.mutation(saveOrganization("ana"));
 			const client = yield* RpcTest.makeClient(ServersRpc).pipe(
 				Effect.provideService(Auth, (effect) =>
 					Effect.provideService(effect, CurrentUser, {
@@ -120,6 +120,14 @@ test(
 			expect((yield* Effect.flip(register("second")))._tag).toBe(
 				"ServerLimitReached",
 			);
+
+			const elsewhere = yield* live.mutation(saveOrganization("bob"));
+			yield* live.mutation(saveToken(elsewhere, "bobs"));
+			yield* register("bobs");
+			const bobs = yield* live.mutation(findServer("bobs"));
+			expect(
+				(yield* Effect.flip(register("second", bobs.credentialHash)))._tag,
+			).toBe("TokenExpired");
 
 			yield* live.mutation(
 				Effect.gen(function* () {
