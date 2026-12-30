@@ -77,7 +77,7 @@ export function ServiceCard<M>(
 						.class("service-name")
 						.children(
 							Icon(h, { icon: serviceIcons[service.kind] }),
-							service.name,
+							h.span.class("truncate").children(service.name),
 							dot !== null && StatusDot(h, { ...dot, class: "ml-auto" }),
 						),
 					h.small(getServiceDetail(service)),

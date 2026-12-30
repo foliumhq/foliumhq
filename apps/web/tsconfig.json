@@ -1,5 +1,8 @@
 {
 	"extends": "@foliumhq/config/tsconfig.base.json",
-	"compilerOptions": { "noEmit": true },
+	"compilerOptions": {
+		"noEmit": true,
+		"lib": ["ESNext", "DOM", "DOM.Iterable"]
+	},
 	"include": ["tests", "e2e.config.ts"]
 }

@@ -265,7 +265,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 			organizationId: "acme",
 			services: [
 				liveService("analytics", {
-					name: "charts",
+					name: "customer-lifetime-value-charts-for-the-marketing-team",
 					kind: "site",
 					source: repo("analytics", "apps/charts", "Vite"),
 					port: 5173,
@@ -301,7 +301,10 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 				}),
 			],
 			connections: [
-				{ from: "analytics-charts", to: "analytics-postgres" },
+				{
+					from: "analytics-customer-lifetime-value-charts-for-the-marketing-team",
+					to: "analytics-postgres",
+				},
 				{ from: "analytics-ingest", to: "analytics-postgres" },
 			],
 			imports: [],
