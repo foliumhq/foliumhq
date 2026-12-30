@@ -116,6 +116,10 @@ const MoveDatabaseDialogNoDeps = Html.component({
 						h.dd(
 							h.span("Changing tables fails"),
 							h.span("Don’t deploy a database migration"),
+							h.span("Timeouts set in a database address don’t apply"),
+							h.span(
+								"Apps that set a role or isolation level there can’t connect",
+							),
 						),
 						h.dt("After"),
 						h.dd(

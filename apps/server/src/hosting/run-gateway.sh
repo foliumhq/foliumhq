@@ -11,7 +11,10 @@ if [ ! -f gateway.ini ]; then
 	refuse_if_any "select count(*) from pg_roles where rolcanlogin and rolname <> 'postgres'" "It has users besides postgres, which can’t move yet"
 	secret=$(database "select rolpassword from pg_authid where rolname = 'postgres'")
 	printf '"postgres" "%s"\n"folium" "%s"\n' "$secret" "$GATEWAY_PASSWORD" >users.txt
-	cat >settings.ini <<'INI'
+	ignored=$(database "select string_agg(name, ', ') from pg_settings where context in ('user', 'superuser') and (
+		category ~ '^(Query Tuning|Resource Usage|Reporting and Logging|Statistics|Connections and Authentication / TCP)'
+		or name ~ '_timeout$' or name in ('extra_float_digits', 'synchronous_commit', 'client_min_messages'))")
+	cat >settings.ini <<INI
 listen_addr = *
 listen_port = 6432
 unix_socket_dir =
@@ -28,7 +31,7 @@ dns_nxdomain_ttl = 1
 max_client_conn = 2000
 default_pool_size = 2000
 track_extra_parameters = IntervalStyle, search_path
-ignore_startup_parameters = extra_float_digits, statement_timeout, lock_timeout, idle_in_transaction_session_timeout
+ignore_startup_parameters = $ignored
 log_connections = 0
 log_disconnections = 0
 INI

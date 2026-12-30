@@ -5,10 +5,13 @@ use bollard::{
     models::{ContainerCreateBody, HostConfig},
     query_parameters::{
         CreateContainerOptionsBuilder, ListContainersOptionsBuilder, RemoveVolumeOptionsBuilder,
-        RenameContainerOptionsBuilder,
+        RenameContainerOptionsBuilder, RestartContainerOptionsBuilder,
     },
 };
-use tokio::{sync::Mutex, time::sleep};
+use tokio::{
+    sync::{Mutex, watch::Receiver},
+    time::{sleep, timeout},
+};
 
 use crate::{
     Result,
@@ -65,26 +68,33 @@ pub async fn ensure(docker: &Docker, workload: &Workload) -> Result<()> {
     if find_start(docker, &database).await.is_none() || is_ready(docker, workload).await {
         return Ok(());
     }
-    pull(docker, &gateway.image).await?;
-    pull(docker, &gateway.redirect_image).await?;
 
     let name = get_gateway_name(workload);
     let starting = format!("{name}-starting");
     let redirect = format!("{name}-redirect");
-    for old in [&name, &starting, &redirect] {
-        let _ = remove_container(docker, old).await;
-    }
     let labels = HashMap::from([(GATEWAY_LABEL.into(), workload.deployment_id.clone())]);
-    let body = ContainerCreateBody {
-        image: Some(gateway.image.clone()),
-        entrypoint: Some(gateway.command.clone()),
-        user: Some("root".into()),
-        env: Some(list_variables(&gateway.environment)),
-        labels: Some(labels.clone()),
-        host_config: Some(beside(workload)),
-        ..Default::default()
-    };
-    start(docker, &starting, body).await?;
+    let _ = remove_container(docker, &redirect).await;
+    if gateway.environment.is_empty() {
+        let _ = rename(docker, &name, &starting).await;
+        let options = RestartContainerOptionsBuilder::new().t(1).build();
+        docker.restart_container(&starting, Some(options)).await?;
+    } else {
+        pull(docker, &gateway.image).await?;
+        pull(docker, &gateway.redirect_image).await?;
+        for old in [&name, &starting] {
+            let _ = remove_container(docker, old).await;
+        }
+        let body = ContainerCreateBody {
+            image: Some(gateway.image.clone()),
+            entrypoint: Some(gateway.command.clone()),
+            user: Some("root".into()),
+            env: Some(list_variables(&gateway.environment)),
+            labels: Some(labels.clone()),
+            host_config: Some(beside(workload)),
+            ..Default::default()
+        };
+        start(docker, &starting, body).await?;
+    }
     loop {
         let has_stopped = find_start(docker, &starting).await.is_none();
         let lines = read_logs(docker, &starting).await?;
@@ -119,8 +129,29 @@ pub async fn ensure(docker: &Docker, workload: &Workload) -> Result<()> {
         return Err(lines.join(" ").into());
     }
     remove_container(docker, &redirect).await?;
-    let options = RenameContainerOptionsBuilder::new().name(&name).build();
-    docker.rename_container(&starting, options).await?;
+    rename(docker, &starting, &name).await
+}
+
+pub async fn keep_running(docker: Docker, mut desired: Receiver<Option<ProtocolDesired>>) {
+    loop {
+        let latest = desired.borrow_and_update().clone();
+        let workloads = latest.into_iter().flat_map(|latest| latest.workloads);
+        let mut wait = Duration::from_secs(3);
+        for workload in workloads.filter(|workload| workload.is_live) {
+            if let Err(error) = ensure(&docker, &workload).await {
+                eprintln!("Couldn’t keep {} reachable: {error}", workload.name);
+                wait = Duration::from_secs(10);
+            }
+        }
+        if let Ok(Err(_)) = timeout(wait, desired.changed()).await {
+            return;
+        }
+    }
+}
+
+async fn rename(docker: &Docker, from: &str, to: &str) -> Result<()> {
+    let options = RenameContainerOptionsBuilder::new().name(to).build();
+    docker.rename_container(from, options).await?;
     Ok(())
 }
 

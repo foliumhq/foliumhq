@@ -78,13 +78,13 @@ const startCopy = Effect.fn("startCopy")(function* ({
 	});
 });
 
-const forgetRevoked = <A, E, R>(
+const forgetUnusable = <A, E, R>(
 	run: Effect.Effect<A, E | PlanetScaleFailed, R>,
 	{ organizationId }: { readonly organizationId: string },
 ) =>
 	run.pipe(
 		Effect.tapError((error) =>
-			error instanceof PlanetScaleFailed && error.isRevoked
+			error instanceof PlanetScaleFailed && error.needsSignIn
 				? forgetAccount(organizationId)
 				: Effect.void,
 		),
@@ -111,7 +111,7 @@ export const CreateHostedDatabaseLive = createHostedDatabase.toLayer({
 			run: planetScale.createPassword(place, branch),
 		});
 		return { url, connectionUrl };
-	}, forgetRevoked),
+	}, forgetUnusable),
 	onSuccess: Effect.fn("CreateHostedDatabase.onSuccess")(function* (
 		{ moveId },
 		created,

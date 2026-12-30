@@ -12,6 +12,7 @@ mod register;
 
 use std::{env, error::Error, sync::Arc, time::Duration};
 
+use bollard::Docker;
 use tokio::sync::{Mutex, watch};
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -29,6 +30,8 @@ async fn main() -> Result<()> {
     let desired = watch::Sender::new(saved.desired);
     tokio::spawn(mesh::keep_applied(saved.key, desired.subscribe()));
     tokio::spawn(mesh::keep_saved(state_dir, desired.subscribe()));
+    let docker = Docker::connect_with_local_defaults()?;
+    tokio::spawn(gateway::keep_running(docker, desired.subscribe()));
 
     let proxy = Arc::new(Mutex::new(proxy::Proxy::default()));
     loop {

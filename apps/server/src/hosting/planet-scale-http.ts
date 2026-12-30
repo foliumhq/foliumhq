@@ -15,6 +15,13 @@ import { PlanetScale } from "./planet-scale";
 const STATE_COOKIE = "folium_planetscale_state";
 const SERVICE_COOKIE = "folium_planetscale_service";
 
+const makeContinuePage = (serviceId: string) => `<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Move to PlanetScale</title>
+<p>Sign in to PlanetScale to move this database there.</p>
+<a href="/api/planetscale/connect?service=${encodeURIComponent(serviceId)}">Continue</a>`;
+
 const findServiceProject = Effect.fn("findServiceProject")(function* (
 	serviceId: string,
 ) {
@@ -52,7 +59,9 @@ export const PlanetScaleHttp = HttpRouter.use((router) =>
 				}
 				if (userId === null) return HttpServerResponse.redirect("/app");
 				if (from !== "same-origin" && from !== "none") {
-					return HttpServerResponse.empty({ status: 403 });
+					return HttpServerResponse.html(makeContinuePage(serviceId)).pipe(
+						HttpServerResponse.setHeader("x-frame-options", "DENY"),
+					);
 				}
 				const state = SecureRandom.randomHexUnsafe(32);
 				return yield* HttpServerResponse.redirect(

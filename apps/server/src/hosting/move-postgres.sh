@@ -11,6 +11,7 @@ sql() { psql -X -qAt -v ON_ERROR_STOP=1 "$@"; }
 source_sql() { sql "$SOURCE_URL" "$@"; }
 gateway() { sql "postgresql://folium:$GATEWAY_PASSWORD@127.0.0.1:6432/pgbouncer?sslmode=disable" -c "$1"; }
 stop_with() { echo "$1" >&2; exit 1; }
+check_copy() { kill -0 "$copy" 2>/dev/null || stop_with "The copy stopped: $(grep -E 'ERROR|FATAL' copy.log | tail -1 | cut -c1-300)"; }
 lag() {
 	local replayed
 	replayed=$(pgcopydb stream sentinel get --replay-lsn --dir "$WORK" --source "$SOURCE_URL" 2>/dev/null)
@@ -85,7 +86,16 @@ trap '[ -f switched ] || exit 143' TERM
 [ "$(source_sql -c "select count(*) from pg_database where not datistemplate and datname <> 'postgres'")" = 0 ] || stop_with "It holds more than one database"
 [ "$(source_sql -c "select count(*) from pg_roles where rolcanlogin and rolname <> 'postgres'")" = 0 ] || stop_with "It has users besides postgres, which can’t move yet"
 [ "$(source_sql -c "select count(*) from pg_largeobject_metadata")" = 0 ] || stop_with "It stores large objects, which can’t move yet"
+tries=0
+until sql "$TARGET_URL" -c "select 1" >/dev/null; do
+	tries=$((tries + 1))
+	[ "$tries" -lt 6 ] || stop_with "This server couldn’t connect to PlanetScale"
+	sleep 5
+done
 [ "$(sql "$TARGET_URL" -c "select has_function_privilege('pg_replication_origin_create(text)', 'execute') and has_parameter_privilege('session_replication_role', 'set')")" = t ] || stop_with "PlanetScale didn’t let Folium follow changes in this database"
+[ "$(source_sql -c "select count(*) from pg_class where relpersistence = 'u' and relkind = 'r'")" = 0 ] || stop_with "It has unlogged tables, which can’t move yet"
+settings=$(source_sql -c "select string_agg(distinct split_part(setting, '=', 1), ', ') from pg_db_role_setting, unnest(setconfig) as setting where setting not like 'default\_transaction\_read\_only=%'")
+[ -z "$settings" ] || stop_with "It has its own defaults for $settings, which can’t move yet"
 available=$(sql "$TARGET_URL" -c "select name from pg_available_extensions")
 for extension in $(source_sql -c "select extname from pg_extension"); do
 	grep -qx "$extension" <<<"$available" || stop_with "PlanetScale doesn’t have the $extension extension"
@@ -96,12 +106,22 @@ clean_source >/dev/null
 sql "$TARGET_URL" >/dev/null <<'SQL'
 set client_min_messages = error;
 select pg_replication_origin_drop('folium_move') where pg_replication_origin_oid('folium_move') is not null;
-select format('drop schema %I cascade', nspname) from pg_namespace where nspname !~ '^pg_' and nspname not in ('information_schema', 'public') \gexec
-select format('drop table if exists %s cascade', oid::regclass) from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p') \gexec
-select format('drop view if exists %s cascade', oid::regclass) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'v' \gexec
-select format('drop sequence if exists %s cascade', oid::regclass) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'S' \gexec
-select format('drop routine if exists %s cascade', p.oid::regprocedure) from pg_proc p where pronamespace = 'public'::regnamespace and not exists (select from pg_depend where objid = p.oid and deptype = 'e') \gexec
-select format('drop type if exists %s cascade', t.oid::regtype) from pg_type t where typnamespace = 'public'::regnamespace and typtype in ('e', 'd', 'c') and not exists (select from pg_depend where objid = t.oid and deptype = 'e') and (typrelid = 0 or exists (select from pg_class where oid = typrelid and relkind = 'c')) \gexec
+select format('drop %s if exists %s cascade', kind, name) from (
+	select 1 as step, 'schema' as kind, quote_ident(nspname) as name, nspowner as owner, 'pg_namespace'::regclass as catalog, oid as id
+	from pg_namespace where nspname !~ '^(pg|pscale)_' and nspname not in ('information_schema', 'public')
+	union all
+	select case relkind when 'S' then 3 else 2 end, case relkind when 'v' then 'view' when 'm' then 'materialized view' when 'S' then 'sequence' when 'f' then 'foreign table' else 'table' end,
+		oid::regclass::text, relowner, 'pg_class'::regclass, oid
+	from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p', 'v', 'm', 'S', 'f')
+	union all
+	select 4, 'routine', oid::regprocedure::text, proowner, 'pg_proc'::regclass, oid
+	from pg_proc where pronamespace = 'public'::regnamespace
+	union all
+	select 5, 'type', oid::regtype::text, typowner, 'pg_type'::regclass, oid
+	from pg_type t where typnamespace = 'public'::regnamespace and typtype in ('e', 'd', 'c', 'r') and (typrelid = 0 or exists (select from pg_class where oid = typrelid and relkind = 'c'))
+) as leftover
+where pg_has_role(owner, 'usage') and not exists (select from pg_depend where classid = catalog and objid = id and deptype = 'e')
+order by step \gexec
 SQL
 source_sql -c "select oid::regclass from pg_class c where relkind = 'r' and relpersistence = 'p' and relreplident = 'd'
 	and relnamespace not in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
@@ -140,7 +160,7 @@ SQL
 echo "Copying"
 
 until [ "$(pgcopydb stream sentinel get --apply --dir "$WORK" --source "$SOURCE_URL" 2>/dev/null)" = enabled ] && [ "$(lag)" -lt 2000000 ]; do
-	kill -0 "$copy" 2>/dev/null || stop_with "The copy stopped: $(grep -E 'ERROR|FATAL' copy.log | tail -1 | cut -c1-300)"
+	check_copy
 	sleep 1
 done
 echo "Caught up"
@@ -150,12 +170,18 @@ connections=$(source_sql -c "select count(*) from pg_stat_activity where $apps")
 allowed=$(sql "$TARGET_URL" -c "select current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int - 5")
 [ "$connections" -le "$allowed" ] || stop_with "Its apps hold $connections connections, and this PlanetScale size takes $allowed"
 
-for attempt in $(seq 40); do
-	until [ "$(source_sql -c "select count(*) from pg_stat_activity where $apps and xact_start < now() - interval '1 second'")" = 0 ]; do sleep 1; done
+deadline=$((SECONDS + 600))
+drained=no
+until [ "$drained" = yes ]; do
+	check_copy
+	[ "$SECONDS" -lt "$deadline" ] || stop_with "A query kept running, so the switch never found a quiet moment"
+	if [ "$(source_sql -c "select count(*) from pg_stat_activity where $apps and xact_start < now() - interval '1 second'")" != 0 ]; then
+		sleep 1
+		continue
+	fi
 	touch paused
 	gateway "pause postgres" 2>/dev/null &
 	pause=$!
-	drained=no
 	for _ in $(seq 50); do
 		touch paused
 		source_sql -c "select count(pg_terminate_backend(pid)) from pg_stat_activity where $apps and state = 'idle'" >/dev/null
@@ -166,7 +192,6 @@ for attempt in $(seq 40); do
 	kill "$pause" 2>/dev/null || true
 	rm -f paused
 	gateway "resume postgres"
-	[ "$attempt" = 40 ] && stop_with "A query kept running, so the switch never found a quiet moment"
 	sleep 15
 done
 source_sql -c "alter database postgres set default_transaction_read_only = on" \

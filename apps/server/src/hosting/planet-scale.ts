@@ -20,7 +20,7 @@ export class PlanetScaleFailed extends Data.TaggedError("PlanetScaleFailed")<{
 	readonly message: string;
 	readonly status: number;
 }> {
-	get isRevoked() {
+	get needsSignIn() {
 		return this.status === 401;
 	}
 }
@@ -129,11 +129,26 @@ const make = Effect.gen(function* () {
 		token: string,
 	) {
 		const { data } = yield* call("GET", token, "", Organizations);
-		const [organization] = data;
-		if (organization !== undefined) return organization.name;
+		const allowed = yield* Effect.filter(
+			data.map(({ name }) => name),
+			(name) =>
+				call("GET", token, `/${name}/databases`, Schema.Unknown).pipe(
+					Effect.as(true),
+					Effect.catchTag("PlanetScaleFailed", (error) =>
+						error.status === 403 || error.status === 404
+							? Effect.succeed(false)
+							: Effect.fail(error),
+					),
+				),
+		);
+		const [organization] = allowed;
+		if (organization !== undefined && allowed.length === 1) return organization;
 		return yield* new PlanetScaleFailed({
-			status: 404,
-			message: "Your PlanetScale account has no organization yet",
+			status: 401,
+			message:
+				organization === undefined
+					? "PlanetScale didn’t let Folium into an organization. Move it again and allow one"
+					: `PlanetScale let Folium into ${allowed.join(", ")}. Move it again and allow only one`,
 		});
 	});
 

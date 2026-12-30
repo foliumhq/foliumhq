@@ -62,10 +62,11 @@ Apps keep reading and saving while the data copies:
 You can cancel before the switch, from the database's panel. If anything fails before it, the apps stay on the old database and the canvas says why. The PlanetScale database is kept for the next try.
 
 - Changing tables fails until the move is done, so don't deploy a database migration meanwhile
+- Until the move is done, settings an app adds to its database address, such as `statement_timeout`, don't apply. An app that sets a role or an isolation level there can't connect
 - Queries take longer afterwards, because they leave your server. Pick a region close to it as your organization's default in PlanetScale
 - The old copy stays on your server for 7 days, read-only, then it's removed
 - Deleting the service in Folium doesn't delete the database on PlanetScale
-- A database can't move if it has large objects, users besides `postgres`, a second database, or an extension PlanetScale doesn't have
+- A database can't move if it has large objects, unlogged tables, defaults set with `ALTER ROLE` or `ALTER DATABASE`, users besides `postgres`, a second database, or an extension PlanetScale doesn't have
 - Moving back to a server, and moving Redis, aren't supported yet
 - The server needs an up-to-date `foliumd`. Run the install command again to update it
 

@@ -46,7 +46,6 @@ const START_TIMEOUT: Duration = Duration::from_secs(60);
 const HEALTHY_CHECKS: u32 = 3;
 const PROXY_RETRIES: u32 = 5;
 const RESTORE_WAIT: Duration = Duration::from_secs(60);
-const GATEWAY_WAIT: Duration = Duration::from_secs(3);
 const LONGEST_RESTORE_WAIT: Duration = Duration::from_secs(3600);
 const RUN_COMMAND: &str =
     r#"if [ -x /bin/bash ]; then exec /bin/bash -c "$0"; else exec /bin/sh -c "$0"; fi"#;
@@ -286,11 +285,7 @@ pub async fn keep_restored(docker: Docker, folium: Folium, mut desired: Receiver
             {
                 continue;
             }
-            let restored = match restore(&docker, &folium, workload, &desired).await {
-                Ok(()) => gateway::ensure(&docker, workload).await,
-                Err(error) => Err(error),
-            };
-            match restored {
+            match restore(&docker, &folium, workload, &desired).await {
                 Ok(()) => {
                     failed.remove(id);
                 }
@@ -304,16 +299,7 @@ pub async fn keep_restored(docker: Docker, folium: Folium, mut desired: Receiver
                 }
             }
         }
-        let has_gateway = latest
-            .workloads
-            .iter()
-            .any(|workload| workload.gateway.is_some());
-        let wait = if has_gateway {
-            GATEWAY_WAIT
-        } else {
-            RESTORE_WAIT
-        };
-        let changed = timeout(wait, desired.changed());
+        let changed = timeout(RESTORE_WAIT, desired.changed());
         if let Ok(Err(_)) = changed.await {
             return;
         }
