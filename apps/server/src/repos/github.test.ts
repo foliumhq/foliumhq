@@ -19,6 +19,7 @@ const privateRepo = {
 	pushed_at: "2026-12-29T07:16:08Z",
 	private: true,
 	default_branch: "main",
+	owner: { id: 1 },
 };
 
 const Client = Layer.succeed(GitHubClient, {

@@ -49,11 +49,11 @@ export const GitHubHttp = HttpRouter.use((router) =>
 			secure: publicUrl.protocol === "https:",
 		} as const;
 		const setupCookie = { ...returnCookie, path: "/api/github/setup" };
-		const findReturnPage = ({
-			url,
-			headers: { referer = "" },
-		}: HttpServerRequest.HttpServerRequest) => {
-			if (url.endsWith("?back") || !URL.canParse(referer)) return null;
+		const readQuery = ({ url }: HttpServerRequest.HttpServerRequest) =>
+			new URL(url, publicUrl).searchParams;
+		const findReturnPage = (request: HttpServerRequest.HttpServerRequest) => {
+			const { referer = "" } = request.headers;
+			if (readQuery(request).has("back") || !URL.canParse(referer)) return null;
 			const { origin, pathname } = new URL(referer);
 			return origin === publicUrl.origin ? `${origin}${pathname}` : null;
 		};
@@ -99,20 +99,27 @@ export const GitHubHttp = HttpRouter.use((router) =>
 							{ status: 404 },
 						);
 					}
-					const isBack = request.url.endsWith("?back");
+					const query = readQuery(request);
+					const repo = query.get("repo");
 					if (userId !== null) {
 						yield* gitHub.forgetRepos(userId);
 						if (yield* client.isConnected(userId)) {
-							return HttpServerResponse.redirect(yield* client.getInstallPage);
+							return HttpServerResponse.redirect(
+								yield* gitHub.getAddPage(userId, repo),
+							);
 						}
 					}
-					if (isBack) return HttpServerResponse.redirect("/app");
+					if (query.has("back")) return HttpServerResponse.redirect("/app");
 
 					const auth = yield* betterAuth.current;
+					const back = new URLSearchParams({
+						back: "",
+						...(repo !== null && { repo }),
+					});
 					const options = {
 						body: {
 							provider: "github",
-							callbackURL: "/api/github/connect?back",
+							callbackURL: `/api/github/connect?${back.toString()}`,
 						},
 						headers: new Headers(request.headers),
 						returnHeaders: true,
