@@ -31,8 +31,13 @@ build() {
 plan=()
 secrets=()
 public=()
+env_file=$(mktemp)
 for variable in $(compgen -e VARIABLE_ || true); do
 	name=\${variable#VARIABLE_}
+	for quote in "'" '"' '\`'; do
+		[[ \${!variable} == *"$quote"* ]] || break
+	done
+	printf '%s=%s%s%s\\n' "$name" "$quote" "\${!variable}" "$quote" >>"$env_file"
 	plan+=(--env "$name=\${!variable}")
 	secrets+=(--secret "id=$name,env=$variable")
 	case $name in
@@ -42,7 +47,7 @@ for variable in $(compgen -e VARIABLE_ || true); do
 	esac
 done
 if [ -f Dockerfile ] && [ -z "$BUILD_COMMAND$START_COMMAND" ]; then
-	build --secret id=env,env=ENV_FILE "\${secrets[@]}" "\${public[@]}"
+	build --secret "id=env,src=$env_file" "\${secrets[@]}" "\${public[@]}"
 else
 	add() {
 		export "$1=$2"

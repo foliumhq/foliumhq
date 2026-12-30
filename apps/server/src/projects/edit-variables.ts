@@ -1,10 +1,17 @@
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Effect } from "effect";
 import { parseVariables } from "./parse-variables";
-import { toLine } from "./write-variables";
 
 const ASSIGNMENT =
 	/^[ \t]*(?:export[ \t]+)?([^\s=#]+)[ \t]*=[ \t]*(?:(['"`])[^]*?\2)?.*(?:\n|$)/gm;
+
+const quotes = ["'", "`", '"'];
+
+const toLine = (name: string, value: string) => {
+	if (/^[\w./:@%+,?&=~${}-]*$/.test(value)) return `${name}=${value}\n`;
+	const quote = quotes.find((mark) => !value.includes(mark)) ?? '"';
+	return `${name}=${quote}${value}${quote}\n`;
+};
 
 export const editVariables = Effect.fnUntraced(function* (
 	text: string,
