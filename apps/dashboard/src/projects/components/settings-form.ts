@@ -144,7 +144,10 @@ const SettingsFormNoDeps = Html.component({
 					!deploysOnPush &&
 					h.a
 						.class("drawer-pane-hint")
-						.attrs({ href: "/api/github/connect", rel: "external" })
+						.attrs({
+							href: `/api/github/connect?repo=${source.repo}`,
+							rel: "external",
+						})
 						.children("Add this repo from GitHub to deploy every push"),
 				source._tag !== "Database" && [
 					h.label.children(
