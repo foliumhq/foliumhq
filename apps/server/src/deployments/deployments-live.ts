@@ -10,12 +10,13 @@ import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { and, asc, desc, eq, getTableColumns, gt } from "drizzle-orm";
 import { DateTime, Effect, Option, Ref, Stream } from "effect";
 import { members } from "../db/auth-tables";
-import { deploymentLogs, deployments } from "../db/deploy-tables";
+import { deploymentLogs, deployments, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { findProject, findService } from "../projects/find-owned";
 import { AppLogs, parseTime } from "./app-logs";
 import { placeDeployments } from "./place-deployments";
 import { startDeployment } from "./start-deployment";
+import { toDeployment } from "./to-deployment";
 
 const findDeployment = Effect.fn("findDeployment")(function* (id: string) {
 	const db = yield* Reader;
@@ -34,6 +35,18 @@ const findDeployment = Effect.fn("findDeployment")(function* (id: string) {
 });
 
 export const DeploymentsLive = LiveHandlers.toLayer(DeploymentsRpc)({
+	Deployments: Effect.fn("Deployments")(function* ({ serviceId }) {
+		const db = yield* Reader;
+		yield* findService(serviceId);
+		const rows = yield* db
+			.select()
+			.from(deployments)
+			.leftJoin(servers, eq(servers.id, deployments.serverId))
+			.where(eq(deployments.serviceId, serviceId))
+			.orderBy(desc(deployments.createdAt))
+			.limit(50);
+		return rows.map((row) => toDeployment(row.deployments, row.servers));
+	}),
 	Redeploy: Effect.fn("Redeploy")(function* ({ serviceId }) {
 		yield* findService(serviceId);
 		yield* startDeployment(serviceId);

@@ -202,7 +202,10 @@ const make = Effect.gen(function* () {
 		);
 		if (exitCode !== 0) {
 			return yield* new BuildFailed({
-				message: "The build failed. The logs say why.",
+				message:
+					exitCode === null
+						? "The build stopped unexpectedly"
+						: `Build exited with code ${exitCode}`,
 			});
 		}
 

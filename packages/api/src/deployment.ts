@@ -1,3 +1,4 @@
+import * as LiveRpc from "@foliumhq/live/live-rpc";
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
@@ -21,7 +22,13 @@ export const Deployment = Schema.Struct({
 			branch: Schema.String,
 		}),
 	),
-	status: Schema.Literals(["running", "live", "failed", "cancelled"]),
+	status: Schema.Literals([
+		"running",
+		"live",
+		"failed",
+		"cancelled",
+		"replaced",
+	]),
 	build: Phase,
 	deploy: Phase,
 	start: Phase,
@@ -39,6 +46,11 @@ export const LogLine = Schema.Struct({
 export type LogLine = typeof LogLine.Type;
 
 export class DeploymentsRpc extends RpcGroup.make(
+	LiveRpc.query("Deployments", {
+		payload: { serviceId: Schema.String },
+		success: Schema.Array(Deployment),
+		error: NotFound,
+	}),
 	Rpc.make("Redeploy", {
 		payload: { serviceId: Schema.String },
 		error: NotFound,

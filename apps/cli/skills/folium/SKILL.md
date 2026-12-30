@@ -40,7 +40,7 @@ until they approve. Never approve it for them.
 3. It waits until the app is live or failed. A build can take minutes: use a
    long timeout, or `--no-wait` and then `folium list`.
 4. On `deploy_failed`, read `folium logs <service>`, fix the code, push, and
-   deploy again.
+   deploy again. `folium deployments <service>` lists the earlier ones.
 5. On `no_server`, no server can run it. `folium servers add` prints a command
    the user runs as root on their machine.
 

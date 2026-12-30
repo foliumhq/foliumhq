@@ -4,8 +4,8 @@ import {
 	getPhaseStatus,
 	phaseNames,
 } from "@foliumhq/api/service-status";
-import { DateTime } from "effect";
 import type { Html } from "effect/ui/html";
+import { Log } from "./log";
 
 const phaseLabels = { build: "Build", deploy: "Deploy", start: "Start" };
 
@@ -18,6 +18,9 @@ export function DeploymentLog<M>(
 	h: Html.H<M>,
 	{ deployment, lines }: DeploymentLogProps,
 ) {
+	const failedAt = phaseNames
+		.map((name) => deployment[name].finishedAt)
+		.findLast((finishedAt) => finishedAt !== null);
 	return h.div
 		.key(deployment.id)
 		.class("deployment")
@@ -50,23 +53,12 @@ export function DeploymentLog<M>(
 							deployment.commit.message,
 						),
 			),
-			h.ol
-				.class("log")
-				.attr("aria-label", "Log")
-				.children(
-					lines.toReversed().map(({ line, at, text }) =>
-						h.li.key(`${line}`).children(
-							h.time(
-								DateTime.formatLocal(at, {
-									hour: "2-digit",
-									minute: "2-digit",
-									second: "2-digit",
-									hourCycle: "h23",
-								}),
-							),
-							text,
-						),
-					),
-				),
+			Log(h, {
+				lines,
+				error:
+					deployment.error === null
+						? null
+						: { at: failedAt ?? deployment.createdAt, text: deployment.error },
+			}),
 		);
 }

@@ -12,7 +12,6 @@ import { AddServerDialog } from "#servers/components/add-server-dialog";
 import { WatchServers } from "#servers/queries/watch-servers";
 import { WatchSession } from "#session/queries/watch-session";
 import { AddDatabase } from "../../commands/add-database";
-import { ConnectDatabase } from "../../commands/connect-database";
 import { DeployRepo } from "../../commands/deploy-repo";
 import { MoveService } from "../../commands/move-service";
 import { RemoveImport } from "../../commands/remove-import";
@@ -54,7 +53,6 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	StartedRenameServer: {},
 	RequestedRenameServer: { serverId: Schema.String, name: Schema.String },
 	ChangedServers: {},
-	ClickedConnect: { serviceId: Schema.String, databaseId: Schema.String },
 	ClickedRedeploy: { serviceId: Schema.String },
 	ClickedDelete: { serviceId: Schema.String },
 	ClickedPurge: { service: DeletedService },
@@ -302,12 +300,6 @@ const ProjectCanvasNoDeps = Html.component({
 					? $.evolve({ serverDialog: "closed" as const })
 					: model;
 			},
-			ClickedConnect: ({ serviceId, databaseId }) =>
-				$.evolve({ error: null }).run(
-					ConnectDatabase.make({ serviceId, databaseId }).pipe(
-						reportUnavailable,
-					),
-				),
 			ClickedRedeploy: ({ serviceId }) => redeploy(serviceId),
 			ClickedDelete: ({ serviceId }) => {
 				const service = services.find(({ id }) => id === serviceId);
@@ -537,18 +529,12 @@ const ProjectCanvasNoDeps = Html.component({
 							key: "drawer",
 							props: {
 								services: project.services,
-								connections: project.connections,
 								selectedServiceId: model.selectedServiceId,
 								isPreview,
 							},
 							onEmit: {
 								Selected: ({ serviceId }) =>
 									ProjectCanvasMessage.SelectedDeployment({ serviceId }),
-								RequestedConnect: ({ serviceId, databaseId }) =>
-									ProjectCanvasMessage.ClickedConnect({
-										serviceId,
-										databaseId,
-									}),
 								RequestedRedeploy: ({ serviceId }) =>
 									ProjectCanvasMessage.ClickedRedeploy({ serviceId }),
 								RequestedDelete: ({ serviceId }) =>
@@ -597,7 +583,6 @@ export const ProjectCanvas = ProjectCanvasNoDeps.pipe(
 			SearchRepos.layer,
 			DeployRepo.layer,
 			AddDatabase.layer,
-			ConnectDatabase.layer,
 			SetPlacement.layer,
 			MoveService.layer,
 			RemoveImport.layer,

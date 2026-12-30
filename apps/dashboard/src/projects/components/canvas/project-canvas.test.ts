@@ -50,7 +50,7 @@ test("a repo builds without a server, then deploys once one connects", () =>
 			.toExist();
 	}).pipe(Effect.scoped, Effect.provide(TestLayer), Effect.runPromise));
 
-test("a database opens in the drawer with only its deployments", () =>
+test("a database opens in the drawer without variables", () =>
 	Effect.gen(function* () {
 		const play = yield* HtmlPlay.make(ProjectCanvas, {
 			projectId: "storefront",

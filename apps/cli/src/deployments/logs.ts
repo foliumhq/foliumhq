@@ -1,4 +1,4 @@
-import { Effect, Stream } from "effect";
+import { Effect, Option, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { CliFailure } from "../cli-failure";
 import { Folium } from "../folium";
@@ -15,9 +15,20 @@ export const logs = Command.make(
 			Flag.withDescription("Keep printing what a live app logs"),
 			Flag.withDefault(false),
 		),
+		deployment: Flag.String("deployment").pipe(
+			Flag.withDescription(
+				"An older deployment’s id, as “folium deployments” prints it",
+			),
+			Flag.optional,
+		),
 		project: projectFlag,
 	},
-	Effect.fn("logs")(function* ({ service, follow, project: wanted }) {
+	Effect.fn("logs")(function* ({
+		service,
+		follow,
+		deployment: wantedDeployment,
+		project: wanted,
+	}) {
 		const folium = yield* Folium;
 		const output = yield* Output;
 		const { name, deployment } = yield* findService(
@@ -32,7 +43,10 @@ export const logs = Command.make(
 			});
 		}
 		yield* folium
-			.DeploymentLogs({ deploymentId: deployment.id, isFollowing: follow })
+			.DeploymentLogs({
+				deploymentId: Option.getOrElse(wantedDeployment, () => deployment.id),
+				isFollowing: follow,
+			})
 			.pipe(
 				Stream.runForEach(({ phase, at, text }) =>
 					output.print({ phase, at, text }, text),

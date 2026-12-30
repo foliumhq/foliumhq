@@ -7,12 +7,16 @@ import { demoOrganizations } from "./demo-organizations";
 
 const deployedAt = DateTime.makeUnsafe("2026-12-17T14:02:00Z");
 
-function done(where: string, seconds: number): Phase {
+export function done(
+	where: string,
+	seconds: number,
+	startedAt = deployedAt,
+): Phase {
 	return {
 		status: "done",
 		where,
-		startedAt: deployedAt,
-		finishedAt: DateTime.add(deployedAt, { seconds }),
+		startedAt,
+		finishedAt: DateTime.add(startedAt, { seconds }),
 	};
 }
 
@@ -111,7 +115,7 @@ export const demoRepos = [
 	isPrivate: false,
 }));
 
-export const demoState: DemoState = {
+export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 	...demoOrganizations,
 	projects: [
 		{
@@ -351,6 +355,5 @@ export const demoState: DemoState = {
 			].join("\n"),
 		],
 	]),
-	logs: new Map(),
 	deploymentCount: 0,
 };
