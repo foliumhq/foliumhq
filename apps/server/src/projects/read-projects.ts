@@ -10,13 +10,17 @@ import {
 	isNull,
 	sql,
 } from "drizzle-orm";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
+import { RelayConfig } from "../config";
 import { toInternalName } from "../daemon/to-internal-name";
 import { deployments, imports, servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
+import { publicPorts } from "../db/port-tables";
 import { previews } from "../db/preview-tables";
 import { connections, type projects, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
+import { getRecords } from "../domains/get-records";
+import { getTarget } from "../domains/get-target";
 import { findReferenced, type StoredService } from "./resolve-variables";
 
 const findConnections = (
@@ -59,6 +63,13 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.leftJoin(servers, eq(servers.id, domains.serverId))
 		.where(isWanted)
 		.orderBy(asc(domains.createdAt));
+	const relay = yield* RelayConfig.pipe(Effect.orDie);
+	const ports = yield* db
+		.select(getTableColumns(publicPorts))
+		.from(publicPorts)
+		.innerJoin(services, eq(services.id, publicPorts.serviceId))
+		.where(isWanted)
+		.orderBy(asc(publicPorts.createdAt));
 	const pictures = yield* db
 		.select({
 			serviceId: previews.serviceId,
@@ -118,17 +129,23 @@ export const readProjects = Effect.fn("readProjects")(function* (
 							.map(({ address, ...domain }) => ({
 								...domain,
 								dnsHost: null,
-								records:
-									domain.isFolium || address === null
-										? []
-										: [
-												{
-													type: "A" as const,
-													name: domain.name,
-													value: address,
-												},
-											],
+								records: getRecords({
+									...domain,
+									target: getTarget({ ...domain, address, relay }),
+									isDirect: domain.isDirect || Option.isNone(relay),
+									organizationId: project.organizationId,
+								}),
 							})),
+						publicPorts: Option.match(relay, {
+							onNone: () => [],
+							onSome: ({ host }) =>
+								ports
+									.filter(({ serviceId }) => serviceId === service.id)
+									.map(({ publicPort, ...port }) => ({
+										...port,
+										address: `${host}:${publicPort}`,
+									})),
+						}),
 						deployment:
 							latest.find(({ serviceId }) => serviceId === service.id) ?? null,
 						isServing: copies.length > 0,

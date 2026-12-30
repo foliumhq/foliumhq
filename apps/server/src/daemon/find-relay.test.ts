@@ -1,0 +1,170 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { Auth, CurrentUser } from "@foliumhq/api/auth";
+import { PublicPortsRpc } from "@foliumhq/api/public-port";
+import { Live, Writer } from "@foliumhq/live/live";
+import { makeTestPostgres } from "@foliumhq/live/test-postgres";
+import { eq, sql } from "drizzle-orm";
+import { ConfigProvider, Effect, Layer } from "effect";
+import { RpcTest } from "effect/rpc";
+import { createWorkspace } from "../auth/create-workspace";
+import { members, users } from "../db/auth-tables";
+import { Database } from "../db/database";
+import { deployments, servers } from "../db/deploy-tables";
+import { domains } from "../db/domain-tables";
+import { publicPorts } from "../db/port-tables";
+import { projects, services } from "../db/project-tables";
+import { pending } from "../deployments/phase";
+import { PublicPortsLive } from "../ports/public-ports-live";
+import { findDesired } from "./find-desired";
+
+const postgres = makeTestPostgres();
+
+beforeAll(() => Effect.runPromise(postgres.start), 120_000);
+
+afterAll(() => Effect.runPromise(postgres.stop));
+
+const Config = Layer.unwrap(
+	Effect.sync(() =>
+		ConfigProvider.layer(
+			ConfigProvider.fromUnknown({
+				DATABASE_URL: postgres.getUrl(),
+				PUBLIC_URL: "http://localhost:3002",
+				AUTH_SECRET: "test",
+				RELAY_ADDRESS: "203.0.113.7",
+				RELAY_SECRET: "test",
+			}),
+		),
+	),
+);
+
+const Server = PublicPortsLive.pipe(
+	Layer.provideMerge(Database),
+	Layer.provideMerge(Config),
+);
+
+const saveGame = Effect.fn(function* (id: string) {
+	const db = yield* Writer;
+	yield* db
+		.insert(users)
+		.values({ id, name: id, email: id, emailVerified: true });
+	yield* createWorkspace(id);
+	const [member] = yield* db
+		.select()
+		.from(members)
+		.where(eq(members.userId, id));
+	const { organizationId = "" } = member ?? {};
+	yield* db.insert(projects).values({ id, organizationId, name: id });
+	yield* db.insert(services).values({
+		id,
+		projectId: id,
+		name: id,
+		kind: "api",
+		source: { _tag: "Image", image: "game" },
+		column: 0,
+		row: 0,
+	});
+	return organizationId;
+});
+
+const signIn = Effect.fn(function* (id: string) {
+	const live = yield* Live;
+	const organizationId = yield* live.mutation(saveGame(id));
+	const client = yield* RpcTest.makeClient(PublicPortsRpc).pipe(
+		Effect.provideService(Auth, (effect) =>
+			Effect.provideService(effect, CurrentUser, { id, isAgent: false }),
+		),
+	);
+	const open = client.OpenPort({ serviceId: id, protocol: "tcp", port: 25565 });
+	return { client, open, organizationId };
+});
+
+const deployTo = Effect.fn(function* (
+	{ serviceId, organizationId }: Record<"serviceId" | "organizationId", string>,
+	id: string,
+) {
+	const db = yield* Writer;
+	yield* db.insert(servers).values({
+		id,
+		organizationId,
+		name: id,
+		status: "online",
+		credentialHash: id,
+	});
+	yield* db.insert(deployments).values({
+		id,
+		serviceId,
+		serverId: id,
+		image: "game",
+		status: "live",
+		build: pending,
+		deploy: pending,
+		start: pending,
+	});
+});
+
+test(
+	"a closed port stays with its owner, and only the newest server serves it",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			const ana = yield* signIn("ana");
+			const bob = yield* signIn("bob");
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					yield* db.execute(sql`
+						insert into ${publicPorts} (protocol, port, public_port)
+						select 'tcp', 1, number from generate_series(20000, 29998) as number`);
+				}),
+			);
+
+			const { portId } = yield* ana.open;
+			const stolen = yield* Effect.flip(bob.client.ClosePort({ portId }));
+			expect(stolen._tag).toBe("NotFound");
+			yield* ana.client.ClosePort({ portId });
+			expect((yield* Effect.flip(bob.open))._tag).toBe("Unavailable");
+			expect(yield* ana.open).toEqual({ portId });
+
+			const { organizationId } = ana;
+			const game = { serviceId: "ana", organizationId };
+			yield* live.mutation(deployTo(game, "old"));
+			yield* live.mutation(deployTo(game, "new"));
+			const findPorts = Effect.fn(function* (serverId: string) {
+				const desired = yield* live.read(findDesired(serverId));
+				return desired?.relay?.ports.map(({ publicPort }) => publicPort);
+			});
+			expect(yield* findPorts("old")).toEqual([]);
+			expect(yield* findPorts("new")).toEqual([29_999]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"a server gets no permission for an old domain someone else now claims",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			const claim = Effect.fn(function* (id: string, isDirect: boolean) {
+				const db = yield* Writer;
+				const organizationId = yield* saveGame(id);
+				yield* deployTo({ serviceId: id, organizationId }, id);
+				yield* db.insert(domains).values({
+					serviceId: id,
+					serverId: id,
+					name: "shop.com",
+					isFolium: false,
+					isDirect,
+					status: isDirect ? "live" : "waiting-dns",
+				});
+			});
+			const findDomains = Effect.gen(function* () {
+				const desired = yield* live.read(findDesired("seller"));
+				return desired?.relay?.domains.map(({ name }) => name);
+			});
+			yield* live.mutation(claim("seller", true));
+			expect(yield* findDomains).toEqual(["shop.com"]);
+			yield* live.mutation(claim("buyer", false));
+			expect(yield* findDomains).toEqual([]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);

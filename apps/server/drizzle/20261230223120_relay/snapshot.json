@@ -1,0 +1,420 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "7d6d8b71-1cfa-4e9b-a4b1-fba1f7c48f14",
+	"prevIds": ["eb33968a-4842-4f43-a28b-6ccc658a1769"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "public_ports"],
+			"writes": [
+				"s|tbl|public.public_ports",
+				"n|tbl|public.public_ports",
+				"e|tbl|public.public_ports",
+				"n|rel|public.public_ports",
+				"n|type|public.public_ports",
+				"n|rel|public.public_ports_pkey",
+				"n|rel|public.public_ports_protocol_public_port_unique"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "domains", "is_direct"],
+			"writes": [
+				"s|col|public.domains.is_direct",
+				"n|col|public.domains.is_direct",
+				"e|col|public.domains.is_direct"
+			],
+			"reads": ["n|tbl|public.domains", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "domains", "direct_server_id"],
+			"writes": [
+				"s|col|public.domains.direct_server_id",
+				"n|col|public.domains.direct_server_id",
+				"e|col|public.domains.direct_server_id"
+			],
+			"reads": ["n|tbl|public.domains", "n|sch|public"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"public_ports",
+				"public_ports_service_id_index"
+			],
+			"writes": [
+				"s|idx|public.public_ports_service_id_index",
+				"n|idx|public.public_ports_service_id_index",
+				"e|idx|public.public_ports_service_id_index",
+				"n|rel|public.public_ports_service_id_index"
+			],
+			"reads": [
+				"n|tbl|public.public_ports",
+				"n|sch|public",
+				"n|col|public.public_ports.service_id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "domains"],
+			"writes": [
+				"s|fk|public.domains.domains_direct_server_id_servers_id_fkey",
+				"n|fk|public.domains.domains_direct_server_id_servers_id_fkey",
+				"e|fk|public.domains.domains_direct_server_id_servers_id_fkey",
+				"n|con|public.domains.domains_direct_server_id_servers_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.domains",
+				"n|sch|public",
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.domains.direct_server_id",
+				"n|col|public.servers.id",
+				"e|uniqueness|public.servers.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "public_ports"],
+			"writes": [
+				"s|fk|public.public_ports.public_ports_organization_id_organizations_id_fkey",
+				"n|fk|public.public_ports.public_ports_organization_id_organizations_id_fkey",
+				"e|fk|public.public_ports.public_ports_organization_id_organizations_id_fkey",
+				"n|con|public.public_ports.public_ports_organization_id_organizations_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.public_ports",
+				"n|sch|public",
+				"n|tbl|public.organizations",
+				"n|sch|public",
+				"n|col|public.public_ports.organization_id",
+				"n|col|public.organizations.id",
+				"e|uniqueness|public.organizations.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "public_ports"],
+			"writes": [
+				"s|fk|public.public_ports.public_ports_user_id_users_id_fkey",
+				"n|fk|public.public_ports.public_ports_user_id_users_id_fkey",
+				"e|fk|public.public_ports.public_ports_user_id_users_id_fkey",
+				"n|con|public.public_ports.public_ports_user_id_users_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.public_ports",
+				"n|sch|public",
+				"n|tbl|public.users",
+				"n|sch|public",
+				"n|col|public.public_ports.user_id",
+				"n|col|public.users.id",
+				"e|uniqueness|public.users.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "public_ports"],
+			"writes": [
+				"s|fk|public.public_ports.public_ports_service_id_services_id_fkey",
+				"n|fk|public.public_ports.public_ports_service_id_services_id_fkey",
+				"e|fk|public.public_ports.public_ports_service_id_services_id_fkey",
+				"n|con|public.public_ports.public_ports_service_id_services_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.public_ports",
+				"n|sch|public",
+				"n|tbl|public.services",
+				"n|sch|public",
+				"n|col|public.public_ports.service_id",
+				"n|col|public.services.id",
+				"e|uniqueness|public.services.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "public_ports",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "is_direct",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "true",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "direct_server_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "gen_random_uuid()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "organization_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "user_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "service_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "protocol",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "port",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "public_port",
+				"type": "integer",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "created_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now()",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "public_ports_service_id_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "service_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "domains_direct_server_id_servers_id_fkey",
+				"nameExplicit": false,
+				"columns": ["direct_server_id"],
+				"schemaTo": "public",
+				"tableTo": "servers",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "public_ports_organization_id_organizations_id_fkey",
+				"nameExplicit": false,
+				"columns": ["organization_id"],
+				"schemaTo": "public",
+				"tableTo": "organizations",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "public_ports_user_id_users_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "users",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "public_ports_service_id_services_id_fkey",
+				"nameExplicit": false,
+				"columns": ["service_id"],
+				"schemaTo": "public",
+				"tableTo": "services",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "public_ports_pkey",
+				"columns": ["id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "public_ports_protocol_public_port_unique",
+				"nameExplicit": false,
+				"columns": ["protocol", "public_port"],
+				"nullsNotDistinct": false,
+				"entityType": "uniques"
+			}
+		}
+	]
+}

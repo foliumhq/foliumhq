@@ -1,0 +1,46 @@
+---
+title: Public ports
+description: Give game servers, brokers and other TCP or UDP apps a public address, with no open ports on your server.
+---
+
+[Domains](/domains) are for websites and APIs. For anything else that speaks TCP or UDP, like a game server or an MQTT broker, open a public port.
+
+No public IP or open ports needed on your server: it connects out to a Folium relay, and the relay passes the traffic on.
+
+## Open a port
+
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Open the service's **Ports** tab, type the port your app listens on, pick **TCP** or **UDP**, and click **Open port**.
+
+</Tab>
+<Tab value="CLI">
+
+```bash
+folium ports open minecraft 25565
+folium ports open voice 9987 --udp
+```
+
+</Tab>
+</Tabs>
+
+You get an address like `relay.foliumhq.com:20417`. It works within seconds once the service is live, and stays the same when you redeploy or [move the service](/placement#pinning-and-moving-a-service).
+
+- **Not encrypted by Folium**: traffic between your visitors and the relay is only encrypted if your app does it, for example with TLS.
+- **Visitor IPs are hidden**: your app sees a private address as the source.
+- **Databases stay private**: Postgres and Redis can't have a public port.
+- **UDP packets** fit up to 4,000 bytes.
+
+Doesn't connect? Run the install command again on a server you connected before ports existed.
+
+## List and close ports
+
+```bash
+folium ports list
+folium ports close minecraft 25565
+```
+
+Closing a port stops new connections. Ones already open last until they end or the service redeploys.
+
+Self-hosting? Ports need [your own relay](/self-hosting#relay).

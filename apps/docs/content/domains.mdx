@@ -14,12 +14,11 @@ On hosted Folium (or self-hosted instances with `APPS_DOMAIN` and `CLOUDFLARE_AP
 
 ## Your own domain
 
-Attach a custom domain to any deployed repo service on a server with a public IPv4 address (not databases or standalone Docker images). HTTPS certificates are provisioned and renewed automatically.
+Attach a custom domain to any deployed repo service (not databases or standalone Docker images). HTTPS certificates are provisioned and renewed automatically.
 
-<Callout type="warn" title="Ports 80 and 443 must be open and free">
-	Open ports `80` and `443` in your firewall and stop anything else using them
-	(like nginx or Apache), or HTTPS setup will fail.
-</Callout>
+No public IP or open ports needed. Your domain points at a Folium relay, and your server connects out to it. Traffic stays encrypted through the relay and your server holds the certificate, so Folium can't read what your visitors send.
+
+Self-hosting? Set up [your own relay](/self-hosting#relay). Without one, domains point straight at your server, which then needs a public IPv4 address with ports `80` and `443` open and free.
 
 ### Add a domain
 
@@ -38,11 +37,19 @@ folium domains add web example.com
 </Tab>
 </Tabs>
 
-Add the shown `A` record at your DNS provider and remove any extra `A` or `AAAA` records for that hostname. On Cloudflare, set the record to **DNS only** (grey cloud).
+Add the shown `A` and `TXT` records at your DNS provider and remove any extra `A` or `AAAA` records for that hostname. On Cloudflare, set the record to **DNS only** (grey cloud).
+
+The `TXT` record proves the domain is yours, so nobody else can serve it. Without a relay, Folium only shows the `A` record.
 
 Folium checks DNS and issues the HTTPS certificate automatically. If it doesn't go live within 5 minutes, the status switches to **Failed** with the reason—once fixed, it retries automatically.
 
 Calls from other services in the same project to your custom domain stay private. See [Calls between your own services](/networking#calls-between-your-own-services).
+
+### Domains on open ports
+
+A domain that points straight at your server keeps working. To stop needing open ports, point its `A` record at the relay's address, the one Folium shows when you add a new domain. Folium switches it within a minute, and the server closes its ports an hour later.
+
+If someone else added the same domain to their Folium, it also needs the `TXT` record. Add that one first to avoid downtime: it has the same value for all your domains.
 
 ### List and remove domains
 
@@ -58,4 +65,4 @@ You can also remove a domain from the service's **Domains** tab.
 When you [move a service](/placement#pinning-and-moving-a-service) to another server:
 
 - **Free Folium addresses** switch automatically; the old server stays up for 6 minutes.
-- **Custom domains** show the new server's IP—update your `A` record. The old server keeps serving for 1 hour after the domain goes live on the new server.
+- **Custom domains** follow the service with no DNS change. The site is usually down for a few seconds, and up to a minute, while the new server takes over. Without a relay, update your `A` record to the new server's IP; the old server keeps serving for 1 hour after the domain goes live on the new one.

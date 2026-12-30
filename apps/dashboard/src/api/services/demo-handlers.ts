@@ -501,6 +501,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								settings: { startCommand: null, healthPath: null },
 								deploysOnPush: true,
 								domains: [],
+								publicPorts: [],
 								internalAddress: null,
 								deployment: null,
 								isServing: false,
@@ -989,6 +990,38 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				);
 				return { domainId };
 			}),
+			OpenPort: Effect.fnUntraced(function* ({ serviceId, protocol, port }) {
+				yield* findService(serviceId);
+				const portId = `${serviceId}-${protocol}-${port}`;
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (service) => ({
+						...service,
+						publicPorts: [
+							...service.publicPorts.filter(({ id }) => id !== portId),
+							{
+								id: portId,
+								protocol,
+								port,
+								address: `relay.folium.run:${20_417 + service.publicPorts.length}`,
+							},
+						],
+					})),
+				);
+				return { portId };
+			}),
+			ClosePort: ({ portId }) =>
+				SubscriptionRef.update(state, (current) => ({
+					...current,
+					projects: current.projects.map((project) => ({
+						...project,
+						services: project.services.map((service) => ({
+							...service,
+							publicPorts: service.publicPorts.filter(
+								({ id }) => id !== portId,
+							),
+						})),
+					})),
+				})),
 			ConnectDnsHost: ({ domainId }) =>
 				FiberMap.run(fibers, domainId, issueCertificate(domainId)).pipe(
 					Effect.as({ authorizeUrl: null }),

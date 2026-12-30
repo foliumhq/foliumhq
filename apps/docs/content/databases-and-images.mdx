@@ -36,7 +36,7 @@ Duplicate names are numbered automatically (`postgres-2`, `postgres-3`).
 
 - **Stays on its server**: database files live on the server where it was created. Moving a database to another server isn't supported yet.
 - **Brief restart on redeploy**: databases restart briefly when redeployed. If a redeploy fails or is cancelled, the previous version comes back within a minute (re-run the install command on older servers to enable this).
-- **Private only**: databases never get public URLs or custom domains.
+- **Private only**: databases never get public URLs, custom domains or [public ports](/ports).
 - **7-day restore**: deleting a database keeps its data for 7 days. Restore it from **Add** or `folium restore`. Apps pointing to a deleted database wait until you restore or replace it.
 
 <Callout type="warn" title="No automatic backups">
@@ -75,7 +75,7 @@ folium add ghcr.io/acme/worker:2
 Omitting a tag defaults to `:latest`. The service name comes from the image name (`worker` for `ghcr.io/acme/worker:2`).
 
 - Health checks run on the image's lowest `EXPOSE` port (non-HTTP ports pass once open; images with no exposed port pass if they stay running).
-- Custom domains and persistent storage aren't supported on standalone image services yet.
+- Custom domains and persistent storage aren't supported on standalone image services yet. [Public ports](/ports) are.
 - Pass config with [environment variables](/variables):
 
 ```bash

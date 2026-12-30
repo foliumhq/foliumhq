@@ -85,6 +85,23 @@ Finish this right after starting—whoever opens a fresh instance first can clai
 	use [env vars](/self-hosting-config#manual-github-credentials).
 </Callout>
 
+## Relay
+
+A relay gives servers with no open ports [custom domains](/domains) and [public ports](/ports). It runs on its own small Linux machine with a public IPv4 address, ideally near your servers. Open `80/tcp`, `443/tcp`, and `20000-29999` for both TCP and UDP in its firewall.
+
+```bash
+docker run -d --name folium-relay --restart unless-stopped --network host \
+  -v folium-relay:/relay/data \
+  -e RELAY_SECRET="<output of openssl rand -hex 32>" \
+  ghcr.io/foliumhq/relay
+```
+
+Then start Folium with `RELAY_ADDRESS` set to that machine's IP and the same `RELAY_SECRET`, and run the install command again on each server.
+
+To cap how much a server can send and receive through the relay each month, add `-e MONTHLY_GB=100`. A server over the cap is unreachable through the relay until the next month (UTC).
+
+Domains that already point straight at a server keep working. Point each one's `A` record at the relay when you're ready, and Folium closes the server's ports once none of its domains need them.
+
 ## Run Folium on Folium
 
 With external Postgres and `BOAT_API_KEY` configured, Folium can deploy and update itself:

@@ -25,7 +25,7 @@ When a project spans multiple servers, Folium connects them automatically over a
 
 When a service calls the [custom domain](/domains#your-own-domain) of another service in the same project (like `https://api.example.com`), Folium routes the request privately instead of over the public internet. Same URL and HTTPS—no code changes needed.
 
-- Works while DNS points straight to your server (not behind Cloudflare's proxy), on ports `80` and `443`.
+- Works while DNS points where Folium told you to (not behind Cloudflare's proxy), on ports `80` and `443`.
 - Falls back to public DNS automatically if the private path fails or DNS changes.
 - Free Folium addresses and domains from other projects always route over the public internet.
 - Both servers need an up-to-date install command.

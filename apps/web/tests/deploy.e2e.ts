@@ -81,6 +81,7 @@ test("everything in a service's panel can be reached", async ({
 			{ tab: "Logs", text: "GET /cart 200" },
 			{ tab: "Variables", text: "New variable" },
 			{ tab: "Domains", text: "example.com" },
+			{ tab: "Ports", text: "New port" },
 			{ tab: "Settings", text: "Delete" },
 		]) {
 			await screen.getByRole("tab", tab).tap();
@@ -88,6 +89,22 @@ test("everything in a service's panel can be reached", async ({
 			await expect.poll(() => getCutOff(browser)).toEqual([]);
 		}
 	}
+});
+
+test("a public port opens at an address and closes again", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^worker Live/).tap();
+	await screen.getByRole("tab", "Ports").tap();
+	await screen.getByRole("spinbutton").fill("25565");
+	await screen.getByRole("button", "Open port").tap();
+	await expect(
+		screen.getByRole("button", "Copy relay.folium.run:20417"),
+	).toBeVisible();
+	await screen.getByRole("button", "Close port").tap();
+	await expect(screen.getByRole("button", "Open port")).toBeVisible();
 });
 
 test("a renamed server keeps its new name everywhere", async ({

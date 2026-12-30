@@ -80,6 +80,13 @@ Services in a project reach each other at `<service>.folium.internal`, or just
 until the service is live, or if it has no port. It doesn't work during a build: run
 migrations when the app starts.
 
+## Reach a service from outside
+
+Websites and APIs get a domain: `folium domains add`. Anything else that speaks
+TCP or UDP gets a public address with `folium ports open <service> <port>`. It
+puts the app on the internet, so only open one when the user asks. Databases
+can't have one.
+
 ## Delete and restore
 
 `folium delete` and `folium servers delete` can be undone for 7 days with

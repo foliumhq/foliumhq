@@ -12,6 +12,9 @@ export const isServedBy = Effect.fn("isServedBy")(function* (
 		Effect.scoped,
 		Effect.timeout("10 seconds"),
 		Effect.orElseSucceed(() => false),
-		Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+		Effect.provideService(FetchHttpClient.RequestInit, {
+			redirect: "manual",
+			keepalive: false,
+		}),
 	);
 });

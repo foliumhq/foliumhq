@@ -10,6 +10,7 @@ export const failDomains = Effect.fn("failDomains")(function* (
 	const issuing = and(
 		eq(domains.serverId, serverId),
 		eq(domains.isFolium, false),
+		eq(domains.isDirect, true),
 		eq(domains.status, "issuing"),
 	);
 	const failed = yield* db.select().from(domains).where(issuing);

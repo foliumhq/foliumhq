@@ -4,6 +4,8 @@ import * as Planetscale from "@alchemy.run/planetscale";
 import * as ec2 from "@distilled.cloud/aws/ec2";
 import * as Alchemy from "alchemy";
 import { Effect, Layer, Schedule } from "effect";
+import relay from "../relay/package.json" with { type: "json" };
+import { RelayServer } from "./relay-server";
 
 const UBUNTU_24_04 = "ami-0bc61800db4b2b4d5";
 
@@ -135,10 +137,26 @@ export default Alchemy.Stack(
 			name: "docs.foliumhq.com",
 		});
 
+		const relaySecret = yield* Alchemy.makeRandom("RelaySecret");
+		const { address: relayAddress } = yield* RelayServer({
+			name: "folium-relay",
+			region: "sa-east-1",
+			image: "ghcr.io/foliumhq/relay",
+			version: relay.version,
+			secret: relaySecret,
+		});
+		yield* Cloudflare.DNS.Record("RelayDomain", {
+			...record,
+			name: "relay.foliumhq.com",
+			content: relayAddress,
+		});
+
 		return {
 			instanceId: server.instanceId,
 			address: address.publicIp,
 			databaseUrl: databaseUser.connectionUrl,
+			relayAddress,
+			relaySecret,
 		};
 	}),
 );

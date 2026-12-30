@@ -1,4 +1,5 @@
 import { isIPv4 } from "node:net";
+import { PortProtocol } from "@foliumhq/api/public-port";
 import { Schema } from "effect";
 
 const Address = Schema.String.check(
@@ -79,6 +80,24 @@ export const Desired = Schema.Struct({
 	workloads: Schema.Array(Workload),
 	tunnelToken: Schema.NullOr(Schema.String),
 	mesh: Mesh,
+	opensPorts: Schema.optional(Schema.Boolean),
+	relay: Schema.optional(
+		Schema.Struct({
+			address: Schema.String,
+			domains: Schema.Array(
+				Schema.Struct({ name: Schema.String, permission: Schema.String }),
+			),
+			ports: Schema.Array(
+				Schema.Struct({
+					protocol: PortProtocol,
+					port: Schema.Int,
+					publicPort: Schema.Int,
+					deploymentId: Schema.String,
+					permission: Schema.String,
+				}),
+			),
+		}),
+	),
 	removedVolumes: Schema.optional(Schema.Array(Schema.String)),
 	watchedLogs: Schema.optional(Schema.Array(Schema.String)),
 });
