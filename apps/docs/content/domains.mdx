@@ -54,6 +54,7 @@ When a service calls the domain of another service in the same project, like `ht
 - It only happens while the domain points straight at your server. If you point it somewhere else or turn on Cloudflare's proxy, calls follow your DNS again within about a minute.
 - If the private way stops answering, calls fail for about ten seconds, then go back to the public one.
 - The service that gets the call sees a private address as the visitor's IP, not your server's public one.
+- Only ports 80 and 443 answer on the domain from those services. If they also use it for something Folium doesn't run, like a database on `example.com:5432`, use the server's IP address there.
 - Both servers need an up-to-date `foliumd`. Run the install command again to update it, which restarts the proxies once and pauses your sites for a couple of seconds.
 - Free Folium addresses and domains from other projects still go through the internet.
 

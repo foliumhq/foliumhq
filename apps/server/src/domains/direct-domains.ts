@@ -38,8 +38,9 @@ const checkDirect = Effect.fn("checkDirect")(function* ({
 }: LiveDomain) {
 	const live = yield* Live;
 	const found = yield* findAddresses(name);
-	const pointsHere = found.every((other) => other === address);
-	if (found.length === 0 || pointsHere === before) return;
+	const pointsHere =
+		found.length > 0 && found.every((other) => other === address);
+	if (pointsHere === before) return;
 	yield* live.mutation(
 		Effect.gen(function* () {
 			const db = yield* Writer;
@@ -53,7 +54,10 @@ export const DirectDomains = repeatEvery(
 	"DirectDomains",
 	Effect.flatMap(Live, (live) => live.read(findLive())).pipe(
 		Effect.flatMap(
-			Effect.forEach(checkDirect, { concurrency: 10, discard: true }),
+			Effect.forEach((domain) => Effect.ignore(checkDirect(domain)), {
+				concurrency: 10,
+				discard: true,
+			}),
 		),
 	),
 );

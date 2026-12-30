@@ -32,7 +32,9 @@ const checkDns = Effect.fn("checkDns")(function* ({
 	servers: { address },
 }: Unfinished) {
 	const live = yield* Live;
-	const found = yield* findAddresses(name);
+	const found = yield* findAddresses(name).pipe(
+		Effect.orElseSucceed((): ReadonlyArray<string> => []),
+	);
 	const wrong = found.filter((other) => other !== address).sort();
 	const isReady = found.length > 0 && wrong.length === 0;
 	const problem =

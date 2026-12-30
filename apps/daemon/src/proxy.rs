@@ -196,11 +196,11 @@ async fn ensure_container(docker: &Docker, name: &str, body: ContainerCreateBody
         {
             return Ok(false);
         }
-        remove_container(docker, name).await?;
     }
     if let Some(image) = &body.image {
         pull(docker, image).await?;
     }
+    remove_existing(docker, name).await?;
     let options = CreateContainerOptionsBuilder::new().name(name).build();
     docker.create_container(Some(options), body).await?;
     if let Err(error) = docker.start_container(name, None).await {
