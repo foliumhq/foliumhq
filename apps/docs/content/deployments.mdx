@@ -1,0 +1,78 @@
+---
+title: Deployments and logs
+description: Deployment phases and timeouts, zero-downtime redeploys, cancelling, and streaming live logs.
+---
+
+## Deployment lifecycle
+
+Every deployment moves through three phases:
+
+| Phase      | What happens                                                            | Timeout                                                                         |
+| ---------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **Build**  | Imports the repo from GitHub and builds the container image in a VM.    | 2 minutes for GitHub import; 15 minutes for the build.                          |
+| **Deploy** | Transfers the built image to your server (or pulls it from a registry). | Up to 1 hour. Older servers time out after 2 minutes—re-run the install script. |
+| **Start**  | Starts the container and runs the [health check](/builds#start-command-and-health-check). | 60 seconds for the health check; 1 hour overall cap for **Deploy** or **Start**. |
+
+On the same server, the old container keeps serving traffic until the new container passes its startup check and Caddy reloads.
+
+## Redeploys and cancelling
+
+To deploy the latest commit of a service's branch yourself:
+
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Click the service card and click **Redeploy**.
+
+To stop an in-progress deployment, click **Cancel** in the **Deployments** drawer.
+
+</Tab>
+<Tab value="CLI">
+
+Run `folium redeploy <service>`, or run `folium deploy` again for a repo already in the project (which redeploys all services imported from that repo, or just the targeted subfolder):
+
+```bash
+folium redeploy api
+```
+
+To stop an in-progress deployment:
+
+```bash
+folium cancel api
+```
+
+</Tab>
+</Tabs>
+
+## History and logs
+
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Click a service card:
+
+- **Deployments** lists its last 50 deployments. Click any entry to inspect its phase timings, error message, and build/deploy log.
+- **Logs** streams what the live app prints—including while a new deployment is building. It follows automatically and opens on the last 500 lines.
+
+</Tab>
+<Tab value="CLI">
+
+List recent deployments and print logs:
+
+```bash
+folium deployments api
+folium logs api
+folium logs api --follow
+folium logs api --deployment <id>
+```
+
+`folium logs` follows a deployment until it is live or failed, then prints the app's most recent lines and exits. Add `--follow` to keep streaming live app output, or `--deployment <id>` to inspect an older deployment. Use `folium logs` to view lines older than the canvas's 500-line window.
+
+</Tab>
+</Tabs>
+
+## Log retention
+
+An app's logs stay on its server, up to 30 MB. For an app that was already running, the limit starts with its next deploy. Folium streams logs on demand while someone is looking and does not store them on the control plane.
+
+Servers connected before December 29, 2026 need the [install command](/servers#connecting-a-server) run on them again to get the updated daemon.
