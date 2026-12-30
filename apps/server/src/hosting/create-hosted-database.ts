@@ -6,12 +6,18 @@ import { SecureRandom } from "effect/crypto";
 import { deployments } from "../db/deploy-tables";
 import { hostings } from "../db/hosting-tables";
 import { redeployCurrent } from "../deployments/redeploy-current";
-import { getAccessToken } from "./host-accounts";
-import { PlanetScale } from "./planet-scale";
+import { forgetAccount, getAccessToken } from "./host-accounts";
+import { PlanetScale, PlanetScaleFailed } from "./planet-scale";
 
 const Created = Schema.Struct({
 	url: Schema.String,
 	connectionUrl: Schema.String,
+});
+
+const Opened = Schema.Struct({
+	url: Schema.String,
+	branch: Schema.String,
+	isNew: Schema.Boolean,
 });
 
 export const createHostedDatabase = Action.make("CreateHostedDatabase", {
@@ -72,6 +78,18 @@ const startCopy = Effect.fn("startCopy")(function* ({
 	});
 });
 
+const forgetRevoked = <A, E, R>(
+	run: Effect.Effect<A, E | PlanetScaleFailed, R>,
+	{ organizationId }: { readonly organizationId: string },
+) =>
+	run.pipe(
+		Effect.tapError((error) =>
+			error instanceof PlanetScaleFailed && error.isRevoked
+				? forgetAccount(organizationId)
+				: Effect.void,
+		),
+	);
+
 export const CreateHostedDatabaseLive = createHostedDatabase.toLayer({
 	run: Effect.fn("CreateHostedDatabase")(function* ({
 		organizationId,
@@ -82,14 +100,18 @@ export const CreateHostedDatabaseLive = createHostedDatabase.toLayer({
 		const token = yield* getAccessToken(organizationId);
 		const organization = yield* planetScale.findOrganization(token);
 		const place = { token, organization, database };
-		const { url, branch } = yield* planetScale.openDatabase(place);
-		if (knownUrl !== null) return { url, connectionUrl: knownUrl };
+		const { url, branch, isNew } = yield* Action.step("OpenDatabase", {
+			success: Opened,
+			run: planetScale.openDatabase(place),
+		});
+		yield* planetScale.waitUntilReady(place, branch);
+		if (knownUrl !== null && !isNew) return { url, connectionUrl: knownUrl };
 		const connectionUrl = yield* Action.step("CreatePassword", {
 			success: Schema.String,
 			run: planetScale.createPassword(place, branch),
 		});
 		return { url, connectionUrl };
-	}),
+	}, forgetRevoked),
 	onSuccess: Effect.fn("CreateHostedDatabase.onSuccess")(function* (
 		{ moveId },
 		created,

@@ -8,7 +8,7 @@ use bollard::{
         RenameContainerOptionsBuilder,
     },
 };
-use tokio::time::sleep;
+use tokio::{sync::Mutex, time::sleep};
 
 use crate::{
     Result,
@@ -54,10 +54,13 @@ pub async fn is_ready(docker: &Docker, workload: &Workload) -> bool {
     database.is_some() && gateway > database
 }
 
+static STARTING: Mutex<()> = Mutex::const_new(());
+
 pub async fn ensure(docker: &Docker, workload: &Workload) -> Result<()> {
     let Some(gateway) = &workload.gateway else {
         return Ok(());
     };
+    let _starting = STARTING.lock().await;
     let database = get_name(workload);
     if find_start(docker, &database).await.is_none() || is_ready(docker, workload).await {
         return Ok(());
@@ -88,10 +91,19 @@ pub async fn ensure(docker: &Docker, workload: &Workload) -> Result<()> {
         ..Default::default()
     };
     start(docker, &starting, body).await?;
-    sleep(Duration::from_secs(1)).await;
-    if find_start(docker, &starting).await.is_none() {
+    loop {
+        let container = docker.inspect_container(&starting, None).await?;
+        let has_stopped = container.restart_count.unwrap_or(0) > 0
+            || container.state.and_then(|state| state.running) != Some(true);
         let lines = read_logs(docker, &starting).await?;
-        return Err(lines.join(" ").into());
+        if has_stopped {
+            let _ = remove_container(docker, &starting).await;
+            return Err(lines.last().cloned().unwrap_or_default().into());
+        }
+        if lines.iter().any(|line| line.contains("process up")) {
+            break;
+        }
+        sleep(Duration::from_millis(200)).await;
     }
 
     let body = ContainerCreateBody {

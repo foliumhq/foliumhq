@@ -16,10 +16,19 @@ import {
 } from "effect/http";
 import { ServerConfig } from "../config";
 
-class PlanetScaleFailed extends Data.TaggedError("PlanetScaleFailed")<{
+export class PlanetScaleFailed extends Data.TaggedError("PlanetScaleFailed")<{
 	readonly message: string;
 	readonly status: number;
-}> {}
+}> {
+	get isRevoked() {
+		return this.status === 401;
+	}
+}
+
+const revoked = new PlanetScaleFailed({
+	status: 401,
+	message: "PlanetScale no longer lets Folium in. Move it again to sign in",
+});
 
 const Tokens = Schema.Struct({
 	access_token: Schema.String,
@@ -41,7 +50,6 @@ const HostedDatabase = Schema.Struct({
 	html_url: Schema.String,
 	default_branch: Schema.String,
 });
-type HostedDatabase = typeof HostedDatabase.Type;
 const Branch = Schema.Struct({ ready: Schema.Boolean });
 const Role = Schema.Struct({
 	username: Schema.String,
@@ -76,6 +84,7 @@ const make = Effect.gen(function* () {
 			).pipe(
 				Effect.orElseSucceed(() => ({ message: `error ${response.status}` })),
 			);
+			if (response.status === 401) return yield* revoked;
 			return yield* new PlanetScaleFailed({
 				status: response.status,
 				message: `PlanetScale said: ${message}`,
@@ -164,21 +173,31 @@ const make = Effect.gen(function* () {
 				replicas: 0,
 			}),
 		);
-		const opened: HostedDatabase = yield* call(
+		const found = yield* call(
 			"GET",
 			token,
 			`${path}/${database}`,
 			HostedDatabase,
 		).pipe(
+			Effect.asSome,
 			Effect.catchTag("PlanetScaleFailed", (error) =>
-				error.status === 404 ? create : Effect.fail(error),
+				error.status === 404 ? Effect.succeedNone : Effect.fail(error),
 			),
 		);
-		const branch = opened.default_branch;
+		const { html_url: url, default_branch: branch } = Option.isSome(found)
+			? found.value
+			: yield* create;
+		return { url, branch, isNew: Option.isNone(found) };
+	});
+
+	const waitUntilReady = Effect.fn("PlanetScale.waitUntilReady")(function* (
+		{ token, organization, database }: Place,
+		branch: string,
+	) {
 		yield* call(
 			"GET",
 			token,
-			`${path}/${database}/branches/${branch}`,
+			`/${organization}/databases/${database}/branches/${branch}`,
 			Branch,
 		).pipe(
 			Effect.repeat({
@@ -187,7 +206,6 @@ const make = Effect.gen(function* () {
 			}),
 			Effect.timeout("20 minutes"),
 		);
-		return { url: opened.html_url, branch };
 	});
 
 	const createPassword = Effect.fn("PlanetScale.createPassword")(function* (
@@ -232,9 +250,14 @@ const make = Effect.gen(function* () {
 			requestTokens({
 				grant_type: "refresh_token",
 				refresh_token: refreshToken,
-			}),
+			}).pipe(
+				Effect.catchTag("PlanetScaleFailed", (error) =>
+					Effect.fail(error.status === 400 ? revoked : error),
+				),
+			),
 		findOrganization,
 		openDatabase,
+		waitUntilReady,
 		createPassword,
 	};
 });

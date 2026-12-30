@@ -4,7 +4,11 @@ sql() { psql -X -qAt -v ON_ERROR_STOP=1 "$@"; }
 database() { PGPASSWORD=$POSTGRES_PASSWORD PGOPTIONS="-c default_transaction_read_only=off" sql -h 127.0.0.1 -U postgres -c "$1"; }
 admin() { sql "postgresql://folium:$GATEWAY_PASSWORD@127.0.0.1:6432/pgbouncer?sslmode=disable" -c "$1"; }
 
+refuse_if_any() { [ "$(database "$1")" = 0 ] || { echo "$2" >&2; exit 1; }; }
+
 if [ ! -f gateway.ini ]; then
+	refuse_if_any "select count(*) from pg_database where not datistemplate and datname <> 'postgres'" "It holds more than one database"
+	refuse_if_any "select count(*) from pg_roles where rolcanlogin and rolname <> 'postgres'" "It has users besides postgres, which can’t move yet"
 	secret=$(database "select rolpassword from pg_authid where rolname = 'postgres'")
 	printf '"postgres" "%s"\n"folium" "%s"\n' "$secret" "$GATEWAY_PASSWORD" >users.txt
 	cat >settings.ini <<'INI'

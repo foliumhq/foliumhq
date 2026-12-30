@@ -84,7 +84,7 @@ function getShown(
 
 function getTabs(service: Service): ReadonlyArray<DrawerTab> {
 	const { kind, port } = service;
-	if (isHosted(service)) return ["database"];
+	if (isHosted(service)) return ["database", "settings"];
 	if (kind === "database") return ["deployments", "logs", "settings"];
 	return port === null
 		? ["deployments", "logs", "variables", "settings"]

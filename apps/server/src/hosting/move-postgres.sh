@@ -5,6 +5,7 @@ SOURCE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:5432/postgres?ssl
 WORK=/tmp/move
 SLOT=folium_move
 TRY_AGAIN=75
+copy=0
 
 sql() { psql -X -qAt -v ON_ERROR_STOP=1 "$@"; }
 source_sql() { sql "$SOURCE_URL" "$@"; }
@@ -26,6 +27,7 @@ clean_source() {
 	source_sql <<'SQL'
 set client_min_messages = error;
 drop event trigger if exists folium_move;
+drop event trigger if exists folium_move_drops;
 drop function if exists public.folium_move();
 drop table if exists public.folium_move;
 do $$
@@ -49,6 +51,7 @@ clean_target() {
 	sql "$TARGET_URL" >/dev/null 2>&1 -c "drop table if exists public.folium_move" -c "select pg_replication_origin_drop('folium_move') where pg_replication_origin_oid('folium_move') is not null" || true
 }
 finish() {
+	trap '' TERM
 	[ -f gateway.next ] && mv gateway.next gateway.ini
 	gateway reload >/dev/null || exit "$TRY_AGAIN"
 	gateway "resume postgres" >/dev/null 2>&1 || true
@@ -73,13 +76,10 @@ undo() {
 
 until gateway "show version" >/dev/null 2>&1; do sleep 0.2; done
 [ -f switched ] && finish
-copy=0
 touch keyless.txt
 trap undo EXIT
-trap 'exit 143' TERM
+trap '[ -f switched ] || exit 143' TERM
 
-[ "$(source_sql -c "select count(*) from pg_database where not datistemplate and datname <> 'postgres'")" = 0 ] || stop_with "It holds more than one database"
-[ "$(source_sql -c "select count(*) from pg_roles where rolcanlogin and rolname <> 'postgres'")" = 0 ] || stop_with "It has users besides postgres, which can’t move yet"
 [ "$(source_sql -c "select count(*) from pg_largeobject_metadata")" = 0 ] || stop_with "It stores large objects, which can’t move yet"
 [ "$(sql "$TARGET_URL" -c "select has_function_privilege('pg_replication_origin_create(text)', 'execute') and has_parameter_privilege('session_replication_role', 'set')")" = t ] || stop_with "PlanetScale didn’t let Folium follow changes in this database"
 available=$(sql "$TARGET_URL" -c "select name from pg_available_extensions")
@@ -118,12 +118,19 @@ until [ -s "$WORK/schema/schema.dump" ] || [ -s "$WORK/schema/pre.dump" ]; do
 done
 source_sql <<'SQL'
 create function public.folium_move() returns event_trigger language plpgsql as $$
+declare is_kept boolean;
 begin
-	if tg_tag <> 'REFRESH MATERIALIZED VIEW' and exists (select from pg_event_trigger_ddl_commands() where schema_name is distinct from 'pg_temp' and object_identity !~ '^pg_temp') then
+	if tg_event = 'sql_drop' then
+		select bool_and(is_temporary or object_type like '%pg_temp%') into is_kept from pg_event_trigger_dropped_objects();
+	else
+		select tg_tag = 'REFRESH MATERIALIZED VIEW' or bool_and(schema_name is not distinct from 'pg_temp') into is_kept from pg_event_trigger_ddl_commands();
+	end if;
+	if not is_kept then
 		raise exception 'This database is moving to PlanetScale. Change its tables once it’s done';
 	end if;
 end $$;
 create event trigger folium_move on ddl_command_end execute function public.folium_move();
+create event trigger folium_move_drops on sql_drop execute function public.folium_move();
 SQL
 [ "$(read_shape)" = "$shape" ] || stop_with "Its tables changed while the copy started. Try again"
 echo "Copying"

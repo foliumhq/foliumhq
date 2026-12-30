@@ -10,12 +10,25 @@ import { repeatEvery } from "../repeat-every";
 
 export const leaveOldDatabases = Effect.fn("leaveOldDatabases")(function* () {
 	const db = yield* Writer;
-	const switching = yield* db
+	const moved = yield* db
 		.select()
 		.from(hostings)
 		.innerJoin(services, eq(services.id, hostings.serviceId))
-		.where(eq(hostings.status, "switching"));
-	for (const { hostings: hosting, services: service } of switching) {
+		.leftJoin(deployments, eq(deployments.id, hostings.gatewayDeploymentId))
+		.where(inArray(hostings.status, ["switching", "leaving"]));
+	for (const {
+		hostings: hosting,
+		services: service,
+		deployments: old,
+	} of moved) {
+		if (old?.status !== "live") {
+			yield* db
+				.update(hostings)
+				.set({ status: "live", gatewayDeploymentId: null })
+				.where(eq(hostings.serviceId, service.id));
+			continue;
+		}
+		if (hosting.status === "leaving") continue;
 		const project = yield* findProjectServices(service.projectId);
 		const userIds = project
 			.filter((other) =>

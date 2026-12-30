@@ -12,13 +12,14 @@ use tokio::{sync::mpsc::UnboundedSender, time::sleep};
 use crate::{
     Result,
     containers::{pull, read_logs, remove_container},
-    gateway::{beside, is_ready, list_variables},
+    gateway::{self, beside, is_ready, list_variables},
     protocol::{Job, ProtocolDesired, Report, Workload},
 };
 
 const JOB_LABEL: &str = "folium.job";
 const INTERRUPTED: [i64; 4] = [2, 75, 137, 255];
 const STOPPED: i64 = 143;
+const GATEWAY_TRIES: u32 = 5;
 
 fn get_job_name(job: &Job) -> String {
     format!("folium-job-{}", job.id)
@@ -51,8 +52,7 @@ async fn finish(docker: &Docker, job: &Job, workload: &Workload) -> Result<()> {
         let state = container.state.unwrap_or_default();
         if state.running == Some(true) {
             if job.is_cancelled {
-                let options = StopContainerOptionsBuilder::new().t(60).build();
-                docker.stop_container(&name, Some(options)).await?;
+                stop(docker, &name).await?;
             }
             sleep(Duration::from_secs(1)).await;
             continue;
@@ -65,7 +65,10 @@ async fn finish(docker: &Docker, job: &Job, workload: &Workload) -> Result<()> {
         if job.never_fails || is_stopped || INTERRUPTED.contains(&exit_code) {
             sleep(Duration::from_secs(5)).await;
             remove_container(docker, &name).await?;
-            create(docker, job, workload, &name).await?;
+            while let Err(error) = create(docker, job, workload, &name).await {
+                eprintln!("Couldn’t start {name} again: {error}");
+                sleep(Duration::from_secs(5)).await;
+            }
             docker.start_container(&name, None).await?;
             continue;
         }
@@ -80,10 +83,14 @@ async fn finish(docker: &Docker, job: &Job, workload: &Workload) -> Result<()> {
     }
 }
 
+async fn stop(docker: &Docker, name: &str) -> Result<()> {
+    let options = StopContainerOptionsBuilder::new().t(60).build();
+    docker.stop_container(name, Some(options)).await?;
+    Ok(())
+}
+
 async fn create(docker: &Docker, job: &Job, workload: &Workload, name: &str) -> Result<()> {
-    while !is_ready(docker, workload).await {
-        sleep(Duration::from_secs(1)).await;
-    }
+    wait_for_gateway(docker, workload).await?;
     let body = ContainerCreateBody {
         image: Some(job.image.clone()),
         entrypoint: Some(job.command.clone()),
@@ -96,6 +103,19 @@ async fn create(docker: &Docker, job: &Job, workload: &Workload, name: &str) -> 
     let options = CreateContainerOptionsBuilder::new().name(name).build();
     docker.create_container(Some(options), body).await?;
     Ok(())
+}
+
+async fn wait_for_gateway(docker: &Docker, workload: &Workload) -> Result<()> {
+    for _ in 0..GATEWAY_TRIES {
+        match gateway::ensure(docker, workload).await {
+            Ok(()) if is_ready(docker, workload).await => return Ok(()),
+            Ok(()) => {}
+            Err(error) => eprintln!("Couldn’t start the gateway of {}: {error}", workload.name),
+        }
+        sleep(Duration::from_secs(3)).await;
+    }
+    gateway::ensure(docker, workload).await?;
+    Err(format!("{} isn’t running", workload.name).into())
 }
 
 pub async fn remove_unwanted(docker: &Docker, desired: &ProtocolDesired) -> Result<()> {
@@ -114,6 +134,7 @@ pub async fn remove_unwanted(docker: &Docker, desired: &ProtocolDesired) -> Resu
             .flatten()
             .any(|job| labels.get(JOB_LABEL) == Some(&job.id));
         if !is_wanted {
+            stop(docker, &id).await?;
             remove_container(docker, &id).await?;
         }
     }

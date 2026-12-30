@@ -64,6 +64,19 @@ export const saveAccount = Effect.fn("saveAccount")(function* (
 	);
 });
 
+export const forgetAccount = Effect.fn("forgetAccount")(function* (
+	organizationId: string,
+) {
+	const live = yield* Live;
+	yield* live.mutation(
+		Effect.flatMap(Writer, (db) =>
+			db
+				.delete(hostAccounts)
+				.where(eq(hostAccounts.organizationId, organizationId)),
+		),
+	);
+});
+
 export const getAccessToken = Effect.fn("getAccessToken")(function* (
 	organizationId: string,
 ) {
