@@ -60,7 +60,7 @@ folium env set web 'API_URL=${{api.PRIVATE_URL}}/v1'
 | Redis           | `REDIS_URL`, `USER`, `PASSWORD`                   |
 
 - Same project only. When a referenced value changes, dependent services redeploy automatically.
-- `folium env pull` keeps references as written so passwords aren't written to disk.
+- `folium env pull` keeps references as written, so referenced database passwords stay out of the file (other variables are saved in plain text).
 - Apps referencing a database are placed on the same server. See [Placement and failover](/placement).
 
 ## Variables in builds

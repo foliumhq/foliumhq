@@ -5,16 +5,16 @@ description: Route HTTPS traffic to your services with free Folium addresses or 
 
 ## Free Folium addresses
 
-Web apps detected as `site` (Next.js, Nuxt, SvelteKit, TanStack Start, Astro, Vite) automatically get a free HTTPS URL when deployed. No public IP or open ports needed.
+On hosted Folium (or self-hosted instances with `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN` configured), web apps detected as `site` (Next.js, Nuxt, SvelteKit, TanStack Start, Astro, Vite) automatically get a free HTTPS URL when deployed. No public IP or open ports needed.
 
 - HTTP redirects to HTTPS (`308`).
 - The subdomain comes from the repo name (with a random suffix if taken or reserved).
 - Free addresses can't be removed.
-- APIs, `Dockerfile` repos, and Docker images stay private until you add a custom domain.
+- Repo APIs and `Dockerfile` apps stay private until you add a custom domain. Standalone Docker images don't support domains yet.
 
 ## Your own domain
 
-Attach a custom domain to any HTTP service on a server with a public IPv4 address (not databases). HTTPS certificates are provisioned and renewed automatically.
+Attach a custom domain to any deployed repo service on a server with a public IPv4 address (not databases or standalone Docker images). HTTPS certificates are provisioned and renewed automatically.
 
 <Callout type="warn" title="Ports 80 and 443 must be open and free">
 	Open ports `80` and `443` in your firewall and stop anything else using them

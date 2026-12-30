@@ -11,7 +11,7 @@ description: Deployment phases, timeouts, redeploys, cancelling, and live logs.
 | **Deploy** | Sends the build to your server (or pulls the image).                                        | Up to 1 hour (2 min on older servers—re-run the install script). |
 | **Start**  | Starts the new version and runs the [health check](/builds#start-command-and-health-check). | 60 s health check; 1 hour cap for Deploy or Start.               |
 
-The previous version stays live until the new one passes its health check.
+For apps, the previous version stays live until the new one passes its health check (databases restart briefly on redeploy).
 
 ## Redeploys and cancelling
 
@@ -60,4 +60,4 @@ folium logs api --deployment <id>
 
 ## Log retention
 
-App logs stay on your server (up to 30 MB per app) and stream on demand. Servers connected before December 29, 2026 need the [install command](/servers#connecting-a-server) re-run to apply this limit.
+App logs stay on your server (up to 30 MB per app) and stream on demand. For already-running apps, the cap starts on their next deploy (servers connected before December 29, 2026 also need the [install command](/servers#connecting-a-server) re-run).

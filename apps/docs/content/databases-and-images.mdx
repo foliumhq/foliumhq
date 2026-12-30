@@ -40,8 +40,8 @@ Duplicate names are numbered automatically (`postgres-2`, `postgres-3`).
 - **7-day restore**: deleting a database keeps its data for 7 days. Restore it from **Add** or `folium restore`. Apps pointing to a deleted database wait until you restore or replace it.
 
 <Callout type="warn" title="No automatic backups">
-	Your server holds the only copy of your database. Set up your own backups
-	(for example with `pg_dump`) for data you can't lose.
+	Your server holds the only copy of your data. Back up anything important
+	yourself (for example with `pg_dump`).
 </Callout>
 
 ### Connect an app

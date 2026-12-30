@@ -7,7 +7,7 @@ description: Reach services in the same project by internal address, across serv
 
 Every service with a port gets a private address like `api.folium.internal:3000` or `postgres.folium.internal:5432`.
 
-Services in the same project reach each other at `<service>.folium.internal:<port>`—or by short name like `http://api:3000`—whether they're on the same server or different servers. Other projects and the public internet can't reach them.
+Services in the same project reach each other at `<service>.folium.internal:<port>`—or by short name like `http://api:3000`—whether they're on the same server or different servers. Other projects and the public internet can't reach them (cross-server isolation assumes your connected servers are trusted).
 
 - **Canvas**: open the service's **Settings** tab to copy its internal address.
 - **CLI**: run `folium list --json` (see `internalAddress`), or use [service references](/variables#service-references) like `${{api.PRIVATE_URL}}`.

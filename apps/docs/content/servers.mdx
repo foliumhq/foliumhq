@@ -5,7 +5,7 @@ description: Server requirements, connecting a Linux machine, and deleting or re
 
 ## Requirements
 
-- `x86_64` (`amd64`) Linux with root (`sudo`) access.
+- `x86_64` (`amd64`) Linux with `systemd`, `curl`, and root (`sudo`) access.
 - **No open inbound ports needed** to connect or serve free URLs. Open ports `80` and `443` only if you attach [custom domains](/domains#your-own-domain).
 - Cross-server [private networking](/networking) needs Linux 5.6+ and outbound UDP `51840`.
 
@@ -63,7 +63,7 @@ Delete a server from the **Servers** dialog or with `folium servers delete`:
 - **Apps and images** move to another online server (or wait until one is online).
 - **Databases** stop and are deleted with the server, since their data lives on that machine.
 
-Volumes stay on disk for 7 days. Restore the server (and its databases) within 7 days from the **Servers** dialog, `folium servers restore`, or by re-running a new install command on the machine.
+Restore the server (and its databases) within 7 days from the **Servers** dialog, `folium servers restore`, or a new install command. After 7 days, Folium forgets the server, and its volumes stay on disk until you remove them yourself.
 
 ## Next steps
 
