@@ -41,7 +41,7 @@ if [ -n "$CACHE_UPLOADS" ]; then
 	echo "$CACHE_UPLOADS" >~/cache-uploads
 	variables=$({ env -0 | grep -z '^VARIABLE_' || true; } | sort -z | sha256sum | cut -d' ' -f1)
 	echo "$variables $SHA" >~/cache-build
-	last=$(curl -fsS "$(tail -n 1 <<<"$CACHE_DOWNLOADS")" 2>/dev/null || true)
+	last=$(curl -fsS --max-time 10 "$(tail -n 1 <<<"$CACHE_DOWNLOADS")" 2>/dev/null || true)
 	if [ "\${last% *}" = "$variables" ] && [ "\${last#* }" != "$SHA" ]; then
 		if unpack_cache; then
 			echo "Reusing the cache of the last build"

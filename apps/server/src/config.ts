@@ -19,6 +19,9 @@ export const ServerConfig = Config.all({
 		Config.all({
 			endpoint: Config.URL("BUILD_CACHE_ENDPOINT"),
 			bucket: Config.String("BUILD_CACHE_BUCKET"),
+			region: Config.String("BUILD_CACHE_REGION").pipe(
+				Config.withDefault("auto"),
+			),
 			accessKeyId: Config.String("BUILD_CACHE_ACCESS_KEY_ID"),
 			secretAccessKey: Config.Redacted("BUILD_CACHE_SECRET_ACCESS_KEY"),
 		}),

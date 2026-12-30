@@ -1,4 +1,4 @@
-use std::io::Read;
+use std::{io::Read, time::Duration};
 
 use bollard::{Docker, body_stream, query_parameters::ImportImageOptions};
 use futures_util::TryStreamExt;
@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 use crate::Result;
 
 const CHUNK_SIZE: usize = 256 * 1024;
+const LOAD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone)]
 pub struct Folium {
@@ -32,11 +33,15 @@ impl Folium {
                     return Ok(());
                 }
                 chunk.truncate(length);
-                chunks.blocking_send(chunk.into())?;
+                if chunks.blocking_send(chunk.into()).is_err() {
+                    return Ok(());
+                }
             }
         });
         let stream = futures_util::stream::poll_fn(move |context| received.poll_recv(context));
         let loaded = docker
+            .clone()
+            .with_timeout(LOAD_TIMEOUT)
             .import_image(ImportImageOptions::default(), body_stream(stream), None)
             .try_for_each(|_| async { Ok(()) })
             .await;

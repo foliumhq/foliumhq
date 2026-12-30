@@ -13,8 +13,8 @@ import {
 } from "effect/http";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
-import { BuildCache } from "../builds/build-cache";
 import { buildImage } from "../builds/build-image";
+import { removeCache } from "../builds/remove-cache";
 import { findDesired } from "../daemon/find-desired";
 import { handleReport } from "../daemon/handle-report";
 import { hashToken } from "../daemon/hash-token";
@@ -103,6 +103,10 @@ const Workers = Layer.mergeAll(
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),
+	removeCache.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
 	publishDomain.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
@@ -117,7 +121,6 @@ const Server = Layer.mergeAll(
 	ProjectsLive,
 	ServersLive,
 	Cloudflare.layer.pipe(Layer.provide(Http)),
-	BuildCache.layer,
 ).pipe(
 	Layer.provideMerge(Workers),
 	Layer.provideMerge(Database),

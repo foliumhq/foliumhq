@@ -1,9 +1,7 @@
 ---
 title: Quickstart
-description: Sign in, connect your first Linux server, and deploy a GitHub repo.
+description: Sign in, connect your first Linux server, and deploy a GitHub repository.
 ---
-
-import { Step, Steps } from "fumadocs-ui/components/steps";
 
 <Callout type="warn" title="Early access on hosted Folium">
 	Connecting your own servers on hosted Folium is in early access, and deploying
@@ -12,11 +10,22 @@ import { Step, Steps } from "fumadocs-ui/components/steps";
 	[self-host Folium](/self-hosting).
 </Callout>
 
+## Prompt for coding agents
+
+If you use Claude Code, Codex, Cursor, or another coding agent, paste this prompt to let it install the CLI, add the Folium skill, and walk you through your first deploy:
+
+```text
+Set up Folium for this project:
+1. Install the CLI with `curl -fsSL https://foliumhq.com/cli.sh | sh` (or `npm install -g @foliumhq/cli` on Windows/Alpine). Make sure `~/.local/bin` is on `PATH` in this shell (or invoke `~/.local/bin/folium` directly), then install the skill with `folium agent install`.
+2. Run `folium login --json`, share the returned `url` and `code` so I can approve it in my browser, and run the returned `next` command to finish saving credentials.
+3. Check `folium servers list`. If no server is connected, run `folium servers add` and give me the command to run as root on my Linux server.
+4. Once a server is online, deploy this repo with `folium deploy` and share the live URL or any build logs if it fails.
+```
+
 ## Prerequisites
 
-- A GitHub account.
+- A GitHub account and a repository to deploy.
 - An `x86_64` Linux server with `systemd`, `curl`, and root (`sudo`) access.
-- A GitHub repository to deploy.
 
 ## Deploy your first repo
 
@@ -25,9 +34,15 @@ import { Step, Steps } from "fumadocs-ui/components/steps";
 
 ### Sign in
 
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
 Open [app.foliumhq.com](https://app.foliumhq.com) and click **Continue with GitHub**. On your first sign-in, Folium creates an [organization](/organizations) and a default project called **My project**.
 
-If you prefer the terminal, install the [CLI](/cli) and log in:
+</Tab>
+<Tab value="CLI">
+
+Install the [CLI](/cli) and log in:
 
 ```bash
 curl -fsSL https://foliumhq.com/cli.sh | sh
@@ -36,16 +51,30 @@ folium login
 
 `folium login` opens your browser and prints a one-time code for you to type there. If you host your own Folium, pass `--url https://folium.example.com`.
 
+</Tab>
+</Tabs>
+
 </Step>
 <Step>
 
 ### Connect a server
 
-On the canvas, click **Add a server** in the top bar and copy the install command. From the CLI, run:
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+On the canvas, click **Add a server** in the top bar and copy the install command.
+
+</Tab>
+<Tab value="CLI">
+
+Generate a one-time install command from your terminal:
 
 ```bash
 folium servers add
 ```
+
+</Tab>
+</Tabs>
 
 Run the printed command as root on your Linux server. If you are logged in as a non-root user, put `sudo` before `sh`:
 
@@ -53,20 +82,31 @@ Run the printed command as root on your Linux server. If you are logged in as a 
 curl -fsSL https://app.foliumhq.com/install | sudo sh -s -- <token>
 ```
 
-The token works once and expires after one day. The script installs Docker if it is missing, downloads `foliumd`, and starts the `foliumd` systemd service. Wait until the server shows **Online** in the dialog or in `folium servers list`.
+The token works once and expires after 24 hours. The script installs Docker if it is missing, downloads `foliumd`, and starts the `foliumd` systemd service. Wait until the server shows **Online** in the dialog or in `folium servers list`.
 
 </Step>
 <Step>
 
 ### Deploy a repo
 
-On the canvas, search in the **Deploy a repo** box and click a repo, or paste its GitHub URL and press Enter. For a private one, click **Add repos from GitHub** first.
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
 
-From the CLI, run `folium deploy` inside a cloned GitHub repo, or pass `owner/name`:
+Search in the **Deploy a repo** box and click a repo, or paste its GitHub URL and press Enter. For a private repo, click **Add repos from GitHub** first.
+
+</Tab>
+<Tab value="CLI">
+
+Run `folium deploy` inside a cloned GitHub repo, or pass `owner/name`:
 
 ```bash
 folium deploy owner/name
 ```
+
+For a private repo, run `folium repos add` first to pick which repos Folium can read.
+
+</Tab>
+</Tabs>
 
 Folium reads the repo on GitHub, builds the container image, sends it to your server, and waits until the service answers on its port. Follow progress in the **Deployments** drawer or in the terminal output.
 
@@ -77,8 +117,8 @@ Folium reads the repo on GitHub, builds the container image, sends it to your se
 
 Once the deployment finishes:
 
-- Sites detected as Next.js, Nuxt, SvelteKit, TanStack Start, Astro, or Vite automatically receive a free HTTPS address over a Cloudflare Tunnel. Click the service card, then **Open site**, or run `folium list` to see the URL.
-- Services detected as APIs or built from a `Dockerfile` stay private until you attach a domain.
+- Sites detected as Next.js, Nuxt, SvelteKit, TanStack Start, Astro, or Vite automatically receive a [free HTTPS address](/domains#free-folium-addresses) over a Cloudflare Tunnel. Click the service card, then **Open site**, or run `folium list` to see the URL.
+- Services detected as APIs or built from a `Dockerfile` stay private until you attach [your own domain](/domains#your-own-domain).
 
 </Step>
 </Steps>
@@ -87,23 +127,23 @@ Once the deployment finishes:
 
 <Cards>
 	<Card
-		title="Domains and certificates"
-		href="/domains"
-		description="Point your own domain at a service with automatic HTTPS."
+		title="Frameworks and builds"
+		href="/builds"
+		description="Auto-detection, monorepos, Dockerfiles, ports, and health checks."
 	/>
 	<Card
-		title="Databases and Docker images"
+		title="Databases and images"
 		href="/databases-and-images"
-		description="Add Postgres, Redis, or any container image."
+		description="Add Postgres, Redis, or any public Docker image."
 	/>
 	<Card
-		title="Variables"
+		title="Environment variables"
 		href="/variables"
-		description="Set environment variables and connect an app to a database."
+		description="Set variables and connect apps to databases with references."
 	/>
 	<Card
-		title="Using Folium with coding agents"
-		href="/agents"
-		description="Install the agent skill and automate deploys in JSON."
+		title="Domains and HTTPS"
+		href="/domains"
+		description="Attach your own domain with automatic TLS certificates."
 	/>
 </Cards>

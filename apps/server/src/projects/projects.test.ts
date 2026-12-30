@@ -14,6 +14,7 @@ import { createWorkspace } from "../auth/create-workspace";
 import { BuildCache } from "../builds/build-cache";
 import { BuildImageLive } from "../builds/build-image-live";
 import { Builder } from "../builds/builder";
+import { removeCache } from "../builds/remove-cache";
 import { saveCache } from "../builds/save-cache";
 import { findDesired } from "../daemon/find-desired";
 import { members, users } from "../db/auth-tables";
@@ -82,6 +83,10 @@ const Workers = Layer.mergeAll(
 		]),
 	),
 	readRepo.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	removeCache.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),

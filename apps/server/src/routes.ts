@@ -12,6 +12,7 @@ import { BetterAuth } from "./auth/better-auth";
 import { BuildCache } from "./builds/build-cache";
 import { BuildImageLive, ImageCleanup } from "./builds/build-image-live";
 import { Builder } from "./builds/builder";
+import { RemoveCacheLive } from "./builds/remove-cache";
 import { SaveCacheLive } from "./builds/save-cache";
 import {
 	DaemonSocket,
@@ -103,7 +104,7 @@ export const Routes = Layer.mergeAll(
 	Rpc,
 ).pipe(
 	Layer.provide([BuildImageLive, PublishDomainLive]),
-	Layer.provide(SaveCacheLive),
+	Layer.provide([SaveCacheLive, RemoveCacheLive]),
 	Layer.provide([
 		GitHub.layer,
 		Builder.layer,

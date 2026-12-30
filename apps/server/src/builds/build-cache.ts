@@ -12,10 +12,11 @@ const make = Effect.gen(function* () {
 	const { buildCache } = yield* ServerConfig;
 	const bucket = Option.map(
 		buildCache,
-		({ endpoint, bucket, accessKeyId, secretAccessKey }) =>
+		({ endpoint, bucket, region, accessKeyId, secretAccessKey }) =>
 			new S3Client({
 				endpoint: endpoint.href,
 				bucket,
+				region,
 				accessKeyId,
 				secretAccessKey: Redacted.value(secretAccessKey),
 			}),

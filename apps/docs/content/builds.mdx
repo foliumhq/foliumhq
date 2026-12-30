@@ -1,0 +1,113 @@
+---
+title: Frameworks and builds
+description: How Folium detects frameworks, handles monorepos and Dockerfiles, runs isolated builds, and checks service health.
+---
+
+## Detection order
+
+When you deploy a whole repository, Folium inspects its file tree in this order:
+
+1. **Root `Dockerfile`**: If a `Dockerfile` exists at the repository root and you did not point at a specific subfolder, Folium creates one `api` service and builds it directly with `docker buildx build`.
+2. **`package.json` apps**: Otherwise, Folium reads up to 50 `package.json` files up to three directories deep (skipping `node_modules`).
+3. **Other languages**: If there is no root `Dockerfile` and no `package.json`, Folium creates one `api` service and lets Railpack detect the runtime during the build.
+
+## JavaScript and TypeScript frameworks
+
+Folium detects the package manager from the lockfile at the repository root:
+
+| Lockfile                  | Package manager | Runtime |
+| ------------------------- | --------------- | ------- |
+| `bun.lock` or `bun.lockb` | Bun             | Bun     |
+| `pnpm-lock.yaml`          | pnpm            | Node    |
+| `yarn.lock`               | Yarn            | Node    |
+| None of the above         | npm             | Node    |
+
+For each `package.json`, Folium checks `dependencies` and `devDependencies` in order:
+
+- **Site (`site`)**: `next` (Next.js), `nuxt` (Nuxt), `@sveltejs/kit` (SvelteKit), `@tanstack/react-start` (TanStack Start), `astro` (Astro), `vite` (Vite).
+- **API (`api`)**: `hono` (Hono), `elysia` (Elysia), `fastify` (Fastify), `express` (Express), `effect` (Effect).
+
+A package becomes a deployable service only if it has a `start` script, or if it is a `site` framework with a `build` script. Packages without those scripts, such as shared libraries, are skipped.
+
+A `site` with no `start` script runs like this:
+
+- **Nuxt, SvelteKit, TanStack Start, and Astro with `@astrojs/node`** start the server their build produces.
+- **Everything else** is served as static files from `<folder>/dist`, so set your framework's output folder to `dist`. SvelteKit with `adapter-static` uses `build`, and `nuxt generate` uses `.output/public`.
+
+If Folium guesses wrong, set a [start command](#start-command-and-health-check).
+
+Services detected as `site` automatically get a [free Folium address](/domains#free-folium-addresses) when the control plane has an apps domain configured. Services detected as `api` (including `Dockerfile` and non-JS repos) stay private until you attach [your own domain](/domains#your-own-domain).
+
+## Monorepos and subfolders
+
+If a repository contains deployable apps inside subdirectories, Folium ignores the root `package.json` and creates one service per app, using workspace commands (`bun run --filter`, `pnpm --filter`, `yarn workspace`, or `npm run --workspace`) for its `build` and `start` scripts.
+
+When a monorepo produces multiple services and has a single `site` or a single `api`, Folium names them `site` and `api`. If there is one `api` and one or more `site` services, Folium connects each site to the API on the canvas.
+
+To deploy only one folder of a monorepo (including when the repository root has a `Dockerfile`), pass its GitHub folder URL:
+
+```bash
+folium deploy https://github.com/acme/shop/tree/main/apps/web
+```
+
+That reads only `<folder>/package.json` and deploys that single app.
+
+## Build environment
+
+Each repo build runs inside a fresh [Boat](https://boat.dev) virtual machine, which receives the service's variables. For a private repo, it also gets a token that reads only that repo and is revoked right after the clone, before any of your code runs.
+
+- With a root `Dockerfile` (and no generated workspace build/start commands), Folium runs `docker buildx build`.
+- Otherwise, Folium prepares a build plan with Railpack and builds it with BuildKit. Development dependencies are left out of the final image.
+
+Builds have a 15-minute timeout, and the VM is deleted when the build fails or once its image is fetched and its cache, if any, is saved. If Folium restarts during a build, it reconnects to the same VM and resumes the logs (or retries the build once if the VM is gone). If a built image is lost before a server fetches it, Folium rebuilds the same commit automatically.
+
+See [Variables in builds](/variables#variables-in-builds) for how builds read environment variables and Docker build secrets.
+
+## Build cache
+
+When a build takes over 90 seconds, Folium keeps its cache for the next push to that service, so what didn't change isn't built again. Saving it doesn't hold up the deploy. Redeploying the commit the cache came from, or changing a variable, builds from scratch. On a self-hosted Folium, [this needs a bucket](/self-hosting-config#build-cache).
+
+## Ports
+
+New repo services start with `PORT=3000`. If the built image declares one or more TCP `EXPOSE` ports, Folium records the lowest exposed TCP port and sets `PORT` to that value when starting the container.
+
+## Start command and health check
+
+Before a new version replaces the old one, `foliumd` requests `/` on its port. It goes live after three good answers in a row. If that does not happen within 60 seconds, or the process exits or restarts, the deployment fails and the previous container stays live.
+
+Any answer below `500` is good, so an API with nothing on `/` passes with a `404`. To check a route that has to work, set a health check path—then only a `2xx` or `3xx` response is good.
+
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Click the service card, open the **Settings** tab, and edit **Start command** or **Health check path**.
+
+</Tab>
+<Tab value="CLI">
+
+```bash
+folium settings api --health /health
+folium settings api --start "node dist/server.js"
+```
+
+</Tab>
+</Tabs>
+
+Saving redeploys the service. Changing only the health check starts the image you already have, without a new build. An empty value goes back to automatic detection.
+
+Servers connected before December 29, 2026 only check that the port opens. Run the install command on them again to get HTTP health checks.
+
+## Next steps
+
+<Cards>
+	<Card
+		title="Deployments and logs"
+		href="/deployments"
+		description="Follow deployment phases, redeploy, cancel, and stream logs."
+	/>
+	<Card
+		title="Environment variables"
+		href="/variables"
+		description="Pass runtime variables, build secrets, and service references."
+	/>
+</Cards>

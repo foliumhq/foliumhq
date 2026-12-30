@@ -10,6 +10,7 @@ import { ConfigProvider, Effect, Layer, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
 import { buildImage } from "../builds/build-image";
+import { removeCache } from "../builds/remove-cache";
 import { registerServer } from "../daemon/register-server";
 import { users } from "../db/auth-tables";
 import { Database } from "../db/database";
@@ -44,6 +45,10 @@ const Workers = Layer.mergeAll(
 		onFailure: () => Effect.void,
 	}),
 	readRepo.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	removeCache.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),
