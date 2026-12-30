@@ -15,7 +15,6 @@ const TestLayer = Folium.layerDemo.pipe(
 );
 
 const button = (name: RegExp) => HtmlLocator.role("button", { name });
-const serverDialog = HtmlLocator.role("dialog", { name: "Add a server" });
 
 test("a repo builds without a server, then deploys once one connects", () =>
 	Effect.gen(function* () {
@@ -30,12 +29,12 @@ test("a repo builds without a server, then deploys once one connects", () =>
 		yield* play.click(button(/foliumhq\/foliumhq/));
 		yield* TestClock.adjust("10 seconds");
 		yield* play.expect(button(/site.*Waiting for a server/)).toExist();
-		yield* play.expect(serverDialog).toExist();
+		yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
 
 		yield* play.click(button(/Vultr/));
 		yield* TestClock.adjust("20 seconds");
 		yield* play.expect(button(/site.*website\.folium\.run/)).toExist();
-		yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
+		yield* play.expect(button(/Vultr/)).toBeAbsent();
 
 		yield* play.click(button(/site.*website\.folium\.run/));
 		yield* play.click(button(/^Redeploy$/));

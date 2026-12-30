@@ -14,6 +14,7 @@ import {
 import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import type { Html } from "effect/ui/html";
 import { Server } from "lucide";
+import type { ServerWait } from "#servers/get-server-wait";
 import { serviceIcons } from "./service-icons";
 
 const statusDots: Record<ServiceStatus, StatusDotProps | null> = {
@@ -30,6 +31,7 @@ export type ServiceCardProps<M> = {
 	service: Service;
 	node: FlowNode;
 	servers: string;
+	serverWait: ServerWait;
 	isSelected: boolean;
 	isMenuOpen: boolean;
 	onPress: M;
@@ -42,6 +44,7 @@ export function ServiceCard<M>(
 		service,
 		node,
 		servers,
+		serverWait,
 		isSelected,
 		isMenuOpen,
 		onPress,
@@ -50,6 +53,11 @@ export function ServiceCard<M>(
 ) {
 	const status = getShownStatus(service);
 	const dot = statusDots[status];
+	const needsServer = serverWait === "needed";
+	const comingServer = needsServer ? null : serverWait;
+	const placement = needsServer
+		? "Needs a server"
+		: (comingServer?.name ?? servers);
 
 	return h.div
 		.key(service.id)
@@ -80,7 +88,11 @@ export function ServiceCard<M>(
 							h.span.class("truncate").children(service.name),
 							dot !== null && StatusDot(h, { ...dot, class: "ml-auto" }),
 						),
-					h.small(getServiceDetail(service)),
+					h.small(
+						comingServer !== null && status === "deploy"
+							? `Waiting for ${comingServer.name}`
+							: getServiceDetail(service),
+					),
 					h.span
 						.class("card-steps")
 						.attr("aria-hidden", "true")
@@ -98,15 +110,17 @@ export function ServiceCard<M>(
 						),
 				),
 			service.kind === "database"
-				? h.span.class("placement").children(Icon(h, { icon: Server }), servers)
+				? h.span
+						.class("placement", needsServer && "needed")
+						.children(Icon(h, { icon: Server }), placement)
 				: h.button
-						.class("placement")
+						.class("placement", needsServer && "needed")
 						.attrs({
 							type: "button",
 							"aria-expanded": `${isMenuOpen}`,
 							"aria-label": `Servers for ${service.name}`,
 						})
 						.on("click", onPressServers)
-						.children(Icon(h, { icon: Server }), servers),
+						.children(Icon(h, { icon: Server }), placement),
 		);
 }

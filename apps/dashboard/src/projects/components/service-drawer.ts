@@ -1,5 +1,6 @@
 import type { Deployment } from "@foliumhq/api/deployment";
 import { Service } from "@foliumhq/api/project";
+import { Server } from "@foliumhq/api/server";
 import { getServiceStatus, isDeploying } from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
@@ -17,6 +18,8 @@ import { Log } from "#deployments/components/log";
 import { WatchDeploymentLogs } from "#deployments/queries/watch-deployment-logs";
 import { WatchDeployments } from "#deployments/queries/watch-deployments";
 import { Domains } from "#domains/components/domains";
+import { ServerPicker } from "#servers/components/server-picker";
+import { getServerWait } from "#servers/get-server-wait";
 import { serviceIcons } from "./canvas/service-icons";
 import { RawVariables } from "./raw-variables";
 import { SettingsForm } from "./settings-form";
@@ -104,6 +107,8 @@ const ServiceDrawerNoDeps = Html.component({
 		services: Schema.Array(Service),
 		selectedServiceId: Schema.NullOr(Schema.String),
 		isPreview: Schema.Boolean,
+		organizationId: Schema.String,
+		servers: Schema.NullOr(Schema.Array(Server)),
 	}),
 	model: Schema.Struct({
 		isFolded: Schema.Boolean,
@@ -179,7 +184,8 @@ const ServiceDrawerNoDeps = Html.component({
 			$.evolve({ isRawEditor: (isRawEditor) => !isRawEditor }),
 	},
 	view: (h, model) => {
-		const { services, selectedServiceId, isPreview } = h.props;
+		const { services, selectedServiceId, isPreview, organizationId, servers } =
+			h.props;
 		const isFolded = model.isFolded || isPreview;
 		const shown = getShown(services, selectedServiceId);
 		const fold = Button(h, {
@@ -250,6 +256,13 @@ const ServiceDrawerNoDeps = Html.component({
 			? h.queries.logs.value
 			: [];
 		const domain = shown.domains.find(({ status }) => status === "live");
+		const selected = getLoggedDeployment(
+			deployments,
+			deployment,
+			tab,
+			model.deploymentId,
+		);
+		const serverWait = getServerWait(shown, selected, servers);
 
 		return DrawerTabs(h, {
 			props: {
@@ -321,13 +334,16 @@ const ServiceDrawerNoDeps = Html.component({
 								parts.panel({ element: h.div, value: "deployments" })?.children(
 									Deployments(h, {
 										deployments,
-										selected: getLoggedDeployment(
-											deployments,
-											deployment,
-											tab,
-											model.deploymentId,
-										),
+										selected,
 										lines,
+										serverWait,
+										picker: [
+											serverWait === "needed" &&
+												ServerPicker(h, {
+													key: "server-picker",
+													props: { organizationId },
+												}),
+										],
 										onPressDeployment: (deploymentId) =>
 											ServiceDrawerMessage.ClickedDeployment({
 												deploymentId,
