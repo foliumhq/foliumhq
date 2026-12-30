@@ -4,15 +4,14 @@ description: Sign in, connect your first Linux server, and deploy a GitHub repos
 ---
 
 <Callout type="warn" title="Early access on hosted Folium">
-	Connecting your own servers on hosted Folium is in early access, and deploying
-	a GitHub repo is limited to approved accounts. Write to
-	[hello@foliumhq.com](mailto:hello@foliumhq.com) to request access, or
+	Connecting servers and deploying GitHub repos on hosted Folium is in early
+	access. Email [hello@foliumhq.com](mailto:hello@foliumhq.com) for access, or
 	[self-host Folium](/self-hosting).
 </Callout>
 
 ## Prompt for coding agents
 
-If you use Claude Code, Codex, Cursor, or another coding agent, paste this prompt to let it install the CLI, add the Folium skill, and walk you through your first deploy:
+Paste this into Claude Code, Codex, Cursor, or another coding agent to set up Folium and deploy your repo:
 
 ```text
 Set up Folium for this project:
@@ -24,8 +23,8 @@ Set up Folium for this project:
 
 ## Prerequisites
 
-- A GitHub account and a repository to deploy.
-- An `x86_64` Linux server with `systemd`, `curl`, and root (`sudo`) access.
+- A GitHub account and a repo to deploy.
+- An `x86_64` Linux server with `systemd`, `curl`, and `sudo` or root access.
 
 ## Deploy your first repo
 
@@ -37,7 +36,7 @@ Set up Folium for this project:
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Open [app.foliumhq.com](https://app.foliumhq.com) and click **Continue with GitHub**. On your first sign-in, Folium creates an [organization](/organizations) and a default project called **My project**.
+Open [app.foliumhq.com](https://app.foliumhq.com) and click **Continue with GitHub**. Folium creates an [organization](/organizations) and a default project called **My project**.
 
 </Tab>
 <Tab value="CLI">
@@ -49,7 +48,7 @@ curl -fsSL https://foliumhq.com/cli.sh | sh
 folium login
 ```
 
-`folium login` opens your browser and prints a one-time code for you to type there. If you host your own Folium, pass `--url https://folium.example.com`.
+`folium login` opens your browser and prints a one-time code to enter there. Self-hosting? Add `--url https://folium.example.com`.
 
 </Tab>
 </Tabs>
@@ -62,12 +61,10 @@ folium login
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-On the canvas, click **Add a server** in the top bar and copy the install command.
+Click **Add a server** in the top bar and copy the install command.
 
 </Tab>
 <Tab value="CLI">
-
-Generate a one-time install command from your terminal:
 
 ```bash
 folium servers add
@@ -76,13 +73,13 @@ folium servers add
 </Tab>
 </Tabs>
 
-Run the printed command as root on your Linux server. If you are logged in as a non-root user, put `sudo` before `sh`:
+Run the command as root on your server (add `sudo` before `sh` if needed):
 
 ```bash
 curl -fsSL https://app.foliumhq.com/install | sudo sh -s -- <token>
 ```
 
-The token works once and expires after 24 hours. The script installs Docker if it is missing, downloads `foliumd`, and starts the `foliumd` systemd service. Wait until the server shows **Online** in the dialog or in `folium servers list`.
+The token works once and expires after 24 hours. Wait until the server shows **Online**.
 
 </Step>
 <Step>
@@ -92,7 +89,7 @@ The token works once and expires after 24 hours. The script installs Docker if i
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Search in the **Deploy a repo** box and click a repo, or paste its GitHub URL and press Enter. For a private repo, click **Add repos from GitHub** first.
+Search in **Deploy a repo** and pick a repo, or paste its GitHub URL. For private repos, click **Add repos from GitHub** first.
 
 </Tab>
 <Tab value="CLI">
@@ -103,22 +100,20 @@ Run `folium deploy` inside a cloned GitHub repo, or pass `owner/name`:
 folium deploy owner/name
 ```
 
-For a private repo, run `folium repos add` first to pick which repos Folium can read.
+For private repos, run `folium repos add` first.
 
 </Tab>
 </Tabs>
 
-Folium reads the repo on GitHub, builds the container image, sends it to your server, and waits until the service answers on its port. Follow progress in the **Deployments** drawer or in the terminal output.
+Follow progress in **Deployments** or in your terminal.
 
 </Step>
 <Step>
 
 ### Open your app
 
-Once the deployment finishes:
-
-- Sites detected as Next.js, Nuxt, SvelteKit, TanStack Start, Astro, or Vite automatically receive a [free HTTPS address](/domains#free-folium-addresses) over a Cloudflare Tunnel. Click the service card, then **Open site**, or run `folium list` to see the URL.
-- Services detected as APIs or built from a `Dockerfile` stay private until you attach [your own domain](/domains#your-own-domain).
+- **Web apps** (Next.js, Nuxt, SvelteKit, TanStack Start, Astro, Vite) automatically get a [free HTTPS address](/domains#free-folium-addresses) on hosted Folium (or when `APPS_DOMAIN` is configured). Click **Open site** or run `folium list`.
+- **APIs and `Dockerfile` apps** stay private until you attach [your own domain](/domains#your-own-domain).
 
 </Step>
 </Steps>
@@ -139,11 +134,11 @@ Once the deployment finishes:
 	<Card
 		title="Environment variables"
 		href="/variables"
-		description="Set variables and connect apps to databases with references."
+		description="Set variables and connect apps to databases."
 	/>
 	<Card
 		title="Domains and HTTPS"
 		href="/domains"
-		description="Attach your own domain with automatic TLS certificates."
+		description="Attach your own domain with automatic HTTPS."
 	/>
 </Cards>

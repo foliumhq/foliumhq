@@ -1,24 +1,22 @@
 ---
 title: Placement and failover
-description: How Folium chooses which server runs each service, how to move services, and what happens when a server goes offline.
+description: Automatic server placement, pinning and moving services, and offline failover.
 ---
 
 ## Automatic placement
 
-Each service runs as one container on one server at a time. By default, placement is **Automatic**:
+Each service runs on one server at a time. By default, placement is **Automatic**:
 
-- A new service deploys to the online server with the highest percentage of free memory. A new database goes next to the project's other services.
-- An app that uses a database, or another app's private address via [service references](/variables#service-references), runs on the same server.
-- On redeploy, a service stays on its current server if that server is online. If it is offline and the service has no volume and uses no database there, Folium moves it to the online server with the most free memory.
+- New services go to the online server with the most free memory. Databases go next to the project's other services.
+- Apps referencing a database or another service stay on the same server.
+- On redeploy, a stateless service stays on its server if online, or moves to another online server if offline.
 
 ## Pinning and moving a service
-
-To pin a service to a specific server or return it to automatic placement:
 
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Click the server button at the bottom of the service card, then select **Automatic** or pick a server.
+Click the server button at the bottom of the service card and pick a server or **Automatic**.
 
 </Tab>
 <Tab value="CLI">
@@ -27,7 +25,7 @@ Click the server button at the bottom of the service card, then select **Automat
 folium move api tokyo-1
 ```
 
-Leave out the server name to switch back to automatic placement:
+Omit the server name to switch back to automatic placement:
 
 ```bash
 folium move api
@@ -36,29 +34,22 @@ folium move api
 </Tab>
 </Tabs>
 
-Moving a service starts a new deployment on the target server:
+- Moving a repo rebuilds the currently live commit on the target server.
+- Automatic services that reference it follow along. Pinning an app to a different server than a database it uses is rejected.
+- Domains stay up during switchover (6 min for free URLs; 1 hour after DNS updates for custom domains). See [Moving a service with domains](/domains#moving-a-service-with-domains).
 
-- A repo service is built again from the commit that is currently live.
-- Automatic services that reference it follow it. If you pin an app to a different server than a database it uses, Folium refuses and says why.
-- If the service has a domain, the old server keeps serving traffic during switchover—6 minutes for free Folium addresses, and 1 hour after DNS goes live on the new server for custom domains. See [Moving a service with domains](/domains#moving-a-service-with-domains).
-
-<Callout type="warn" title="Databases cannot be moved yet">
-	A database stores its data in a local Docker volume on the server where it
-	first deployed. Pinning a database to another server is rejected because its
-	data would stay behind on the original machine.
+<Callout type="warn" title="Databases can't be moved yet">
+	Database files stay on the server where the database was first created, so
+	pinning a database to another server isn't supported yet.
 </Callout>
 
-## Health and offline failover
+## Offline failover
 
-`foliumd` sends the server's available memory percentage every 10 seconds over its WebSocket connection and checks its public IPv4 address every 10 minutes.
+If a server loses connection for 30 seconds, it shows **Offline** (your running apps stay up on the machine). After 5 minutes offline, Folium redeploys eligible services onto another online server:
 
-If Folium receives no heartbeat from a server for 30 seconds, the server status changes to **Offline**, and the services whose only copy runs there show **Offline** instead of **Live**. Losing the connection to Folium does not stop the containers running on that machine.
-
-After 5 minutes offline, Folium automatically redeploys eligible services on another online server from the same commit:
-
-| Service type                                             | Behavior after 5 minutes offline                                                |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Standalone stateless app/image (**Automatic** placement) | Redeploys once on another online server from the same commit.                   |
-| In-progress deployment (standalone, **Automatic**)       | Moves to another online server, or waits for an eligible server to come online. |
-| Pinned service                                           | Waits for its pinned server to come back online.                                |
-| Database or service sharing references with another      | Waits for the server to come back so co-located services stay together.         |
+| Service type                                   | After 5 minutes offline                                    |
+| ---------------------------------------------- | ---------------------------------------------------------- |
+| Standalone app/image (**Automatic**)           | Redeploys on another online server from the same commit.   |
+| In-progress deploy (standalone, **Automatic**) | Moves to another online server, or waits for one.          |
+| Pinned service                                 | Waits for its pinned server to come back.                  |
+| Database or service referencing another        | Waits for the server so co-located services stay together. |

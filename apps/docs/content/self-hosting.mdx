@@ -1,29 +1,26 @@
 ---
 title: Self-hosting
-description: Build and run the open-source Folium control plane with Docker, connect GitHub, and run Folium on itself.
+description: Run the open-source Folium server with Docker, connect GitHub, and deploy Folium on itself.
 ---
 
 <Callout type="warn" title="Self-hosting is early">
-	Folium is open source under `AGPL-3.0-only`, and the root `Dockerfile` runs
-	the control plane, dashboard, and daemon distribution today. Self-hosting is
-	still early and expects you to bring Postgres, and optionally Boat and
-	Cloudflare keys.
+	Folium is open source (`AGPL-3.0-only`). You'll need your own Postgres
+	database, plus optional Boat and Cloudflare keys for repo builds and free site
+	URLs.
 </Callout>
 
 ## Prerequisites
 
-- **Postgres**: An external Postgres database connected directly. Do not put a transaction pooler (such as PgBouncer in transaction mode) in front of it, because Folium's live queries use PostgreSQL `LISTEN`. Database migrations run automatically on startup.
-- **Docker on `x86_64` (`linux/amd64`)**: The `Dockerfile` compiles `foliumd` for the container's architecture and serves it at `/install/foliumd`. Because [connected servers must be `x86_64`](/servers#requirements), build the image for `linux/amd64`.
-- **A GitHub account**: Sign-in, private repos, and deploys on push use a GitHub App that Folium [creates for you](#connect-github).
+- **Postgres**: direct connection (don't use a transaction pooler like PgBouncer in transaction mode). Migrations run automatically on startup.
+- **Docker (`linux/amd64`)**: build for `x86_64` to match [connected servers](/servers#requirements).
+- **GitHub account**: Folium creates a GitHub App for you on first open.
 
-## Build and run with Docker
+## Build and run
 
 <Steps>
 <Step>
 
 ### Build the image
-
-Clone the repository and build for `linux/amd64`:
 
 ```bash
 git clone https://github.com/foliumhq/foliumhq.git
@@ -34,9 +31,9 @@ docker build --platform linux/amd64 -t folium .
 </Step>
 <Step>
 
-### Generate an `AUTH_SECRET`
+### Generate `AUTH_SECRET`
 
-Create a secret and keep it safe—rotating it signs everyone out and disconnects GitHub:
+Keep this stable—rotating it signs everyone out and disconnects GitHub:
 
 ```bash
 openssl rand -hex 32
@@ -60,71 +57,65 @@ docker run -d \
   folium
 ```
 
-Anyone with a GitHub account can sign in to your Folium and gets their own [organization](/organizations); they only see yours if you invite them. `BUILD_EMAILS` controls who can run builds on your Boat key, so only use `*` on a private network. See [Configuration reference](/self-hosting-config) for all required and optional variables.
+`BUILD_EMAILS` controls who can run builds on your Boat key (only use `*` on a private network). See [Configuration reference](/self-hosting-config) for all variables.
 
 </Step>
 <Step>
 
-### Verify health
+### Check health
 
 ```bash
 curl http://localhost:3000/health
 ```
 
-It returns `{"status":"ok"}`. Put a reverse proxy with HTTPS in front of port `3000`, or let Folium manage its own domain below.
+Returns `{"status":"ok"}`. Put HTTPS in front of port `3000`, or run Folium on itself below.
 
 </Step>
 </Steps>
 
 ## Connect GitHub
 
-Open your Folium right after starting it and click **Continue with GitHub**. GitHub asks you to create the app, then pick which repos Folium can see. The app can read code, never write it, and Folium stores its keys in your database encrypted with `AUTH_SECRET`.
+Open your Folium URL right away and click **Continue with GitHub**. GitHub creates a read-only app and asks which repos Folium can see.
 
-Until setup finishes, whoever opens your Folium first can claim it—do not leave a new instance waiting on a public address.
+Finish this right after starting—whoever opens a fresh instance first can claim it. To register the app under a GitHub organization, open `<PUBLIC_URL>/api/github/setup?organization=<name>`.
 
-To make a GitHub organization own the app, open `<PUBLIC_URL>/api/github/setup?organization=<name>` instead.
-
-<Callout title="Already using an OAuth app?">
-	`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` keep working, but only for
-	signing in. To switch, open your Folium as its first user, remove both, and
-	click **Add repos from GitHub**. Accounts stay the same. If you prefer
-	variables, set both to a GitHub App's credentials alongside
-	`GITHUB_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`.
+<Callout title="Using an existing OAuth app or env vars?">
+	`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` work for sign-in only. To
+	switch, remove both and click **Add repos from GitHub** as the first user, or
+	use [env vars](/self-hosting-config#manual-github-credentials).
 </Callout>
 
 ## Run Folium on Folium
 
-Once your external Postgres database is running (with `BOAT_API_KEY` and `BUILD_EMAILS` configured so Folium can build repos), Folium can deploy and update itself from its own repository:
+With external Postgres, `BOAT_API_KEY`, and `BUILD_EMAILS` configured, Folium can deploy and update itself:
 
 <Steps>
 <Step>
 
-### Bootstrap the first server
+### Connect your first server
 
-Start the Docker image manually on your server with `API_URL=http://localhost:3000` and `PUBLIC_URL` set to the URL you use to open the dashboard. Open the dashboard and connect that server.
+Run the container manually with `API_URL=http://localhost:3000` and your `PUBLIC_URL`, open the dashboard, and connect that server.
 
 </Step>
 <Step>
 
 ### Deploy `foliumhq/foliumhq` inside Folium
 
-Deploy `foliumhq/foliumhq` as a service inside Folium (its root `Dockerfile` is detected automatically). Attach your domain (such as `folium.example.com`), and set the same environment variables without `API_URL` and with `PUBLIC_URL=https://folium.example.com`. If step 1 used another `PUBLIC_URL`, update the callback, setup, and webhook URLs of your GitHub App to the new domain or sign-in will fail.
+Deploy `foliumhq/foliumhq` inside Folium, attach your domain (`folium.example.com`), and set the same env vars without `API_URL` and with `PUBLIC_URL=https://folium.example.com`. If `PUBLIC_URL` changed, update your GitHub App's callback, setup, and webhook URLs.
 
 </Step>
 <Step>
 
-### Switch `foliumd` to the managed instance
+### Point the server to the live URL
 
-Once Folium is live on your domain, update `FOLIUM_URL` in `/etc/folium/env` on the server to `https://folium.example.com`, run `systemctl restart foliumd`, and stop the manual container from step 1.
+Update `FOLIUM_URL` in `/etc/folium/env` to `https://folium.example.com`, run `systemctl restart foliumd`, and stop the manual container from step 1.
 
 </Step>
 </Steps>
 
-From that point on, **Redeploy** updates Folium (or deploy your own fork added from GitHub so every push updates it automatically). Builds, imports, and domains that were in progress continue on the new version; built images still on the old container's disk in `IMAGES_PATH` are rebuilt from the same commit when a server requests them. Keep Folium's Postgres database outside of Folium so repeating step 1 always recovers from a bad deploy.
+From then on, **Redeploy** updates Folium (in-progress builds and domains resume automatically). Keep Folium's Postgres database external so you can always recover from a bad deploy.
 
 ## Connect the CLI
-
-Point the [CLI](/cli) at your self-hosted instance with `--url`:
 
 ```bash
 folium login --url https://folium.example.com
