@@ -60,7 +60,17 @@ const Mesh = Schema.Struct({
 			subnet: Schema.String,
 			peers: Schema.Array(Schema.String),
 			hosts: Schema.Record(Schema.String, Schema.String),
+			proxyAddress: Schema.optional(Schema.String),
 		}),
+	),
+	domains: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				projectId: Schema.String,
+				name: Schema.String,
+				proxyAddress: Schema.optional(Schema.String),
+			}),
+		),
 	),
 });
 

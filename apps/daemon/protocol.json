@@ -164,11 +164,34 @@
 									"hosts": {
 										"type": "object",
 										"additionalProperties": { "type": "string" }
+									},
+									"proxyAddress": {
+										"anyOf": [{ "type": "string" }, { "type": "null" }]
 									}
 								},
 								"required": ["projectId", "number", "subnet", "peers", "hosts"],
 								"additionalProperties": true
 							}
+						},
+						"domains": {
+							"anyOf": [
+								{
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"projectId": { "type": "string" },
+											"name": { "type": "string" },
+											"proxyAddress": {
+												"anyOf": [{ "type": "string" }, { "type": "null" }]
+											}
+										},
+										"required": ["projectId", "name"],
+										"additionalProperties": true
+									}
+								},
+								{ "type": "null" }
+							]
 						}
 					},
 					"required": ["address", "peers", "networks"],
