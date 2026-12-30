@@ -13,7 +13,7 @@ import { beginPhase, endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
 import { redeployAffected } from "../deployments/redeploy-affected";
 import { failDomains } from "../domains/fail-domains";
-import { publishService } from "../domains/publish-service";
+import { publishFirstDeploy, publishService } from "../domains/publish-service";
 import { findProjectServices } from "../projects/prepare-service";
 import type { Report } from "./protocol";
 import { saveMesh } from "./save-mesh";
@@ -168,6 +168,9 @@ export const handleReport = Effect.fn("handleReport")(function* (
 			});
 			yield* placeWaiting(serverId);
 			continue;
+		}
+		if (report.step === "pulling") {
+			yield* publishFirstDeploy(serviceId, serverId);
 		}
 		if (report.step === "starting" && start.status === "pending") {
 			yield* update({

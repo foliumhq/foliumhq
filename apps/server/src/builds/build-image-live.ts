@@ -157,7 +157,10 @@ export const BuildImageLive = buildImage.toLayer({
 				onOutput: (output, offsets) =>
 					live.mutation(saveOutput(deploymentId, sandboxId, output, offsets)),
 			});
-		}).pipe(Activity.retry({ times: 1, while: isMachineLost }));
+		}).pipe(
+			Activity.retry({ times: 1, while: isMachineLost }),
+			Effect.annotateLogs({ deploymentId }),
+		);
 		return { port };
 	}, Effect.scoped),
 	onSuccess: Effect.fn("BuildImage.onSuccess")(function* (

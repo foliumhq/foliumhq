@@ -7,7 +7,7 @@ import { ProjectsRpc } from "@foliumhq/api/project";
 import { SessionRpc } from "@foliumhq/api/session";
 import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer, Option, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
@@ -483,6 +483,46 @@ test(
 			expect(built).toEqual([
 				{ DATABASE_URL: environment?.DATABASE_URL ?? "" },
 			]);
+
+			const saveOnLive = Effect.fnUntraced(function* (settings: {
+				startCommand: string | null;
+				healthPath: string | null;
+			}) {
+				yield* live.mutation(
+					Effect.gen(function* () {
+						const db = yield* Writer;
+						yield* db
+							.update(deployments)
+							.set({ status: "live" })
+							.where(
+								and(
+									eq(deployments.serviceId, serviceId),
+									eq(deployments.status, "running"),
+								),
+							);
+					}),
+				);
+				yield* client.SetSettings({ serviceId, settings });
+				const [latest] = yield* live.mutation(
+					Effect.gen(function* () {
+						const db = yield* Writer;
+						return yield* db
+							.select()
+							.from(deployments)
+							.where(eq(deployments.serviceId, serviceId))
+							.orderBy(desc(deployments.createdAt))
+							.limit(1);
+					}),
+				);
+				return latest?.build.status;
+			});
+			const healthPath = "/health";
+			expect(yield* saveOnLive({ startCommand: null, healthPath })).toBe(
+				"done",
+			);
+			expect(
+				yield* saveOnLive({ startCommand: "node api.js", healthPath }),
+			).toBe("running");
 
 			const moved = yield* Effect.flip(
 				client.SetPlacement({

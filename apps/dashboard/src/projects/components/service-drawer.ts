@@ -1,5 +1,9 @@
 import { Project, Service } from "@foliumhq/api/project";
-import { getServiceStatus, isDeploying } from "@foliumhq/api/service-status";
+import {
+	getServiceDomain,
+	getServiceStatus,
+	isDeploying,
+} from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Icon } from "@foliumhq/ui/components/icon";
@@ -233,7 +237,7 @@ const ServiceDrawerNoDeps = Html.component({
 				shown.kind !== "database" &&
 				!connections.some(({ from, to }) => from === shown.id && to === id),
 		);
-		const domain = shown.domains.find(({ status }) => status === "live");
+		const domain = getServiceDomain(shown);
 
 		return DrawerTabs(h, {
 			props: {
@@ -299,9 +303,9 @@ const ServiceDrawerNoDeps = Html.component({
 										.key(`connect-${id}`)
 										.children(`Connect ${name}`),
 								),
-								domain !== undefined &&
+								domain !== null &&
 									ButtonLink(h, {
-										href: `https://${domain.name}`,
+										href: `https://${domain}`,
 										variant: "outline",
 										size: "sm",
 									})

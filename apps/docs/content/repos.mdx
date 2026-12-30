@@ -101,7 +101,7 @@ folium settings api --health /health
 folium settings api --start "node dist/server.js"
 ```
 
-Saving redeploys the service. An empty value goes back to automatic.
+Saving redeploys the service. Changing only the health check starts the image you already have, without a new build. An empty value goes back to automatic.
 
 Servers connected before December 29, 2026 only check that the port opens. Run the install command on them again to get the health check.
 

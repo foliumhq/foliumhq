@@ -69,7 +69,8 @@ export function getProgressLabel(
 	}
 }
 
-export function getServiceDomain({ domains }: Service) {
+export function getServiceDomain({ domains, isServing }: Service) {
+	if (!isServing) return null;
 	const live = domains.filter(({ status }) => status === "live");
 	const domain = live.find(({ isFolium }) => !isFolium) ?? live[0];
 	return domain?.name ?? null;

@@ -55,7 +55,7 @@ export const saveSettings = Effect.fn("saveSettings")(function* (
 		.set({ startCommand, healthPath, source })
 		.where(eq(services.id, service.id));
 	yield* isSameSource
-		? redeployCurrent(service.id)
+		? redeployCurrent(service.id, true)
 		: startDeployment(service.id);
 	return { hasChanged: true };
 });

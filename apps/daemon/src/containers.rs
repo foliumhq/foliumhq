@@ -336,7 +336,11 @@ async fn start(
     let earlier_restarts = created.restart_count.unwrap_or(0);
     docker.start_container(name, None).await?;
 
-    let health = wait_until_healthy(docker, workload, name, earlier_restarts).await;
+    let interval = match get_port(workload, &created) {
+        Some(_) => Duration::from_millis(500),
+        None => Duration::from_secs(1),
+    };
+    let health = wait_until_healthy(docker, workload, name, earlier_restarts, interval).await;
     for line in read_logs(docker, name).await? {
         log(Phase::Start, line)?;
     }
@@ -514,12 +518,13 @@ async fn wait_until_healthy(
     workload: &Workload,
     name: &str,
     earlier_restarts: i64,
+    interval: Duration,
 ) -> Result<()> {
     let mut healthy_checks = 0;
     let mut problem = String::from("It started, but never answered on its port.");
     let checks = async {
         while healthy_checks < HEALTHY_CHECKS {
-            sleep(Duration::from_secs(1)).await;
+            sleep(interval).await;
             let container = docker.inspect_container(name, None).await?;
             let restarts = container.restart_count.unwrap_or(0);
             let state = container.state.clone().unwrap_or_default();
