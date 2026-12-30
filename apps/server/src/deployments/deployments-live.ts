@@ -59,17 +59,14 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 		const live = yield* Live;
 		const appLogs = yield* AppLogs;
 
-		const findTailStart = Effect.fnUntraced(function* (
-			id: string,
-			tail: number,
-		) {
+		const findRecentStart = Effect.fnUntraced(function* (id: string) {
 			const db = yield* Reader;
 			const [before = { line: -1 }] = yield* db
 				.select({ line: deploymentLogs.line })
 				.from(deploymentLogs)
 				.where(eq(deploymentLogs.deploymentId, id))
 				.orderBy(desc(deploymentLogs.line))
-				.offset(tail)
+				.offset(PAGE_SIZE)
 				.limit(1);
 			return before.line;
 		});
@@ -149,14 +146,17 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 		});
 
 		return {
-			DeploymentLogs: ({ deploymentId, isFollowing = false, tail }) =>
+			DeploymentLogs: ({
+				deploymentId,
+				isFollowing = false,
+				isRecentOnly = false,
+			}) =>
 				Stream.unwrap(
 					Effect.gen(function* () {
 						const saved = yield* Ref.make<ReadonlyArray<LogLine>>([]);
-						const start =
-							tail === undefined
-								? -1
-								: yield* live.read(findTailStart(deploymentId, tail));
+						const start = isRecentOnly
+							? yield* live.read(findRecentStart(deploymentId))
+							: -1;
 						return readSaved(deploymentId, start).pipe(
 							Stream.chunks,
 							Stream.tap((page) =>
