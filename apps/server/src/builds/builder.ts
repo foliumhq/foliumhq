@@ -25,6 +25,7 @@ import {
 import { ServerConfig } from "../config";
 import type { BuildPlan } from "../repos/app";
 import { buildScript, IMAGE_PORT } from "./build-script";
+import { saveCacheScript } from "./save-cache-script";
 
 export class BuildFailed extends Data.TaggedError("BuildFailed")<{
 	readonly message: string;
@@ -57,11 +58,14 @@ type Build = {
 	readonly plan: BuildPlan;
 	readonly startCommand: string | null;
 	readonly variables: Readonly<Record<string, string>>;
+	readonly savesCache: boolean;
+	readonly cacheDownloads: Effect.Effect<string>;
 };
 
 type Finish<E, R> = RunningBuild & {
 	readonly offsets: Offsets;
 	readonly imagePath: string;
+	readonly savesCache: boolean;
 	readonly onOutput: (
 		text: string,
 		offsets: Offsets,
@@ -69,6 +73,7 @@ type Finish<E, R> = RunningBuild & {
 };
 
 const TIME_LIMIT = Duration.minutes(15);
+const SLOW_BUILD_IN_MS = 90_000;
 
 const tookTooLong = () =>
 	new BuildFailed({ message: "The build took over 15 minutes" });
@@ -108,7 +113,7 @@ const make = Effect.gen(function* () {
 			.createSandbox({
 				noEnv: true,
 				snapshots: false,
-				ttlSeconds: 20 * 60,
+				ttlSeconds: 30 * 60,
 				labels: { app: "folium-build", deployment: deploymentId },
 			})
 			.pipe(
@@ -120,9 +125,36 @@ const make = Effect.gen(function* () {
 		return sandbox.id;
 	});
 
+	const run = Effect.fnUntraced(function* (
+		sandboxId: string,
+		command: string,
+		env: Record<string, string>,
+	) {
+		const started = yield* boat.executeSandboxCommand({
+			sandboxId,
+			command,
+			detached: true,
+			env,
+		});
+		if (!("processId" in started)) {
+			return yield* Effect.die("Boat didn’t start the command");
+		}
+		return started.processId;
+	});
+
 	const startScript = Effect.fnUntraced(function* (
 		sandboxId: string,
-		{ repo, sha, cloneToken, tag, plan, startCommand, variables }: Build,
+		{
+			repo,
+			sha,
+			cloneToken,
+			tag,
+			plan,
+			startCommand,
+			variables,
+			savesCache,
+			cacheDownloads,
+		}: Build,
 	) {
 		yield* boat.getSandbox({ sandboxId }).pipe(
 			Effect.repeat({
@@ -137,30 +169,24 @@ const make = Effect.gen(function* () {
 				.filter(([name]) => /^[a-z_]\w*$/i.test(name))
 				.map(([name, value]) => [`VARIABLE_${name}`, value]),
 		);
-		const started = yield* boat.executeSandboxCommand({
-			sandboxId,
-			command: buildScript,
-			detached: true,
-			env: {
-				...buildVariables,
-				REPO: repo,
-				SHA: sha,
-				CLONE_TOKEN: Option.match(cloneToken, {
-					onNone: () => "",
-					onSome: Redacted.value,
-				}),
-				TAG: tag,
-				BUILD_COMMAND: plan.buildCommand ?? "",
-				START_COMMAND: plan.startCommand ?? "",
-				OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
-				CUSTOM_START_COMMAND: startCommand ?? "",
-			},
+		const processId = yield* run(sandboxId, buildScript, {
+			...buildVariables,
+			REPO: repo,
+			SHA: sha,
+			CLONE_TOKEN: Option.match(cloneToken, {
+				onNone: () => "",
+				onSome: Redacted.value,
+			}),
+			TAG: tag,
+			BUILD_COMMAND: plan.buildCommand ?? "",
+			START_COMMAND: plan.startCommand ?? "",
+			OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
+			CUSTOM_START_COMMAND: startCommand ?? "",
+			SAVES_CACHE: savesCache ? "1" : "",
+			CACHE_DOWNLOADS: yield* cacheDownloads,
 		});
-		if (!("processId" in started)) {
-			return yield* Effect.die("Boat didn’t start the build");
-		}
 		const startedAt = yield* Clock.currentTimeMillis;
-		return { sandboxId, processId: started.processId, startedAt };
+		return { sandboxId, processId, startedAt };
 	});
 
 	const start = Effect.fn("Builder.start")(function* (build: Build) {
@@ -178,8 +204,10 @@ const make = Effect.gen(function* () {
 	const download = Effect.fnUntraced(function* <E, R>({
 		sandboxId,
 		processId,
+		startedAt,
 		offsets,
 		imagePath,
+		savesCache,
 		onOutput,
 	}: Finish<E, R>) {
 		let { stdoutOffset, stderrOffset } = offsets;
@@ -221,6 +249,7 @@ const make = Effect.gen(function* () {
 			});
 		}
 
+		const builtAt = yield* Clock.currentTimeMillis;
 		const hosted = yield* boat.hostPort({
 			sandboxId,
 			port: IMAGE_PORT,
@@ -251,7 +280,10 @@ const make = Effect.gen(function* () {
 			.split("\n")
 			.filter((port) => port.endsWith("/tcp"))
 			.map((port) => Number.parseInt(port, 10));
-		return ports.length === 0 ? null : Math.min(...ports);
+		return {
+			port: ports.length === 0 ? null : Math.min(...ports),
+			savesCache: savesCache && builtAt - startedAt > SLOW_BUILD_IN_MS,
+		};
 	}, Effect.provideContext(context));
 
 	const finish = Effect.fn("Builder.finish")(function* <E, R>(
@@ -268,14 +300,55 @@ const make = Effect.gen(function* () {
 				orElse: tookTooLong,
 			}),
 			Effect.onExit((exit) =>
-				Exit.hasInterrupts(exit)
+				Exit.hasInterrupts(exit) ||
+				(Exit.isSuccess(exit) && exit.value.savesCache)
 					? Effect.void
 					: Effect.provideContext(deleteMachine(build.sandboxId), context),
 			),
 		);
 	});
 
-	return { start, finish };
+	const startSaving = Effect.fn("Builder.startSaving")(
+		(sandboxId: string, uploads: string) =>
+			run(sandboxId, saveCacheScript, { CACHE_UPLOADS: uploads }).pipe(
+				Effect.onError((cause) =>
+					Cause.hasInterrupts(cause) ? Effect.void : deleteMachine(sandboxId),
+				),
+			),
+		Effect.provideContext(context),
+	);
+
+	const finishSaving = Effect.fn("Builder.finishSaving")(function* ({
+		sandboxId,
+		processId,
+	}: Omit<RunningBuild, "startedAt">) {
+		const { exitCode } = yield* boat
+			.getCommandStatus({ sandboxId, processId })
+			.pipe(
+				Effect.repeat({
+					until: ({ running }) => !running,
+					schedule: Schedule.spaced("2 seconds"),
+				}),
+				Effect.timeout("5 minutes"),
+				Effect.onExit((exit) =>
+					Exit.hasInterrupts(exit) ? Effect.void : deleteMachine(sandboxId),
+				),
+			);
+		if (exitCode !== 0) {
+			return yield* new BuildFailed({
+				message: `Saving exited with code ${exitCode}`,
+			});
+		}
+	}, Effect.provideContext(context));
+
+	return {
+		start,
+		finish,
+		startSaving,
+		finishSaving,
+		deleteMachine: (sandboxId: string) =>
+			Effect.provideContext(deleteMachine(sandboxId), context),
+	};
 });
 
 export class Builder extends Context.Service<

@@ -30,6 +30,20 @@ Environment variables for the [self-hosted Folium](/self-hosting) Docker image.
 | `IMAGES_PATH`          | `images`                        | Temp folder for built repo images until deploy finishes.                                                                                                                        |
 | `PASSWORD_SIGN_IN`     | `false`                         | Enables backend email/password auth (no UI form).                                                                                                                               |
 
+## Build cache
+
+Give Folium a private S3-compatible bucket, like Cloudflare R2, to keep each service's [build cache](/builds#build-cache). Without the first four, every build starts from scratch.
+
+| Variable                        | Description                                                                                                                   |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `BUILD_CACHE_ENDPOINT`          | S3 endpoint, like `https://<account>.r2.cloudflarestorage.com`.                                                               |
+| `BUILD_CACHE_BUCKET`            | Name of the bucket. Use one only for this.                                                                                    |
+| `BUILD_CACHE_ACCESS_KEY_ID`     | Access key that can list, read, write and delete files in that bucket. Its secret never reaches the build machine.            |
+| `BUILD_CACHE_SECRET_ACCESS_KEY` | Its secret.                                                                                                                   |
+| `BUILD_CACHE_REGION`            | Region of the bucket, like `eu-west-1`. Only for storage that needs one, like AWS S3. Defaults to `auto`, which works for R2. |
+
+A cache takes 2 to 3 GB per service with slow builds. Add a lifecycle rule that deletes files after 14 days.
+
 ## Manual GitHub credentials
 
 Folium sets up a GitHub App automatically on [first open](/self-hosting#connect-github). To configure via env vars instead:

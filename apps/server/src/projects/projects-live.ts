@@ -6,6 +6,7 @@ import { Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { and, asc, eq, gt, ne, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
+import { removeCache } from "../builds/remove-cache";
 import { imports } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { checkPerson } from "../deletion/check-person";
@@ -77,7 +78,12 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 	DeleteProject: Effect.fn("DeleteProject")(function* ({ projectId }) {
 		const db = yield* Writer;
 		yield* findProject(projectId);
+		const removed = yield* db
+			.select({ serviceId: services.id })
+			.from(services)
+			.where(eq(services.projectId, projectId));
 		yield* db.delete(projects).where(eq(projects.id, projectId));
+		yield* Effect.forEach(removed, removeCache.schedule, { discard: true });
 	}),
 	DeployRepo: Effect.fn("DeployRepo")(function* ({ projectId, repo }) {
 		yield* findProject(projectId);

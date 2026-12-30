@@ -14,6 +14,7 @@ import {
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
 import { buildImage } from "../builds/build-image";
+import { removeCache } from "../builds/remove-cache";
 import { findDesired } from "../daemon/find-desired";
 import { handleReport } from "../daemon/handle-report";
 import { hashToken } from "../daemon/hash-token";
@@ -99,6 +100,10 @@ const Workers = Layer.mergeAll(
 		onFailure: () => Effect.void,
 	}),
 	readRepo.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	removeCache.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),

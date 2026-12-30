@@ -11,8 +11,11 @@ import { and, desc, eq } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer, Option, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
+import { BuildCache } from "../builds/build-cache";
 import { BuildImageLive } from "../builds/build-image-live";
 import { Builder } from "../builds/builder";
+import { removeCache } from "../builds/remove-cache";
+import { saveCache } from "../builds/save-cache";
 import { findDesired } from "../daemon/find-desired";
 import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
@@ -57,7 +60,10 @@ const Workers = Layer.mergeAll(
 						built.push(variables);
 						return { sandboxId: "test", processId: 1, startedAt: 0 };
 					}),
-				finish: () => Effect.succeed(null),
+				finish: () => Effect.succeed({ port: null, savesCache: false }),
+				startSaving: () => Effect.succeed(1),
+				finishSaving: () => Effect.undefined,
+				deleteMachine: () => Effect.void,
 			}),
 			Layer.mock(GitHub, {
 				readHead: ({ repo, branch }) =>
@@ -70,9 +76,18 @@ const Workers = Layer.mergeAll(
 					}),
 			}),
 			BunServices.layer,
+			BuildCache.layer,
+			saveCache.toLayer({
+				run: () => Effect.never,
+				onFailure: () => Effect.void,
+			}),
 		]),
 	),
 	readRepo.toLayer({
+		run: () => Effect.never,
+		onFailure: () => Effect.void,
+	}),
+	removeCache.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),
