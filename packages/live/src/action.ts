@@ -6,9 +6,9 @@ import {
 	Effect,
 	Exit,
 	Layer,
+	PartitionedSemaphore,
 	Schedule,
 	Schema,
-	Semaphore,
 } from "effect";
 import { Entity, MessageRetention } from "effect/cluster";
 import { SecureRandom } from "effect/crypto";
@@ -103,6 +103,7 @@ export const make = <
 			run,
 			onSuccess = () => Effect.void,
 			onFailure,
+			takesTurnsBy = () => "",
 		}: {
 			readonly run: (input: Input) => Effect.Effect<Result, E, R>;
 			readonly onSuccess?: (input: Input, result: Result) => Mutation<SuccessR>;
@@ -110,8 +111,9 @@ export const make = <
 				input: Input,
 				error: ActionFailed,
 			) => Mutation<FailureR>;
+			readonly takesTurnsBy?: (input: Input) => string;
 		}) => {
-			const slots = Semaphore.makeUnsafe(10);
+			const slots = PartitionedSemaphore.makeUnsafe<string>({ permits: 10 });
 			const Run = workflow.toLayer(
 				Effect.fnUntraced(function* ({ id, input }) {
 					const live = yield* Live;
@@ -136,7 +138,7 @@ export const make = <
 					if (pending.length === 0) return;
 
 					const saved = yield* Effect.suspend(() => run(input)).pipe(
-						(running) => slots.withPermit(running),
+						slots.withPermit(takesTurnsBy(input)),
 						Effect.flatMap((result) =>
 							settle(onSuccess(input, result)).pipe(
 								Effect.retry({
