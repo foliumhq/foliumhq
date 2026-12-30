@@ -16,8 +16,8 @@ If you use Claude Code, Codex, Cursor, or another coding agent, paste this promp
 
 ```text
 Set up Folium for this project:
-1. Install the CLI with `curl -fsSL https://foliumhq.com/cli.sh | sh` (or `npm install -g @foliumhq/cli` on Windows/Alpine) and install the skill with `folium agent install`.
-2. Run `folium login` and share the URL and one-time code so I can approve it in my browser.
+1. Install the CLI with `curl -fsSL https://foliumhq.com/cli.sh | sh` (or `npm install -g @foliumhq/cli` on Windows/Alpine). Make sure `~/.local/bin` is on `PATH` in this shell (or invoke `~/.local/bin/folium` directly), then install the skill with `folium agent install`.
+2. Run `folium login --json`, share the returned `url` and `code` so I can approve it in my browser, and run the returned `next` command to finish saving credentials.
 3. Check `folium servers list`. If no server is connected, run `folium servers add` and give me the command to run as root on my Linux server.
 4. Once a server is online, deploy this repo with `folium deploy` and share the live URL or any build logs if it fails.
 ```
