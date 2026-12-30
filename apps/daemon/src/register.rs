@@ -76,6 +76,7 @@ pub fn load_credential(url: &str, state_dir: &str) -> Result<String> {
             pending
         }
         (Err(ureq::Error::StatusCode(401)), Some(previous)) => previous,
+        (Err(ureq::Error::StatusCode(402)), Some(previous)) => return Ok(previous),
         (Err(error), _) => return Err(error.into()),
     };
     fs::write(used_token_path, token)?;

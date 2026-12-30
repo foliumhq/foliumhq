@@ -10,6 +10,7 @@
 - `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN`: give each site a free address, like `my-repo.<APPS_DOMAIN>`. The domain has to be on Cloudflare. The token needs Zone Read and DNS Edit on that domain, and Cloudflare Tunnel Edit and Browser Run Edit on the account. Browser Run takes the picture on each site's card
 - `GITHUB_TOKEN`: raises GitHub's limit from 60 to 5,000 requests an hour, for public repos
 - `OPENROUTER_API_KEY`: lets [Jev](https://typesafe.ai) spot hostnames a machine made up, like `vps-3f2a1b9c`, so the server is named after its host instead. It sends the hostname of each new server to OpenRouter. Without it, only AWS's own hostnames, `localhost` and numbers are replaced
+- `AUTUMN_SECRET_KEY` and `AUTUMN_WEBHOOK_SECRET`: turn on plans and server limits, for hosted Folium. Without them, nothing is limited. `bun run plans:save` saves the plans of `packages/api/src/plan.ts` in [Autumn](https://useautumn.com), and its webhook has to send `billing.updated` to `/api/billing/webhook`
 - `DASHBOARD_PATH`: the folder with the built dashboard, `dist` and `dist-server`. Without it, only the API is served
 - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`: your GitHub App, if you'd rather keep it here than let Folium create it. Without the last two, GitHub only signs people in
 
@@ -34,6 +35,12 @@ Servers download the daemon from here, so build it first: `cargo build --release
 A deleted service or server can be restored for 7 days. `purge_at` says when it goes for good, and `src/deletion/purge-deleted.ts` checks every minute. It removes the DNS records and tunnels first, then the rows, so a failed purge starts over.
 
 A database's data is a Docker volume on its server. A daemon only removes a volume that Folium names in `removedVolumes`, and Folium keeps naming it until the daemon confirms. The volumes of a server that is gone for good stay on its disk, because Folium can't reach it anymore.
+
+## Plans
+
+Autumn knows who pays for what, and Stripe takes the payment. Folium keeps a copy of each organization's plan in `organization_plans`, so nothing waits on Autumn when a server connects. Folium reads the plan from Autumn again when someone comes back from paying, and when the webhook says it changed, so events can arrive late, twice or out of order.
+
+A plan only decides if a server can connect or be restored. It never stops one that is already there.
 
 ## Run Folium on Folium
 

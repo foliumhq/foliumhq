@@ -1,3 +1,4 @@
+import { formatServers, plans } from "@foliumhq/api/plan";
 import type { Server } from "@foliumhq/api/server";
 import { CloudProvider } from "@foliumhq/api/server";
 import { Button } from "@foliumhq/ui/components/button";
@@ -9,6 +10,8 @@ import { Html } from "effect/ui/html";
 import { Check, ChevronRight, Copy } from "lucide";
 import { CopyText } from "#components/copy-text";
 import { OpenUrl } from "#components/open-url";
+import { PlanPicker } from "#plans/components/plan-picker";
+import { WatchPlan } from "#plans/queries/watch-plan";
 import { CreateInstallCommand } from "../commands/create-install-command";
 import { CreateServer } from "../commands/create-server";
 import { ListServerOffers } from "../queries/list-server-offers";
@@ -53,6 +56,10 @@ const ServerPickerNoDeps = Html.component({
 	message: ServerPickerMessage,
 	queries: {
 		offers: { query: ListServerOffers, args: () => ({}) },
+		plan: {
+			query: WatchPlan,
+			args: ({ props }) => ({ organizationId: props.organizationId }),
+		},
 	},
 }).make({
 	init: ($) =>
@@ -104,13 +111,41 @@ const ServerPickerNoDeps = Html.component({
 		FailedRequest: ($, { reason }) => $.evolve({ error: reason }),
 	},
 	view: (h, { command, isCopied, error }) => {
-		const offers = AsyncResult.isSuccess(h.queries.offers)
-			? h.queries.offers.value
-			: [];
+		const { organizationId } = h.props;
+		const plan = AsyncResult.isSuccess(h.queries.plan)
+			? h.queries.plan.value
+			: null;
+		const isFull = plan?.hasRoom === false;
+		const isBiggest = plan?.id === "pro";
+		const offers =
+			!isFull && AsyncResult.isSuccess(h.queries.offers)
+				? h.queries.offers.value
+				: [];
 		const isCreating = h.isRunning(CreateServer);
 
 		return h.div.class("server-picker").children(
-			h.h3("Run this on any Linux machine"),
+			plan !== null &&
+				isFull &&
+				h.h3
+					.key("full")
+					.children(
+						`${plans[plan.id].name} includes ${formatServers(plan.serverLimit)}. `,
+						isBiggest
+							? "Write to hello@foliumhq.com to add more"
+							: "Upgrade to add more",
+					),
+			plan !== null &&
+				isFull &&
+				!isBiggest &&
+				PlanPicker(h, {
+					key: "plans",
+					props: { organizationId, plan, isUpgrade: true },
+				}),
+			h.h3(
+				isFull
+					? "Run this to update a server you already added"
+					: "Run this on any Linux machine",
+			),
 			h.div.class("dialog-command").children(
 				h.code(command),
 				command === null && error !== null
@@ -161,6 +196,7 @@ const ServerPickerNoDeps = Html.component({
 export const ServerPicker = ServerPickerNoDeps.pipe(
 	Component.provide([
 		ListServerOffers.layer,
+		WatchPlan.layer,
 		CreateServer.layer,
 		CreateInstallCommand.layer,
 	]),

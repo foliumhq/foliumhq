@@ -12,6 +12,7 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { Pencil, Server as ServerIcon, Trash2 } from "lucide";
 import { formatDay } from "#components/format-day";
+import { WatchPlan } from "#plans/queries/watch-plan";
 import { RestoreServer } from "../commands/restore-server";
 import { WatchDeletedServers } from "../queries/watch-deleted-servers";
 import { WatchServers } from "../queries/watch-servers";
@@ -77,6 +78,10 @@ const AddServerDialogNoDeps = Html.component({
 			query: WatchDeletedServers,
 			args: ({ props }) => ({ organizationId: props.organizationId }),
 		},
+		plan: {
+			query: WatchPlan,
+			args: ({ props }) => ({ organizationId: props.organizationId }),
+		},
 	},
 }).make({
 	init: () => ({ error: null, deletion: null, renaming: null }),
@@ -133,6 +138,10 @@ const AddServerDialogNoDeps = Html.component({
 		const deleted = AsyncResult.isSuccess(h.queries.deleted)
 			? h.queries.deleted.value
 			: [];
+		const isFull =
+			AsyncResult.isSuccess(h.queries.plan) &&
+			h.queries.plan.value?.hasRoom === false;
+		const problem = error ?? h.props.renameError;
 
 		return Dialog(h, {
 			key: "add-server",
@@ -263,16 +272,17 @@ const AddServerDialogNoDeps = Html.component({
 					key: "picker",
 					props: { organizationId: h.props.organizationId },
 				}),
-				h.p
-					.class("dialog-status")
-					.attr("role", "status")
-					.children(
-						error ??
-							h.props.renameError ?? [
+				(problem !== null || !isFull) &&
+					h.p
+						.key("status")
+						.class("dialog-status")
+						.attr("role", "status")
+						.children(
+							problem ?? [
 								StatusDot(h, { status: "pending" }),
 								"Waiting for a server to connect",
 							],
-					),
+						),
 			],
 		});
 	},
@@ -282,6 +292,7 @@ export const AddServerDialog = AddServerDialogNoDeps.pipe(
 	Component.provide([
 		WatchServers.layer,
 		WatchDeletedServers.layer,
+		WatchPlan.layer,
 		RestoreServer.layer,
 	]),
 );

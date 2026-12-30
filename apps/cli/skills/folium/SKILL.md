@@ -58,6 +58,10 @@ create a project or handle servers or members need `--organization <name>`.
 that lets one person see and change everything in it: only make one when the user
 asks.
 
+On hosted Folium, an organization's plan limits how many servers it can connect.
+`folium plan show` shows it. `folium plan change <plan>` prints a page where the
+user pays or confirms: give them the link, and never confirm it for them.
+
 ## Variables
 
 `folium env list` shows names only. `folium env pull` writes the values to a

@@ -939,6 +939,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			CreateInstallCommand: () =>
 				Effect.succeed({
 					command: "curl -fsSL foliumhq.com/install | sh -s -- 7Kq2-mXv9",
+					hasRoom: true,
 				}),
 			RenameServer: Effect.fnUntraced(function* ({ serverId, name }) {
 				yield* Effect.sleep("300 millis");

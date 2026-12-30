@@ -1,12 +1,13 @@
 import { NotFound } from "@foliumhq/api/not-found";
 import type { Invite, Member } from "@foliumhq/api/organization";
+import { type PlanId, plans } from "@foliumhq/api/plan";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { DateTime, Effect, Stream, SubscriptionRef } from "effect";
 import { SecureRandom } from "effect/crypto";
 import type { DemoState } from "./demo-handlers";
 
 export type DemoOrganizations = {
-	organizations: ReadonlyArray<{ id: string; name: string }>;
+	organizations: ReadonlyArray<{ id: string; name: string; plan: PlanId }>;
 	members: ReadonlyArray<Member & { organizationId: string }>;
 	invites: ReadonlyArray<Invite & { organizationId: string }>;
 };
@@ -31,9 +32,9 @@ const membership = (
 
 export const demoOrganizations: DemoOrganizations = {
 	organizations: [
-		{ id: "folium", name: "Folium" },
-		{ id: "acme", name: "Acme" },
-		{ id: "northwind", name: "Northwind" },
+		{ id: "folium", name: "Folium", plan: "free" },
+		{ id: "acme", name: "Acme", plan: "hobby" },
+		{ id: "northwind", name: "Northwind", plan: "free" },
 	],
 	members: [
 		membership("folium", "owner"),
@@ -104,7 +105,10 @@ export const makeDemoOrganizations = (
 			const id = SecureRandom.uuidV4Unsafe();
 			yield* SubscriptionRef.update(state, (current) => ({
 				...current,
-				organizations: [...current.organizations, { id, name }],
+				organizations: [
+					...current.organizations,
+					{ id, name, plan: "free" as const },
+				],
 				members: [...current.members, membership(id, "owner")],
 			}));
 			return { organizationId: id };
@@ -146,6 +150,41 @@ export const makeDemoOrganizations = (
 				members: current.members.filter((member) => !isInside(member)),
 			}));
 		}),
+		Plan: ({ organizationId }: { organizationId: string }) =>
+			watch(({ organizations, servers }) => {
+				const organization = organizations.find(
+					({ id }) => id === organizationId,
+				);
+				if (organization === undefined) return null;
+				const { plan: id } = organization;
+				const { serverLimit } = plans[id];
+				const connected = servers.filter(
+					(server) => server.organizationId === organizationId,
+				);
+				return {
+					id,
+					serverLimit,
+					hasRoom: connected.length < serverLimit,
+					next: null,
+				};
+			}),
+		ChangePlan: ({
+			organizationId,
+			plan,
+		}: {
+			organizationId: string;
+			plan: PlanId;
+		}) =>
+			SubscriptionRef.update(state, (current) => ({
+				...current,
+				organizations: current.organizations.map((organization) =>
+					organization.id === organizationId
+						? { ...organization, plan }
+						: organization,
+				),
+			})).pipe(Effect.as({ url: null })),
+		OpenBilling: () =>
+			new Unavailable({ message: "The demo has no card or invoices" }),
 		Members: ({ organizationId }: { organizationId: string }) =>
 			watch(({ members }) =>
 				members.filter((member) => member.organizationId === organizationId),

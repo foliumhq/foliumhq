@@ -42,7 +42,7 @@ Re-run to update.
 Common flags:
 
 - `--project <name-or-id>`, `-p`: Select a project (needed only with multiple projects).
-- `--organization <name-or-id>`, `-o`: Select an [organization](/organizations) for `projects create`, `servers`, and `members` (`servers` also accepts `--project`).
+- `--organization <name-or-id>`, `-o`: Select an [organization](/organizations) for `projects create`, `servers`, `members`, and `plan` (`servers` also accepts `--project`).
 - `--wait` / `--no-wait`: Deploy commands (`deploy`, `add`, `redeploy`, `restore`, `connect`, `move`, `settings`, `env set`, `env remove`, `env push`) wait until done by default. Pass `--no-wait` to return immediately.
 
 Credentials are saved in `~/.config/folium/credentials.json`.
@@ -69,6 +69,9 @@ In JSON mode, `folium login` prints a URL, a one-time code, and a `--device-code
 | `folium members invite`                             | Print a one-time invite link (expires in 7 days).                   |
 | `folium members role <email> <role>`                | Set someone's role to `owner` or `member`.                          |
 | `folium members remove <email>`                     | Remove a member (use your own email to leave). Alias: `rm`.         |
+| `folium plan show`                                  | Show an organization's [plan](/organizations#plans).                |
+| `folium plan change <plan>`                         | Print the page where an owner confirms `free`, `hobby`, or `pro`.   |
+| `folium plan billing`                               | Print the page with the card and invoices.                          |
 
 ## Projects
 

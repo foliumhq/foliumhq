@@ -1,5 +1,5 @@
 import * as LiveRpc from "@foliumhq/live/live-rpc";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
 import { NotFound } from "./not-found";
@@ -64,7 +64,12 @@ export class ServersRpc extends RpcGroup.make(
 	}),
 	Rpc.make("CreateInstallCommand", {
 		payload: { organizationId: Schema.String },
-		success: Schema.Struct({ command: Schema.String }),
+		success: Schema.Struct({
+			command: Schema.String,
+			hasRoom: Schema.Boolean.pipe(
+				Schema.withDecodingDefaultKey(Effect.succeed(true)),
+			),
+		}),
 		error: NotFound,
 	}),
 	Rpc.make("RenameServer", {

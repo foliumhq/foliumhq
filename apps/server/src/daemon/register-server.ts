@@ -1,12 +1,13 @@
 import { Writer } from "@foliumhq/live/live";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { hasServerRoom } from "../billing/has-server-room";
 import { installTokens, servers } from "../db/deploy-tables";
 import { restoreServer } from "../deletion/restore-server";
 import { checkHostname } from "../servers/check-hostname";
 import { describeHost } from "../servers/describe-host";
 import { getFreeServerName } from "../servers/get-free-server-name";
-import { TokenExpired } from "./daemon-api";
+import { ServerLimitReached, TokenExpired } from "./daemon-api";
 import { hashToken } from "./hash-token";
 import type { Registration } from "./protocol";
 
@@ -51,8 +52,12 @@ export const registerServer = Effect.fn("registerServer")(function* ({
 			),
 		)
 		.returning();
+	if (known !== undefined && known.purgeAt === null) return;
+	if (!(yield* hasServerRoom(organizationId))) {
+		return yield* new ServerLimitReached();
+	}
 	if (known !== undefined) {
-		if (known.purgeAt !== null) yield* Effect.orDie(restoreServer(known.id));
+		yield* Effect.orDie(restoreServer(known.id));
 		return;
 	}
 
