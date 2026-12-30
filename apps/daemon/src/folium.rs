@@ -1,7 +1,7 @@
 use std::{
-    io::Read,
+    io::{ErrorKind, Read},
     sync::{
-        Arc,
+        Arc, Weak,
         atomic::{AtomicU64, Ordering},
     },
     thread::sleep,
@@ -11,11 +11,11 @@ use std::{
 use bollard::{Docker, body_stream, query_parameters::ImportImageOptions};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use tokio::{
-    sync::{Semaphore, mpsc},
-    task::spawn_blocking,
+    sync::{Mutex, Semaphore, mpsc},
+    task::{spawn, spawn_blocking},
     time::interval,
 };
-use ureq::{Agent, Body, http::Response};
+use ureq::{Agent, Body};
 
 use crate::Result;
 
@@ -23,11 +23,30 @@ const CONNECTIONS: usize = 4;
 const PIECES_AHEAD: usize = 8;
 const PIECE_SIZE: u64 = 4 * 1024 * 1024;
 const READ_SIZE: u64 = 256 * 1024;
+const READ_TIMEOUT: Duration = Duration::from_secs(15);
 const LONGEST_SILENCE: Duration = Duration::from_secs(60);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 fn to_megabytes(bytes: u64) -> i64 {
     bytes.div_ceil(1024 * 1024) as i64
+}
+
+fn keep_trying<T>(mut attempt: impl FnMut(&mut Instant) -> Result<T, ureq::Error>) -> Result<T> {
+    let mut arrived_at = Instant::now();
+    loop {
+        let error = match attempt(&mut arrived_at) {
+            Ok(value) => return Ok(value),
+            Err(error) => error,
+        };
+        let is_final = matches!(
+            error,
+            ureq::Error::StatusCode(400..=499) | ureq::Error::Other(_)
+        );
+        if is_final || arrived_at.elapsed() >= LONGEST_SILENCE {
+            return Err(format!("Couldn’t get the image from Folium: {error}").into());
+        }
+        sleep(Duration::from_secs(1));
+    }
 }
 
 #[derive(Clone)]
@@ -38,64 +57,56 @@ struct Image {
 }
 
 impl Image {
-    fn request(&self, first: u64, last: u64) -> Result<Response<Body>, ureq::Error> {
-        self.agent
+    fn request(&self, first: u64, last: u64) -> Result<(Body, u64), ureq::Error> {
+        let response = self
+            .agent
             .get(&self.url)
             .header("authorization", &self.authorization)
             .header("range", format!("bytes={first}-{last}"))
-            .call()
-    }
-
-    fn read_size(&self) -> Result<u64> {
-        let response = self.request(0, 0)?;
+            .call()?;
         let size = response
             .headers()
             .get("content-range")
-            .and_then(|range| range.to_str().ok()?.rsplit_once('/')?.1.parse().ok());
-        Ok(size.ok_or("Folium didn’t say how big the image is")?)
+            .and_then(|range| range.to_str().ok())
+            .and_then(|range| range.strip_prefix(&format!("bytes {first}-{last}/")))
+            .and_then(|size| size.parse().ok())
+            .ok_or_else(|| ureq::Error::Other("it didn’t send the part we asked for".into()))?;
+        Ok((response.into_body(), size))
     }
 
-    fn read_rest(
-        &self,
-        piece: &mut Vec<u8>,
-        first: u64,
-        last: u64,
-        received: &AtomicU64,
-    ) -> Result<(), ureq::Error> {
-        let mut response = self.request(first + piece.len() as u64, last)?;
-        let mut body = response.body_mut().as_reader();
-        loop {
-            let earlier = piece.len();
-            let read = body.by_ref().take(READ_SIZE).read_to_end(piece);
-            received.fetch_add((piece.len() - earlier) as u64, Ordering::Relaxed);
-            if read? == 0 {
-                return Ok(());
-            }
-        }
+    fn read_size(&self) -> Result<u64> {
+        keep_trying(|_| Ok(self.request(0, 0)?.1))
     }
 
-    fn read_piece(&self, first: u64, last: u64, received: &AtomicU64) -> Result<Vec<u8>> {
+    fn read_piece(&self, first: u64, last: u64, received: &Weak<AtomicU64>) -> Result<Vec<u8>> {
         let length = (last - first + 1) as usize;
         let mut piece = Vec::with_capacity(length);
-        let mut arrived_at = Instant::now();
-        loop {
-            let earlier = piece.len();
-            let error = match self.read_rest(&mut piece, first, last, received) {
-                Err(error) if piece.len() < length => error,
-                _ => return Ok(piece),
-            };
-            if piece.len() > earlier {
-                arrived_at = Instant::now();
+        keep_trying(|arrived_at| {
+            if piece.len() == length || received.strong_count() == 0 {
+                return Ok(());
             }
-            let is_final = matches!(
-                error,
-                ureq::Error::StatusCode(400..=499) | ureq::Error::Timeout(_)
-            );
-            if is_final || arrived_at.elapsed() >= LONGEST_SILENCE {
-                return Err(format!("The image stopped arriving from Folium: {error}").into());
+            let (mut body, _) = self.request(first + piece.len() as u64, last)?;
+            let mut body = body.as_reader();
+            loop {
+                let Some(received) = received.upgrade() else {
+                    return Ok(());
+                };
+                let earlier = piece.len();
+                let read = body.by_ref().take(READ_SIZE).read_to_end(&mut piece);
+                if piece.len() > earlier {
+                    *arrived_at = Instant::now();
+                    received.fetch_add((piece.len() - earlier) as u64, Ordering::Relaxed);
+                }
+                if read? == 0 {
+                    break;
+                }
             }
-            sleep(Duration::from_secs(1));
-        }
+            if piece.len() < length {
+                return Err(ureq::Error::Io(ErrorKind::UnexpectedEof.into()));
+            }
+            Ok(())
+        })?;
+        Ok(piece)
     }
 }
 
@@ -103,6 +114,7 @@ impl Image {
 pub struct Folium {
     pub url: String,
     pub credential: String,
+    pub loading: Arc<Mutex<()>>,
 }
 
 impl Folium {
@@ -112,9 +124,10 @@ impl Folium {
         path: &str,
         on_progress: impl Fn(i64, i64) + Send + 'static,
     ) -> Result<()> {
+        let _turn = self.loading.lock().await;
         let image = Image {
             agent: Agent::config_builder()
-                .timeout_per_read(Some(LONGEST_SILENCE))
+                .timeout_per_read(Some(READ_TIMEOUT))
                 .max_idle_connections_per_host(CONNECTIONS)
                 .build()
                 .into(),
@@ -137,13 +150,13 @@ impl Folium {
             let mut downloads = stream::iter((0..size).step_by(PIECE_SIZE as usize))
                 .map(|first| {
                     let image = image.clone();
-                    let received = received.clone();
+                    let received = Arc::downgrade(&received);
                     let connections = connections.clone();
                     let last = (first + PIECE_SIZE).min(size) - 1;
-                    async move {
+                    spawn(async move {
                         let _connection = connections.acquire().await?;
                         spawn_blocking(move || image.read_piece(first, last, &received)).await?
-                    }
+                    })
                 })
                 .buffered(PIECES_AHEAD);
             let mut every_second = interval(Duration::from_secs(1));
@@ -155,7 +168,7 @@ impl Folium {
                             report();
                             return Ok(());
                         };
-                        if pieces.send(piece?.into()).await.is_err() {
+                        if pieces.send(piece??.into()).await.is_err() {
                             return Ok(());
                         }
                     }

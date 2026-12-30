@@ -21,7 +21,11 @@ async fn main() -> Result<()> {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let credential = register::load_credential(&url, &state_dir)?;
-    let folium = folium::Folium { url, credential };
+    let folium = folium::Folium {
+        url,
+        credential,
+        loading: Arc::default(),
+    };
     let saved = mesh::Saved::load(&state_dir)?;
     let public_key = saved.key.get_public().to_base64();
     let desired = watch::Sender::new(saved.desired);
