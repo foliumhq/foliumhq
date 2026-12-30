@@ -3,20 +3,24 @@ import type { Domain } from "@foliumhq/api/domain";
 export const getProofName = (name: string) => `_folium.${name}`;
 
 export const getRecords = ({
-	id,
 	name,
 	isFolium,
+	isDirect,
 	target,
-	isContested,
+	organizationId,
 }: {
-	readonly id: string;
 	readonly name: string;
 	readonly isFolium: boolean;
+	readonly isDirect: boolean;
 	readonly target: string | null;
-	readonly isContested: boolean;
+	readonly organizationId: string;
 }): Domain["records"] => {
 	if (isFolium || target === null) return [];
 	const address = { type: "A" as const, name, value: target };
-	const proof = { type: "TXT" as const, name: getProofName(name), value: id };
-	return isContested ? [address, proof] : [address];
+	const proof = {
+		type: "TXT" as const,
+		name: getProofName(name),
+		value: organizationId,
+	};
+	return isDirect ? [address] : [address, proof];
 };

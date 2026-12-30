@@ -1,1 +1,0 @@
-ALTER TABLE "domains" ADD COLUMN "is_direct" boolean DEFAULT true NOT NULL;

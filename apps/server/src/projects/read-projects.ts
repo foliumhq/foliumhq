@@ -19,7 +19,6 @@ import { publicPorts } from "../db/port-tables";
 import { previews } from "../db/preview-tables";
 import { connections, type projects, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
-import { findClaims, isContested } from "../domains/find-claims";
 import { getRecords } from "../domains/get-records";
 import { getTarget } from "../domains/get-target";
 import { findReferenced, type StoredService } from "./resolve-variables";
@@ -65,7 +64,6 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.where(isWanted)
 		.orderBy(asc(domains.createdAt));
 	const relay = yield* RelayConfig.pipe(Effect.orDie);
-	const claims = yield* findClaims(addresses.map(({ name }) => name));
 	const ports = yield* db
 		.select(getTableColumns(publicPorts))
 		.from(publicPorts)
@@ -134,9 +132,8 @@ export const readProjects = Effect.fn("readProjects")(function* (
 								records: getRecords({
 									...domain,
 									target: getTarget({ ...domain, address, relay }),
-									isContested:
-										Option.isSome(relay) &&
-										isContested(claims, domain.name, project.organizationId),
+									isDirect: domain.isDirect || Option.isNone(relay),
+									organizationId: project.organizationId,
 								}),
 							})),
 						publicPorts: Option.match(relay, {

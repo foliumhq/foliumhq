@@ -8,7 +8,7 @@ import {
 	timestamp,
 	unique,
 } from "drizzle-orm/pg-core";
-import { organizations } from "./auth-tables";
+import { organizations, users } from "./auth-tables";
 import { services } from "./project-tables";
 
 export const publicPorts = snakeCase.table(
@@ -20,6 +20,7 @@ export const publicPorts = snakeCase.table(
 		organizationId: text().references(() => organizations.id, {
 			onDelete: "set null",
 		}),
+		userId: text().references(() => users.id, { onDelete: "set null" }),
 		serviceId: text().references(() => services.id, { onDelete: "set null" }),
 		protocol: text().$type<PortProtocol>().notNull(),
 		port: integer().notNull(),

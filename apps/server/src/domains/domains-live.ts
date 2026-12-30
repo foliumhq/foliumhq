@@ -22,7 +22,8 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 		const isFolium = Option.exists(apps, ({ domain }) =>
 			`.${name}`.endsWith(`.${domain}`),
 		);
-		if (name === undefined || isFolium) {
+		const isRelay = Option.exists(relay, ({ host }) => host === name);
+		if (name === undefined || isFolium || isRelay) {
 			return yield* new Unavailable({
 				message: "Type a domain you own, like example.com",
 			});

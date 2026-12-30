@@ -7,14 +7,15 @@ import { eq, sql } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
-import { findDesired } from "../daemon/find-desired";
 import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
 import { deployments, servers } from "../db/deploy-tables";
+import { domains } from "../db/domain-tables";
 import { publicPorts } from "../db/port-tables";
 import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
-import { PublicPortsLive } from "./public-ports-live";
+import { PublicPortsLive } from "../ports/public-ports-live";
+import { findDesired } from "./find-desired";
 
 const postgres = makeTestPostgres();
 
@@ -134,6 +135,36 @@ test(
 			});
 			expect(yield* findPorts("old")).toEqual([]);
 			expect(yield* findPorts("new")).toEqual([29_999]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"a server gets no permission for an old domain someone else now claims",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			const claim = Effect.fn(function* (id: string, isDirect: boolean) {
+				const db = yield* Writer;
+				const organizationId = yield* saveGame(id);
+				yield* deployTo({ serviceId: id, organizationId }, id);
+				yield* db.insert(domains).values({
+					serviceId: id,
+					serverId: id,
+					name: "shop.com",
+					isFolium: false,
+					isDirect,
+					status: isDirect ? "live" : "waiting-dns",
+				});
+			});
+			const findDomains = Effect.gen(function* () {
+				const desired = yield* live.read(findDesired("seller"));
+				return desired?.relay?.domains.map(({ name }) => name);
+			});
+			yield* live.mutation(claim("seller", true));
+			expect(yield* findDomains).toEqual(["shop.com"]);
+			yield* live.mutation(claim("buyer", false));
+			expect(yield* findDomains).toEqual([]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

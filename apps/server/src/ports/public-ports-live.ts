@@ -1,12 +1,14 @@
+import { CurrentUser } from "@foliumhq/api/auth";
 import { NotFound } from "@foliumhq/api/not-found";
 import { type PortProtocol, PublicPortsRpc } from "@foliumhq/api/public-port";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, or, sql } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { RelayConfig } from "../config";
 import { publicPorts } from "../db/port-tables";
+import { services } from "../db/project-tables";
 import { findProject, findService } from "../projects/find-owned";
 
 const findFreePort = Effect.fn("findFreePort")(function* (
@@ -33,6 +35,7 @@ const findFreePort = Effect.fn("findFreePort")(function* (
 export const PublicPortsLive = LiveHandlers.toLayer(PublicPortsRpc)({
 	OpenPort: Effect.fn("OpenPort")(function* ({ serviceId, protocol, port }) {
 		const db = yield* Writer;
+		const user = yield* CurrentUser;
 		const relay = yield* RelayConfig.pipe(Effect.orDie);
 		const { kind, projectId } = yield* findService(serviceId);
 		const { organizationId } = yield* findProject(projectId);
@@ -44,29 +47,49 @@ export const PublicPortsLive = LiveHandlers.toLayer(PublicPortsRpc)({
 				message: "This Folium has no relay, so it can’t open ports",
 			});
 		}
-		const held = yield* db
-			.select()
+		const opened = yield* db
+			.select(getTableColumns(publicPorts))
 			.from(publicPorts)
-			.where(eq(publicPorts.organizationId, organizationId));
-		const existing = held.find(
+			.innerJoin(services, eq(services.id, publicPorts.serviceId))
+			.where(
+				and(
+					eq(publicPorts.organizationId, organizationId),
+					isNull(services.purgeAt),
+				),
+			);
+		const existing = opened.find(
 			(other) =>
 				other.serviceId === serviceId &&
 				other.protocol === protocol &&
 				other.port === port,
 		);
 		if (existing !== undefined) return { portId: existing.id };
-		if (held.filter(({ serviceId }) => serviceId !== null).length >= 20) {
+		if (opened.length >= 20) {
 			return yield* new Unavailable({
 				message: "You can have up to 20 public ports. Close one first",
 			});
 		}
-		const closed = held.find(
-			(other) => other.serviceId === null && other.protocol === protocol,
-		);
+		const [closed] = yield* db
+			.select()
+			.from(publicPorts)
+			.where(
+				and(
+					isNull(publicPorts.serviceId),
+					eq(publicPorts.protocol, protocol),
+					or(
+						eq(publicPorts.organizationId, organizationId),
+						and(
+							isNull(publicPorts.organizationId),
+							eq(publicPorts.userId, user.id),
+						),
+					),
+				),
+			)
+			.limit(1);
 		if (closed !== undefined) {
 			yield* db
 				.update(publicPorts)
-				.set({ serviceId, port, createdAt: sql`now()` })
+				.set({ organizationId, serviceId, port, createdAt: sql`now()` })
 				.where(eq(publicPorts.id, closed.id));
 			return { portId: closed.id };
 		}
@@ -74,7 +97,14 @@ export const PublicPortsLive = LiveHandlers.toLayer(PublicPortsRpc)({
 		const publicPort = yield* findFreePort(protocol);
 		const [added] = yield* db
 			.insert(publicPorts)
-			.values({ organizationId, serviceId, protocol, port, publicPort })
+			.values({
+				organizationId,
+				userId: user.id,
+				serviceId,
+				protocol,
+				port,
+				publicPort,
+			})
 			.returning();
 		if (added === undefined) return yield* Effect.die("No port was saved");
 		return { portId: added.id };

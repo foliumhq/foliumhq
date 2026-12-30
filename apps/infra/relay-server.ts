@@ -1,6 +1,7 @@
 import * as lightsail from "@distilled.cloud/aws/lightsail";
+import { signPermission } from "@foliumhq/api/relay-permission";
 import * as Alchemy from "alchemy";
-import { Effect, Redacted, Schedule } from "effect";
+import { Effect, Redacted, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 const publicPorts: ReadonlyArray<lightsail.PortInfo> = [
@@ -17,6 +18,7 @@ echo '/swap none swap sw 0 0' >> /etc/fstab
 apt-get update && apt-get install -y docker.io
 docker run -d --name folium-relay --restart unless-stopped --network host \\
   --log-opt max-size=10m --log-opt max-file=3 \\
+  -v folium-relay:/relay/data \\
   -e RELAY_SECRET=${Redacted.value(secret)} ${image}
 `;
 
@@ -32,16 +34,40 @@ const findStaticIp = (region: string, staticIpName: string) =>
 		Effect.catchTag("NotFoundException", () => Effect.undefined),
 	);
 
-const waitUntilServing = Effect.fnUntraced(function* (address: string) {
+const Health = Schema.Struct({ version: Schema.String });
+
+const waitUntilServing = Effect.fnUntraced(function* (
+	address: string,
+	version: string,
+) {
 	const http = yield* HttpClient.HttpClient;
-	yield* http
-		.post(`http://${address}/.well-known/folium-relay`)
-		.pipe(
-			Effect.flatMap(HttpClientResponse.filterStatusOk),
-			Effect.timeout("5 seconds"),
-			Effect.retry({ schedule: Schedule.spaced("5 seconds") }),
-			Effect.timeout("10 minutes"),
-		);
+	yield* http.get(`http://${address}/.well-known/folium-relay`).pipe(
+		Effect.flatMap(HttpClientResponse.filterStatusOk),
+		Effect.flatMap(HttpClientResponse.schemaBodyJson(Health)),
+		Effect.timeout("5 seconds"),
+		Effect.repeat({
+			until: (health) => health.version === version,
+			schedule: Schedule.spaced("5 seconds"),
+		}),
+		Effect.retry({ schedule: Schedule.spaced("5 seconds") }),
+		Effect.timeout("10 minutes"),
+	);
+});
+
+const deleteOthers = Effect.fnUntraced(function* (
+	region: string,
+	name: string,
+	current: string,
+) {
+	const { instances = [] } = yield* lightsail.getInstances({ region });
+	const others = instances.filter(
+		(instance) =>
+			instance.name !== current &&
+			instance.tags?.some(({ key }) => key === name),
+	);
+	yield* Effect.forEach(others, ({ name: instanceName = "" }) =>
+		lightsail.deleteInstance({ region, instanceName }),
+	);
 });
 
 const runRelay = Effect.fnUntraced(function* ({
@@ -57,7 +83,8 @@ const runRelay = Effect.fnUntraced(function* ({
 	readonly image: string;
 	readonly secret: Redacted.Redacted;
 }) {
-	const instanceName = `${name}-${version}`;
+	const fingerprint = yield* signPermission(secret, { serverId: name, name });
+	const instanceName = `${name}-${version}-${fingerprint.slice(0, 8)}`;
 	if ((yield* findInstance(region, instanceName)) === undefined) {
 		yield* lightsail.createInstances({
 			region,
@@ -66,6 +93,7 @@ const runRelay = Effect.fnUntraced(function* ({
 			blueprintId: "ubuntu_24_04",
 			bundleId: "nano_3_1",
 			ipAddressType: "ipv4",
+			tags: [{ key: name }],
 			userData: getStartScript(`${image}:${version}`, secret),
 		});
 	}
@@ -81,24 +109,29 @@ const runRelay = Effect.fnUntraced(function* ({
 		instanceName,
 		portInfos: [...publicPorts],
 	});
-	yield* waitUntilServing(instance?.publicIpAddress ?? "");
+	yield* waitUntilServing(instance?.publicIpAddress ?? "", version);
 
 	if ((yield* findStaticIp(region, name)) === undefined) {
 		yield* lightsail.allocateStaticIp({ region, staticIpName: name });
 	}
-	const { ipAddress: address = "", attachedTo: previous } =
+	const { ipAddress: address = "", attachedTo } =
 		(yield* findStaticIp(region, name)) ?? {};
-	if (previous !== instanceName) {
+	if (attachedTo !== instanceName) {
 		yield* lightsail.attachStaticIp({
 			region,
 			staticIpName: name,
 			instanceName,
 		});
 	}
-	if (previous !== undefined && previous !== instanceName) {
-		yield* waitUntilServing(address);
-		yield* lightsail.deleteInstance({ region, instanceName: previous });
-	}
+	yield* findStaticIp(region, name).pipe(
+		Effect.repeat({
+			until: (found) => found?.attachedTo === instanceName,
+			schedule: Schedule.spaced("2 seconds"),
+		}),
+		Effect.timeout("2 minutes"),
+	);
+	yield* waitUntilServing(address, version);
+	yield* deleteOthers(region, name, instanceName);
 	return { address };
 });
 

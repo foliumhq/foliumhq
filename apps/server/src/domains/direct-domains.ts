@@ -1,13 +1,15 @@
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { RelayConfig } from "../config";
 import { servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
-import { services } from "../db/project-tables";
+import { projects, services } from "../db/project-tables";
 import { repeatEvery } from "../repeat-every";
 import { findAddresses } from "./find-addresses";
+import { findContested } from "./find-contested";
 import { getTarget } from "./get-target";
+import { hasProof } from "./has-proof";
 
 const findLive = Effect.fn("findLive")(function* () {
 	const db = yield* Reader;
@@ -17,11 +19,16 @@ const findLive = Effect.fn("findLive")(function* () {
 			name: domains.name,
 			isDirect: domains.isDirect,
 			pointsHere: domains.pointsHere,
+			serverId: domains.serverId,
+			directServerId: domains.directServerId,
+			hasSettled: sql<boolean>`${domains.publishedAt} < now() - interval '1 hour'`,
+			organizationId: projects.organizationId,
 			address: servers.address,
 		})
 		.from(domains)
 		.innerJoin(servers, eq(servers.id, domains.serverId))
 		.innerJoin(services, eq(services.id, domains.serviceId))
+		.innerJoin(projects, eq(projects.id, services.projectId))
 		.where(
 			and(
 				eq(domains.isFolium, false),
@@ -33,29 +40,47 @@ const findLive = Effect.fn("findLive")(function* () {
 
 type LiveDomain = Effect.Success<ReturnType<typeof findLive>>[number];
 
-const checkDirect = Effect.fn("checkDirect")(function* ({
-	id,
+const canLeavePorts = Effect.fn("canLeavePorts")(function* ({
 	name,
-	address,
-	isDirect: wasDirect,
-	pointsHere: before,
+	organizationId,
 }: LiveDomain) {
+	const live = yield* Live;
+	const contested = yield* live.read(findContested(organizationId, [name]));
+	return contested.length === 0 || (yield* hasProof(name, organizationId));
+});
+
+const checkDirect = Effect.fn("checkDirect")(function* (domain: LiveDomain) {
+	const { id, name, address, serverId, isDirect: wasDirect } = domain;
 	const live = yield* Live;
 	const relay = yield* RelayConfig;
 	const found = yield* findAddresses(name);
 	const pointsTo = (target: string | null) =>
 		found.length > 0 && found.every((other) => other === target);
-	const isRelayed = Option.exists(relay, (relay) => pointsTo(relay.address));
-	const isDirect = wasDirect && !isRelayed;
-	const pointsHere =
-		isRelayed || pointsTo(getTarget({ isDirect, address, relay }));
-	if (pointsHere === before && isDirect === wasDirect) return;
+	const pointsToRelay = Option.exists(relay, ({ address }) =>
+		pointsTo(address),
+	);
+	const leavesPorts =
+		wasDirect && pointsToRelay && (yield* canLeavePorts(domain));
+	const isDirect = wasDirect && !leavesPorts;
+	const pointsHere = pointsTo(getTarget({ isDirect, address, relay }));
+	const closesPorts = domain.directServerId !== null && domain.hasSettled;
+	const isUnchanged =
+		pointsHere === domain.pointsHere && !leavesPorts && !closesPorts;
+	if (isUnchanged) return;
 	yield* live.mutation(
 		Effect.gen(function* () {
 			const db = yield* Writer;
 			yield* db
 				.update(domains)
-				.set({ pointsHere, isDirect })
+				.set({
+					pointsHere,
+					isDirect,
+					...(closesPorts && { directServerId: null }),
+					...(leavesPorts && {
+						directServerId: serverId,
+						publishedAt: sql`now()`,
+					}),
+				})
 				.where(eq(domains.id, id));
 		}),
 	);

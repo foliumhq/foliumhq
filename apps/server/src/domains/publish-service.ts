@@ -109,7 +109,7 @@ export const publishService = Effect.fn("publishService")(function* (
 				? sql`case when ${isProven} then 'issuing' else 'waiting-dns' end`
 				: "waiting-dns",
 			verifiedAt: sql`now()`,
-			publishedAt: sql`case when ${domains.isDirect} then null else ${domains.publishedAt} end`,
+			directServerId: sql`case when ${domains.isDirect} then ${domains.serverId} else ${domains.directServerId} end`,
 			error: null,
 		})
 		.where(

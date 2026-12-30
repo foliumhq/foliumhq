@@ -1,11 +1,17 @@
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
-import { HttpRouter } from "effect/http";
+import { FetchHttpClient, HttpRouter } from "effect/http";
 import { ChildProcess } from "effect/process";
 import { RelayHttp } from "./relay-http";
+import { Traffic } from "./traffic";
 
 const Http = HttpRouter.serve(Layer.mergeAll(...RelayHttp)).pipe(
-	Layer.provide(BunHttpServer.layer({ port: 80 })),
+	Layer.provide(Traffic.layer),
+	Layer.provide([
+		BunHttpServer.layer({ port: 80 }),
+		FetchHttpClient.layer,
+		BunServices.layer,
+	]),
 );
 
 const runRelay = Effect.gen(function* () {

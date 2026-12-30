@@ -2,8 +2,8 @@
 	"type": "diff",
 	"version": "10",
 	"dialect": "postgres",
-	"id": "fb6d4956-a5a2-44c2-847f-7b01b781bce4",
-	"prevIds": ["0e70925e-718f-4428-8741-893e324f4865"],
+	"id": "fb115a0b-5b3d-40e9-9acc-8b885bf51aa9",
+	"prevIds": ["d138136f-7297-44c5-b19c-2e7cebc5ecde"],
 	"footprints": [
 		{
 			"statementType": "create_table",
@@ -18,6 +18,26 @@
 				"n|rel|public.public_ports_protocol_public_port_unique"
 			],
 			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "domains", "is_direct"],
+			"writes": [
+				"s|col|public.domains.is_direct",
+				"n|col|public.domains.is_direct",
+				"e|col|public.domains.is_direct"
+			],
+			"reads": ["n|tbl|public.domains", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "domains", "direct_server_id"],
+			"writes": [
+				"s|col|public.domains.direct_server_id",
+				"n|col|public.domains.direct_server_id",
+				"e|col|public.domains.direct_server_id"
+			],
+			"reads": ["n|tbl|public.domains", "n|sch|public"]
 		},
 		{
 			"statementType": "create_index",
@@ -41,6 +61,25 @@
 		},
 		{
 			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "domains"],
+			"writes": [
+				"s|fk|public.domains.domains_direct_server_id_servers_id_fkey",
+				"n|fk|public.domains.domains_direct_server_id_servers_id_fkey",
+				"e|fk|public.domains.domains_direct_server_id_servers_id_fkey",
+				"n|con|public.domains.domains_direct_server_id_servers_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.domains",
+				"n|sch|public",
+				"n|tbl|public.servers",
+				"n|sch|public",
+				"n|col|public.domains.direct_server_id",
+				"n|col|public.servers.id",
+				"e|uniqueness|public.servers.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
 			"statementTarget": ["table", "public", "public_ports"],
 			"writes": [
 				"s|fk|public.public_ports.public_ports_organization_id_organizations_id_fkey",
@@ -56,6 +95,25 @@
 				"n|col|public.public_ports.organization_id",
 				"n|col|public.organizations.id",
 				"e|uniqueness|public.organizations.id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "public_ports"],
+			"writes": [
+				"s|fk|public.public_ports.public_ports_user_id_users_id_fkey",
+				"n|fk|public.public_ports.public_ports_user_id_users_id_fkey",
+				"e|fk|public.public_ports.public_ports_user_id_users_id_fkey",
+				"n|con|public.public_ports.public_ports_user_id_users_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.public_ports",
+				"n|sch|public",
+				"n|tbl|public.users",
+				"n|sch|public",
+				"n|col|public.public_ports.user_id",
+				"n|col|public.users.id",
+				"e|uniqueness|public.users.id"
 			]
 		},
 		{
@@ -92,6 +150,38 @@
 			"op": "create",
 			"row": {
 				"schema": "public",
+				"table": "domains",
+				"name": "is_direct",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "true",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "domains",
+				"name": "direct_server_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
 				"table": "public_ports",
 				"name": "id",
 				"type": "text",
@@ -110,6 +200,22 @@
 				"schema": "public",
 				"table": "public_ports",
 				"name": "organization_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "user_id",
 				"type": "text",
 				"typeSchema": null,
 				"notNull": false,
@@ -227,12 +333,44 @@
 			"op": "create",
 			"row": {
 				"schema": "public",
+				"table": "domains",
+				"name": "domains_direct_server_id_servers_id_fkey",
+				"nameExplicit": false,
+				"columns": ["direct_server_id"],
+				"schemaTo": "public",
+				"tableTo": "servers",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
 				"table": "public_ports",
 				"name": "public_ports_organization_id_organizations_id_fkey",
 				"nameExplicit": false,
 				"columns": ["organization_id"],
 				"schemaTo": "public",
 				"tableTo": "organizations",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "public_ports_user_id_users_id_fkey",
+				"nameExplicit": false,
+				"columns": ["user_id"],
+				"schemaTo": "public",
+				"tableTo": "users",
 				"columnsTo": ["id"],
 				"onUpdate": "NO ACTION",
 				"onDelete": "SET NULL",

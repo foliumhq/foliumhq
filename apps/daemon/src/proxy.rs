@@ -106,11 +106,16 @@ impl Proxy {
             "user": desired.server_id,
             "loginFailExit": false,
             "udpPacketSize": 65535,
-            "transport": { "tls": { "disableCustomTLSFirstByte": false } },
+            "transport": {
+                "heartbeatInterval": 30,
+                "tls": { "disableCustomTLSFirstByte": false },
+            },
             "webServer": { "addr": "127.0.0.1", "port": 7400 },
         });
         ensure_network(docker, NETWORK).await?;
-        let is_new = ensure_container(docker, RELAY, relay_container(&config)).await?;
+        if ensure_container(docker, RELAY, relay_container(&config)).await? {
+            self.applied.remove(RELAY);
+        }
         let domains = relay.domains.iter().map(|domain| {
             json!({
                 "name": domain.name,
@@ -145,7 +150,7 @@ impl Proxy {
             }));
         }
         config["proxies"] = proxies.into();
-        if is_new || self.applied.get(RELAY) != Some(&config) {
+        if self.applied.get(RELAY) != Some(&config) {
             load(docker, RELAY, &["sh", "-c", RELAY_RELOAD], &config).await?;
             self.applied.insert(RELAY, config);
         }
@@ -171,7 +176,10 @@ impl Proxy {
                 connect(docker, name, &get_network(workload)).await?;
             }
         }
-        if is_new || self.applied.get(name) != Some(&config) {
+        if is_new {
+            self.applied.remove(name);
+        }
+        if self.applied.get(name) != Some(&config) {
             let command = ["caddy", "reload", "--config", "-"];
             load(docker, name, &command, &config).await?;
             self.applied.insert(name, config);

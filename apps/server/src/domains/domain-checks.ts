@@ -6,10 +6,10 @@ import { servers } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { repeatEvery } from "../repeat-every";
-import { findAddresses, findTexts } from "./find-addresses";
-import { findClaims, isContested } from "./find-claims";
-import { getProofName } from "./get-records";
+import { findAddresses } from "./find-addresses";
+import { findClaims } from "./find-claims";
 import { getTarget } from "./get-target";
+import { hasProof } from "./has-proof";
 import { isServedBy } from "./is-served-by";
 
 const findUnfinished = Effect.fn("findUnfinished")(function* () {
@@ -49,7 +49,7 @@ const getProblem = ({
 	if (isTaken) return "Another of your services already uses this domain";
 	return isProven
 		? null
-		: "Someone else added this domain too. Add the TXT record to show it’s yours, and remove any other TXT record with that name";
+		: "Add the TXT record too, so nobody else can use your domain. It has to be the only one with that name";
 };
 
 const checkDns = Effect.fn("checkDns")(function* ({
@@ -65,7 +65,7 @@ const checkDns = Effect.fn("checkDns")(function* ({
 	);
 	const wrong = found.filter((other) => other !== target).sort();
 	const pointsHere = found.length > 0 && wrong.length === 0;
-	const claims = yield* live.read(findClaims([name]));
+	const claims = yield* live.read(findClaims(name));
 	const isTaken = claims.some(
 		(claim) =>
 			!isDirect &&
@@ -73,15 +73,8 @@ const checkDns = Effect.fn("checkDns")(function* ({
 			claim.organizationId === organizationId &&
 			claim.status !== "waiting-dns",
 	);
-	const needsProof =
-		!isDirect && isContested(claims, name, organizationId) && pointsHere;
-	const texts = needsProof
-		? yield* findTexts(getProofName(name)).pipe(
-				Effect.orElseSucceed((): ReadonlyArray<string> => []),
-			)
-		: [];
-	const isProven =
-		!needsProof || (texts.length > 0 && texts.every((text) => text === id));
+	const needsProof = !isDirect && pointsHere;
+	const isProven = !needsProof || (yield* hasProof(name, organizationId));
 	const isReady = pointsHere && isProven && !isTaken;
 	const problem = getProblem({ wrong, target, isProven, isTaken });
 	if (!isReady && problem === error) return;
