@@ -46,7 +46,6 @@ A plan only decides if a server can connect or be restored. It never stops one t
 
 - `plans:push` only creates what is missing. A plan or feature that already has the same ID shows as skipped: check that it's ours before going on
 - To change a plan that exists, run `bunx atmn push` in `apps/server`, read the preview, then add `--yes`
-- When it creates `servers`, atmn writes an `internalId` into the config. Undo that edit, because the same config is for the sandbox and production
 - No push deletes what the config doesn't list, because the account can have other products. That is what `skip_deletions` and `skip_version_deletions` are for: without them, atmn deletes it all
 - Don't add `webhooks` to the config: atmn would delete the account's other webhooks. Make ours in Autumn's dashboard
 

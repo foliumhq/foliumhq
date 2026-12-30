@@ -1,8 +1,10 @@
 import { PlanId, plans } from "@foliumhq/api/plan";
 import { atmn, feature, plan } from "atmn";
 
+const featureId = "servers";
+
 const servers = feature({
-	featureId: "servers",
+	featureId,
 	name: "Servers",
 	type: "metered",
 	consumable: false,
@@ -22,7 +24,7 @@ export default {
 				group: "main",
 				autoEnable: isFree,
 				price: isFree ? null : { amount: dollarsPerMonth, interval: "month" },
-				items: [{ featureId: servers.featureId, included: serverLimit }],
+				items: [{ featureId, included: serverLimit }],
 			});
 		}),
 	}),
