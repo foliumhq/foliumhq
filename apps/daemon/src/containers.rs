@@ -249,7 +249,7 @@ async fn restore(
         return Ok(());
     }
     if existing.is_err() {
-        fetch_image(docker, folium, workload).await?;
+        fetch_image(docker, folium, workload, |_, _| {}).await?;
         if is_replacing(&desired.borrow(), workload) {
             return Ok(());
         }
@@ -355,7 +355,16 @@ async fn start(
                 format!("Pulling {}", workload.image)
             },
         )?;
-        fetch_image(docker, folium, workload).await?;
+        let deployment_id = workload.deployment_id.clone();
+        let progress_reports = reports.clone();
+        let on_progress = move |megabytes, total_megabytes| {
+            let _ = progress_reports.send(Report::Received {
+                deployment_id: deployment_id.clone(),
+                megabytes,
+                total_megabytes,
+            });
+        };
+        fetch_image(docker, folium, workload, on_progress).await?;
         log(Phase::Deploy, "Image ready".into())?;
         replace(docker, workload, network, name).await?;
         if let Err(error) = join(docker, workload, network, name).await {
@@ -381,10 +390,15 @@ async fn start(
     Ok(())
 }
 
-async fn fetch_image(docker: &Docker, folium: &Folium, workload: &Workload) -> Result<()> {
+async fn fetch_image(
+    docker: &Docker,
+    folium: &Folium,
+    workload: &Workload,
+    on_progress: impl Fn(i64, i64) + Send + 'static,
+) -> Result<()> {
     match &workload.download_path {
         Some(path) if !has_image(docker, &workload.image).await => {
-            folium.load_image(docker, path).await
+            folium.load_image(docker, path, on_progress).await
         }
         Some(_) => Ok(()),
         None => pull(docker, &workload.image).await,

@@ -9,6 +9,9 @@ export const Phase = Schema.Struct({
 	where: Schema.NullOr(Schema.String),
 	startedAt: Schema.NullOr(Schema.DateTimeUtcFromMillis),
 	finishedAt: Schema.NullOr(Schema.DateTimeUtcFromMillis),
+	received: Schema.optional(
+		Schema.Struct({ megabytes: Schema.Int, totalMegabytes: Schema.Int }),
+	),
 });
 export type Phase = typeof Phase.Type;
 

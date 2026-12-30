@@ -156,6 +156,13 @@ export const handleReport = Effect.fn("handleReport")(function* (
 			yield* db.insert(deploymentLogs).values({ deploymentId, phase, text });
 			continue;
 		}
+		if (report._tag === "Received") {
+			const { megabytes, totalMegabytes } = report;
+			yield* update({
+				deploy: { ...deploy, received: { megabytes, totalMegabytes } },
+			});
+			continue;
+		}
 		if (report._tag === "Failed") {
 			const { error } = report;
 			const isStarting = start.status === "running";

@@ -291,6 +291,25 @@
 				{
 					"type": "object",
 					"properties": {
+						"_tag": { "type": "string", "enum": ["Received"] },
+						"deploymentId": { "type": "string" },
+						"megabytes": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991
+						},
+						"totalMegabytes": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991
+						}
+					},
+					"required": ["_tag", "deploymentId", "megabytes", "totalMegabytes"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
 						"_tag": { "type": "string", "enum": ["Failed"] },
 						"deploymentId": { "type": "string" },
 						"error": { "type": "string" }

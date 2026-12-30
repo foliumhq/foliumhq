@@ -10,6 +10,7 @@ import type { Html } from "effect/ui/html";
 import type { ServerWait } from "#servers/get-server-wait";
 import { serverStatuses } from "#servers/server-statuses";
 import { Log } from "./log";
+import { PhaseProgress } from "./phase-progress";
 
 const phaseLabels = { build: "Build", deploy: "Deploy", start: "Start" };
 
@@ -64,6 +65,9 @@ export function DeploymentLog<M, Picker extends View.Children<M>>(
 										? getWait(phase.where, serverWait)
 										: phase.where,
 								),
+								status === "running" &&
+									phase.received !== undefined &&
+									PhaseProgress(h, phase.received),
 								h.time(getPhaseDuration(phase)),
 							);
 					}),
