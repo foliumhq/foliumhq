@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 use crate::Result;
 
 const CHUNK_SIZE: usize = 256 * 1024;
+const LOAD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 fn to_megabytes(bytes: u64) -> i64 {
     bytes.div_ceil(1024 * 1024) as i64
@@ -62,7 +63,7 @@ impl Folium {
         let stream = futures_util::stream::poll_fn(move |context| received.poll_recv(context));
         let loaded = docker
             .clone()
-            .with_timeout(Duration::from_secs(3600))
+            .with_timeout(LOAD_TIMEOUT)
             .import_image(ImportImageOptions::default(), body_stream(stream), None)
             .try_for_each(|_| async { Ok(()) })
             .await;
