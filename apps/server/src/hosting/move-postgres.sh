@@ -99,6 +99,8 @@ until sql "$TARGET_URL" -c "select 1" >/dev/null; do
 done
 [ "$(sql "$TARGET_URL" -c "select has_function_privilege('pg_replication_origin_create(text)', 'execute') and has_parameter_privilege('session_replication_role', 'set')")" = t ] || stop_with "PlanetScale didn’t let Folium follow changes in this database"
 [ "$(source_sql -c "select count(*) from pg_class where relpersistence = 'u' and relkind = 'r'")" = 0 ] || stop_with "It has unlogged tables, which can’t move yet"
+unfollowed=$(source_sql -c "select string_agg(oid::regclass::text, ', ') from pg_class where relkind = 'r' and relreplident = 'n' and relnamespace not in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)")
+[ -z "$unfollowed" ] || stop_with "Changes to $unfollowed can’t be followed, because of its replica identity"
 settings=$(source_sql -c "select string_agg(distinct split_part(setting, '=', 1), ', ') from pg_db_role_setting, unnest(setconfig) as setting where setting not like 'default\_transaction\_read\_only=%'")
 [ -z "$settings" ] || stop_with "It has its own defaults for $settings, which can’t move yet"
 available=$(sql "$TARGET_URL" -c "select name from pg_available_extensions")
@@ -130,7 +132,7 @@ order by step \gexec
 SQL
 source_sql -c "select oid::regclass from pg_class c where relkind = 'r' and relpersistence = 'p' and relreplident = 'd'
 	and relnamespace not in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
-	and not exists (select from pg_index where indrelid = c.oid and indisprimary)" >keyless.txt
+	and not exists (select from pg_index where indrelid = c.oid and indisprimary and indimmediate)" >keyless.txt
 while read -r table; do source_sql -c "alter table $table replica identity full"; done <keyless.txt
 
 source_sql -c "create table public.folium_move (id int primary key)" -c "create publication folium_move for all tables"

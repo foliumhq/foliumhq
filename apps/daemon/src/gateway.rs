@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use bollard::{
     Docker,
@@ -99,7 +102,6 @@ pub async fn ensure(docker: &Docker, workload: &Workload) -> Result<()> {
         let has_stopped = find_start(docker, &starting).await.is_none();
         let lines = read_logs(docker, &starting).await?;
         if has_stopped {
-            let _ = remove_container(docker, &starting).await;
             return Err(lines.last().cloned().unwrap_or_default().into());
         }
         if lines.iter().any(|line| line.contains("process up")) {
@@ -133,17 +135,25 @@ pub async fn ensure(docker: &Docker, workload: &Workload) -> Result<()> {
 }
 
 pub async fn keep_running(docker: Docker, mut desired: Receiver<Option<ProtocolDesired>>) {
+    let mut failed: HashMap<String, (u32, Instant)> = HashMap::new();
     loop {
         let latest = desired.borrow_and_update().clone();
         let workloads = latest.into_iter().flat_map(|latest| latest.workloads);
-        let mut wait = Duration::from_secs(3);
         for workload in workloads.filter(|workload| workload.is_live) {
+            let id = workload.deployment_id.clone();
+            let (attempts, retry) = failed.get(&id).copied().unwrap_or((0, Instant::now()));
+            if retry > Instant::now() {
+                continue;
+            }
             if let Err(error) = ensure(&docker, &workload).await {
                 eprintln!("Couldn’t keep {} reachable: {error}", workload.name);
-                wait = Duration::from_secs(10);
+                let wait = Duration::from_secs(10 << attempts.min(5));
+                failed.insert(id, (attempts + 1, Instant::now() + wait));
+            } else {
+                failed.remove(&id);
             }
         }
-        if let Ok(Err(_)) = timeout(wait, desired.changed()).await {
+        if let Ok(Err(_)) = timeout(Duration::from_secs(3), desired.changed()).await {
             return;
         }
     }
@@ -162,7 +172,7 @@ async fn start(docker: &Docker, name: &str, body: ContainerCreateBody) -> Result
     Ok(())
 }
 
-pub async fn remove_unwanted(docker: &Docker, desired: &ProtocolDesired) -> Result<()> {
+pub async fn remove_unwanted(docker: &Docker, desired: &Receiver<ProtocolDesired>) -> Result<()> {
     let filters = HashMap::from([("label", vec![GATEWAY_LABEL])]);
     let options = ListContainersOptionsBuilder::new()
         .all(true)
@@ -175,10 +185,10 @@ pub async fn remove_unwanted(docker: &Docker, desired: &ProtocolDesired) -> Resu
         let Some(deployment_id) = labels.get(GATEWAY_LABEL) else {
             continue;
         };
-        let is_wanted = desired
-            .workloads
-            .iter()
-            .any(|workload| workload.gateway.is_some() && workload.deployment_id == *deployment_id);
+        let is_wanted =
+            desired.borrow().workloads.iter().any(|workload| {
+                workload.gateway.is_some() && workload.deployment_id == *deployment_id
+            });
         if is_wanted {
             continue;
         }

@@ -49,6 +49,9 @@ while kill -0 "$gateway" 2>/dev/null; do
 	if [ $(($(date +%s) - paused_at)) -gt 10 ] && rm paused; then
 		until database "alter database postgres reset default_transaction_read_only" && admin "resume postgres"; do sleep 1; done
 	fi
+	if [ -f switched ]; then
+		database "select count(pg_terminate_backend(pid)) from pg_stat_activity where client_addr <> '127.0.0.1'" >/dev/null 2>&1 || true
+	fi
 	sleep 2 &
 	wait $! || true
 done

@@ -211,8 +211,8 @@ pub async fn keep_applied(
                 reports.clone(),
             );
             spawn(applying).await??;
-            jobs::remove_unwanted(&docker, &latest).await?;
-            gateway::remove_unwanted(&docker, &latest).await?;
+            jobs::remove_unwanted(&docker, &desired).await?;
+            gateway::remove_unwanted(&docker, &desired).await?;
             remove_unwanted(&docker, &latest, &desired).await?;
             remove_volumes(&docker, &latest, &reports).await
         };

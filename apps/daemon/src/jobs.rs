@@ -8,7 +8,10 @@ use bollard::{
         StopContainerOptionsBuilder,
     },
 };
-use tokio::{sync::mpsc::UnboundedSender, time::sleep};
+use tokio::{
+    sync::{mpsc::UnboundedSender, watch::Receiver},
+    time::sleep,
+};
 
 use crate::{
     Result,
@@ -138,7 +141,7 @@ async fn wait_for_gateway(docker: &Docker, workload: &Workload) -> Result<()> {
     Err(problem.into())
 }
 
-pub async fn remove_unwanted(docker: &Docker, desired: &ProtocolDesired) -> Result<()> {
+pub async fn remove_unwanted(docker: &Docker, desired: &Receiver<ProtocolDesired>) -> Result<()> {
     let filters = HashMap::from([("label", vec![JOB_LABEL])]);
     let options = ListContainersOptionsBuilder::new()
         .all(true)
@@ -149,6 +152,7 @@ pub async fn remove_unwanted(docker: &Docker, desired: &ProtocolDesired) -> Resu
             continue;
         };
         let is_wanted = desired
+            .borrow()
             .jobs
             .iter()
             .flatten()
