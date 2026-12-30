@@ -31,7 +31,7 @@ Invite links work once and expire after 7 days (or when cancelled).
 | **Member** | Full access to projects and servers (deploy, variables, add/delete servers).  |
 | **Owner**  | Everything a Member can do, plus manage members, roles, and the organization. |
 
-- Deploying new code from a private repo requires GitHub read access for the person triggering it (and being listed in [`BUILD_EMAILS`](/self-hosting-config#optional) when self-hosting).
+- Deploying new code from a private repo requires GitHub read access for the person triggering it (and being listed in [`BUILD_EMAILS`](/self-hosting-config#optional) when a self-hosted Folium sets it).
 - Variable changes, moves, and server deletions rebuild the live commit and work for any member.
 - An organization always needs at least one owner.
 - Removed members lose access immediately, and their unused invite links and server install tokens stop working. Their previously deployed repos keep running and deploying on push until someone else redeploys them.

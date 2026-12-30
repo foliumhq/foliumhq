@@ -16,11 +16,11 @@ export const checkCanBuild = Effect.fn("checkCanBuild")(function* () {
 		});
 	}
 
-	const allowed = Option.getOrElse(buildEmails, () => "").split(",");
+	const allowed = Option.getOrElse(buildEmails, () => "*").split(",");
 	if (allowed.includes("*")) return;
 	const [user] = yield* db.select().from(users).where(eq(users.id, id));
 	if (user?.emailVerified && allowed.includes(user.email)) return;
 	return yield* new Unavailable({
-		message: "Deploying a repo isn’t open to your account yet",
+		message: "Your account can’t deploy repos on this Folium",
 	});
 });

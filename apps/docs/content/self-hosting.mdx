@@ -57,7 +57,7 @@ docker run -d \
   folium
 ```
 
-`BUILD_EMAILS` controls who can run builds on your Boat key (only use `*` on a private network). See [Configuration reference](/self-hosting-config) for all variables.
+`BUILD_EMAILS` limits who can run builds on your Boat key. Without it, everyone who signs in can, so only leave it out on a private network. See [Configuration reference](/self-hosting-config) for all variables.
 
 </Step>
 <Step>
@@ -87,7 +87,7 @@ Finish this right after starting—whoever opens a fresh instance first can clai
 
 ## Run Folium on Folium
 
-With external Postgres, `BOAT_API_KEY`, and `BUILD_EMAILS` configured, Folium can deploy and update itself:
+With external Postgres and `BOAT_API_KEY` configured, Folium can deploy and update itself:
 
 <Steps>
 <Step>
