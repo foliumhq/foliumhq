@@ -129,6 +129,14 @@ export const buildOffsets = snakeCase.table("build_offsets", {
 	stderrOffset: integer().notNull(),
 });
 
+export const buildMachines = snakeCase.table("build_machines", {
+	serviceId: text()
+		.primaryKey()
+		.references(() => services.id, { onDelete: "cascade" }),
+	sandboxId: text().notNull(),
+	idleSince: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
 export const imports = snakeCase.table(
 	"imports",
 	{

@@ -11,6 +11,7 @@ import { AuthLive } from "./auth/auth-live";
 import { BetterAuth } from "./auth/better-auth";
 import { BuildImageLive, ImageCleanup } from "./builds/build-image-live";
 import { Builder } from "./builds/builder";
+import { IdleMachines } from "./builds/idle-machines";
 import {
 	DaemonSocket,
 	ImageHttp,
@@ -87,6 +88,7 @@ export const Routes = Layer.mergeAll(
 	GitHubHttp,
 	ImageHttp,
 	ImageCleanup,
+	IdleMachines,
 	OfflineServers,
 	MovedDeployments,
 	StrandedDeployments,

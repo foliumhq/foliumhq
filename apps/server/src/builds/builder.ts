@@ -57,6 +57,8 @@ type Build = {
 	readonly plan: BuildPlan;
 	readonly startCommand: string | null;
 	readonly variables: Readonly<Record<string, string>>;
+	readonly idleMachine: string | undefined;
+	readonly deleteIdle: Effect.Effect<void>;
 };
 
 type Finish<E, R> = RunningBuild & {
@@ -69,6 +71,7 @@ type Finish<E, R> = RunningBuild & {
 };
 
 const TIME_LIMIT = Duration.minutes(15);
+const MACHINE_LIFETIME = Duration.hours(1);
 
 const tookTooLong = () =>
 	new BuildFailed({ message: "The build took over 15 minutes" });
@@ -98,7 +101,23 @@ const make = Effect.gen(function* () {
 			.deleteSandbox({ sandboxId, xAsciiConfirmDelete: sandboxId })
 			.pipe(Effect.retry({ times: 3 }), Effect.ignore);
 
-	const createMachine = Effect.fnUntraced(function* (deploymentId: string) {
+	const isUsable = Effect.fnUntraced(
+		function* (sandboxId: string) {
+			const { sandbox } = yield* boat.getSandbox({ sandboxId });
+			const now = yield* Clock.currentTimeMillis;
+			const left = Date.parse(sandbox?.archiveAfter ?? "") - now;
+			return (
+				readyStates.includes(sandbox?.state ?? "") &&
+				left > Duration.toMillis(TIME_LIMIT) * 1.5
+			);
+		},
+		Effect.orElseSucceed(() => false),
+	);
+
+	const createMachine = Effect.fnUntraced(function* ({
+		deploymentId,
+		deleteIdle,
+	}: Build) {
 		const { sandboxes: leftovers } = yield* boat.listSandboxes({
 			label: [`deployment=${deploymentId}`],
 		});
@@ -108,16 +127,26 @@ const make = Effect.gen(function* () {
 			.createSandbox({
 				noEnv: true,
 				snapshots: false,
-				ttlSeconds: 20 * 60,
+				ttlSeconds: Duration.toSeconds(MACHINE_LIFETIME),
 				labels: { app: "folium-build", deployment: deploymentId },
 			})
 			.pipe(
+				Effect.tapErrorTag("SandboxLimitReached", () => deleteIdle),
 				Effect.retry({
 					while: ({ _tag }) => _tag === "SandboxLimitReached",
 					schedule: Schedule.spaced("5 seconds"),
 				}),
 			);
 		return sandbox.id;
+	});
+
+	const findMachine = Effect.fnUntraced(function* (build: Build) {
+		const { idleMachine } = build;
+		if (idleMachine !== undefined) {
+			if (yield* isUsable(idleMachine)) return idleMachine;
+			yield* deleteMachine(idleMachine);
+		}
+		return yield* createMachine(build);
 	});
 
 	const startScript = Effect.fnUntraced(function* (
@@ -164,7 +193,7 @@ const make = Effect.gen(function* () {
 	});
 
 	const start = Effect.fn("Builder.start")(function* (build: Build) {
-		const sandboxId = yield* createMachine(build.deploymentId).pipe(
+		const sandboxId = yield* findMachine(build).pipe(
 			Effect.timeoutOrElse({ duration: TIME_LIMIT, orElse: tookTooLong }),
 		);
 		return yield* startScript(sandboxId, build).pipe(
@@ -265,14 +294,19 @@ const make = Effect.gen(function* () {
 				orElse: tookTooLong,
 			}),
 			Effect.onExit((exit) =>
-				Exit.hasInterrupts(exit)
+				Exit.isSuccess(exit) || Exit.hasInterrupts(exit)
 					? Effect.void
 					: Effect.provideContext(deleteMachine(build.sandboxId), context),
 			),
 		);
 	});
 
-	return { start, finish };
+	return {
+		start,
+		finish,
+		deleteMachine: (sandboxId: string) =>
+			Effect.provideContext(deleteMachine(sandboxId), context),
+	};
 });
 
 export class Builder extends Context.Service<

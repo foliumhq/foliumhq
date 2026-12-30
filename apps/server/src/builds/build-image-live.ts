@@ -5,7 +5,12 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { Effect, FileSystem, Scope } from "effect";
 import { Activity } from "effect/workflow";
 import { ServerConfig } from "../config";
-import { deploymentLogs, deployments, buildOffsets } from "../db/deploy-tables";
+import {
+	buildMachines,
+	buildOffsets,
+	deploymentLogs,
+	deployments,
+} from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
@@ -21,6 +26,7 @@ import {
 	RunningBuild,
 } from "./builder";
 import { getImagePath, getImageTag } from "./get-image";
+import { claimMachine, deleteIdleMachines } from "./idle-machines";
 
 const findBuilding = Effect.fn("findBuilding")(function* (id: string) {
 	const db = yield* Writer;
@@ -110,7 +116,7 @@ export const BuildImageLive = buildImage.toLayer({
 					branch,
 				});
 			const commit = known ?? head.commit;
-			const variables = yield* live.mutation(
+			const { variables, idleMachine } = yield* live.mutation(
 				Effect.gen(function* () {
 					const db = yield* Writer;
 					const [updated] = yield* db
@@ -118,7 +124,9 @@ export const BuildImageLive = buildImage.toLayer({
 						.set({ commit })
 						.where(eq(deployments.id, deploymentId))
 						.returning();
-					if (updated === undefined) return {};
+					if (updated === undefined) {
+						return { variables: {}, idleMachine: undefined };
+					}
 					yield* db
 						.update(services)
 						.set({
@@ -128,7 +136,10 @@ export const BuildImageLive = buildImage.toLayer({
 							source: sql`jsonb_set(${services.source}, '{repo}', to_jsonb(${repo}::text))`,
 						})
 						.where(eq(services.id, updated.serviceId));
-					return updated.variables ?? {};
+					return {
+						variables: updated.variables ?? {},
+						idleMachine: yield* claimMachine(updated.serviceId),
+					};
 				}),
 			);
 			return yield* builder.start({
@@ -139,33 +150,39 @@ export const BuildImageLive = buildImage.toLayer({
 				plan,
 				startCommand,
 				variables,
+				idleMachine,
+				deleteIdle: deleteIdleMachines("0 minutes").pipe(
+					Effect.provideService(Live, live),
+					Effect.provideService(Builder, builder),
+					Effect.ignore,
+				),
 				tag: getImageTag(deploymentId),
 			});
 		}).pipe(Effect.provideService(Scope.Scope, scope));
 
 		yield* fs.makeDirectory(imagesPath, { recursive: true });
-		const port = yield* Effect.gen(function* () {
+		return yield* Effect.gen(function* () {
 			const build = yield* Action.step("StartBuild", {
 				success: RunningBuild,
 				run: start,
 			});
 			const { sandboxId } = build;
-			return yield* builder.finish({
+			const port = yield* builder.finish({
 				...build,
 				offsets: yield* live.read(findOffsets(deploymentId, sandboxId)),
 				imagePath: getImagePath(imagesPath, deploymentId),
 				onOutput: (output, offsets) =>
 					live.mutation(saveOutput(deploymentId, sandboxId, output, offsets)),
 			});
+			return { port, sandboxId };
 		}).pipe(
 			Activity.retry({ times: 1, while: isMachineLost }),
 			Effect.annotateLogs({ deploymentId }),
 		);
-		return { port };
 	}, Effect.scoped),
 	onSuccess: Effect.fn("BuildImage.onSuccess")(function* (
 		{ deploymentId },
-		{ port },
+		{ port, sandboxId },
 	) {
 		const db = yield* Writer;
 		for (const building of yield* findBuilding(deploymentId)) {
@@ -177,6 +194,11 @@ export const BuildImageLive = buildImage.toLayer({
 					build: yield* endPhase(building.deployments.build, "done"),
 				})
 				.where(eq(deployments.id, deploymentId));
+			const machine = { sandboxId, idleSince: sql`now()` };
+			yield* db
+				.insert(buildMachines)
+				.values({ serviceId: building.services.id, ...machine })
+				.onConflictDoUpdate({ target: buildMachines.serviceId, set: machine });
 			yield* placeDeployments(building.projects.organizationId);
 		}
 	}),

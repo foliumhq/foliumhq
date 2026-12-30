@@ -8,6 +8,8 @@ archive=railpack-$version-x86_64-unknown-linux-musl.tar.gz
 cd /tmp
 curl -fsSLO "https://github.com/railwayapp/railpack/releases/download/$version/$archive"
 echo "95342c705a29a0bed31108d03726dbdfb9d4e128464926e13430ce2cf3ebca6c  $archive" | sha256sum -c --quiet -
+fuser -sk ${IMAGE_PORT}/tcp || true
+rm -rf ~/bin ~/app ~/image
 mkdir ~/bin ~/image
 tar xzf "$archive" -C ~/bin railpack
 
@@ -23,6 +25,13 @@ fi
 unset CLONE_TOKEN
 git checkout -q FETCH_HEAD
 echo "Cloned $REPO at \${SHA:0:7}"
+
+variables=$({ env -0 | grep -z '^VARIABLE_' || true; } | sort -z | sha256sum)
+if [ -f ~/built ] && { [ "$(cat ~/variables)" != "$variables" ] || [ "$(cat ~/built)" = "$SHA" ]; }; then
+	docker buildx prune --all --force >/dev/null
+fi
+echo "$variables" >~/variables
+echo "$SHA" >~/built
 
 build() {
 	docker buildx build --progress plain "$@" \\

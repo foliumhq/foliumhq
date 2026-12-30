@@ -58,6 +58,7 @@ const Workers = Layer.mergeAll(
 						return { sandboxId: "test", processId: 1, startedAt: 0 };
 					}),
 				finish: () => Effect.succeed(null),
+				deleteMachine: () => Effect.void,
 			}),
 			Layer.mock(GitHub, {
 				readHead: ({ repo, branch }) =>

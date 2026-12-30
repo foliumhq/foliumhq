@@ -4,7 +4,7 @@
 
 - `PUBLIC_URL`: the address you open the dashboard on. Sign-in only works from there
 - `API_URL`: the address servers use to reach Folium, when it isn't `PUBLIC_URL`
-- `BOAT_API_KEY`: turns on repo builds. Each build runs in its own [Boat](https://boat.dev) virtual machine, which is deleted afterwards. It gets the service’s variables, and for a private repo a token that reads only that repo, revoked right after the clone. Make the key with `boat api-key create folium --actions sandbox.create,sandbox.read,sandbox.delete-own,exec,host`
+- `BOAT_API_KEY`: turns on repo builds. Each service builds in its own [Boat](https://boat.dev) virtual machine, which is deleted after 10 minutes without a build, or when a build fails. Those minutes count as machine time on your Boat plan. It gets the service’s variables, and for a private repo a token that reads only that repo, revoked right after the clone. Make the key with `boat api-key create folium --actions sandbox.create,sandbox.read,sandbox.delete-own,exec,host`
 - `BUILD_EMAILS`: who can deploy a repo, separated by commas, or `*` for everyone. Without it, nobody can. A listed email also has to be verified, which GitHub sign-in does and email sign-up doesn't, so use `*` in development
 - `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN`: give each site a free address, like `my-repo.<APPS_DOMAIN>`. The domain has to be on Cloudflare. The token needs Zone Read and DNS Edit on that domain, and Cloudflare Tunnel Edit and Browser Run Edit on the account. Browser Run takes the picture on each site's card
 - `GITHUB_TOKEN`: raises GitHub's limit from 60 to 5,000 requests an hour, for public repos
