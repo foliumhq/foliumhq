@@ -7,7 +7,7 @@ import {
 import { NotFound } from "@foliumhq/api/not-found";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, asc, eq, getTableColumns, gt } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt } from "drizzle-orm";
 import { DateTime, Effect, Option, Ref, Stream } from "effect";
 import { members } from "../db/auth-tables";
 import { deploymentLogs, deployments } from "../db/deploy-tables";
@@ -59,6 +59,21 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 		const live = yield* Live;
 		const appLogs = yield* AppLogs;
 
+		const findTailStart = Effect.fnUntraced(function* (
+			id: string,
+			tail: number,
+		) {
+			const db = yield* Reader;
+			const [before = { line: -1 }] = yield* db
+				.select({ line: deploymentLogs.line })
+				.from(deploymentLogs)
+				.where(eq(deploymentLogs.deploymentId, id))
+				.orderBy(desc(deploymentLogs.line))
+				.offset(tail)
+				.limit(1);
+			return before.line;
+		});
+
 		const readPage = Effect.fnUntraced(function* (id: string, after: number) {
 			const db = yield* Reader;
 			const { status } = yield* findDeployment(id);
@@ -80,8 +95,8 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 			return { lines, isRunning: status === "running" };
 		});
 
-		const readSaved = (deploymentId: string) =>
-			Stream.paginate(-1, (after) =>
+		const readSaved = (deploymentId: string, start: number) =>
+			Stream.paginate(start, (after) =>
 				live.read(readPage(deploymentId, after)).pipe(
 					Effect.map(({ lines, isRunning }) => {
 						const next = lines.at(-1)?.line ?? Math.max(after, 0);
@@ -91,7 +106,7 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 							hasMore ? Option.some(next) : Option.none<number>(),
 						] as const;
 					}),
-					Effect.delay(after < 0 ? 0 : "300 millis"),
+					Effect.delay(after === start ? 0 : "300 millis"),
 				),
 			);
 
@@ -134,11 +149,15 @@ export const DeploymentLogsLive = DeploymentLogsRpc.toLayer(
 		});
 
 		return {
-			DeploymentLogs: ({ deploymentId, isFollowing = false }) =>
+			DeploymentLogs: ({ deploymentId, isFollowing = false, tail }) =>
 				Stream.unwrap(
 					Effect.gen(function* () {
 						const saved = yield* Ref.make<ReadonlyArray<LogLine>>([]);
-						return readSaved(deploymentId).pipe(
+						const start =
+							tail === undefined
+								? -1
+								: yield* live.read(findTailStart(deploymentId, tail));
+						return readSaved(deploymentId, start).pipe(
 							Stream.tap((line) =>
 								line.phase === "start" || line.phase === "deploy"
 									? Ref.update(saved, (lines) => [...lines, line])

@@ -38,7 +38,7 @@ export class WatchDeploymentLogs extends Query.StreamService<WatchDeploymentLogs
 		Effect.gen(function* () {
 			const folium = yield* Folium;
 			return (args) =>
-				folium.DeploymentLogs({ ...args, isFollowing: true }).pipe(
+				folium.DeploymentLogs({ ...args, isFollowing: true, tail: 500 }).pipe(
 					Stream.groupedWithin(MAX_LINES, "100 millis"),
 					Stream.mapAccum(
 						(): ReadonlyArray<LogLine> => [],
