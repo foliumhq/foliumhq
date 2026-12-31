@@ -8,7 +8,7 @@ description: Framework auto-detection, monorepos, Dockerfiles, ports, and health
 When you deploy a repo, Folium checks in this order:
 
 1. **Root `Dockerfile`**: creates one service and builds your `Dockerfile`.
-2. **Apps in the repo**: finds the root app and the apps in folders up to 3 deep, in any language. Examples and tests are skipped.
+2. **Apps in the repo**: finds the root app and the apps in folders up to 3 deep, in any language or with their own `Dockerfile`. Examples, tests and scripts are skipped.
 3. **Nothing found**: creates one service for the whole repo and detects the rest when it builds.
 
 On hosted Folium, a repo with more than one candidate is read by Claude Haiku once, when you add it, to pick the apps worth deploying. It sees file names, the README and files like `package.json`, never your variables. The model's provider doesn't train on them, and may keep them only to check for abuse. If it can't answer, the rules above decide.
