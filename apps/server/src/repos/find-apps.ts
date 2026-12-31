@@ -77,7 +77,7 @@ const isRunnable = (app: Package) => {
 
 const runsOtherPackages = ({ json }: Package) => {
 	const { start, build = "" } = json.scripts ?? {};
-	return /\b(turbo|nx|lerna|moon|concurrently|workspaces?|recursive)\b|--filter|--cwd|--prefix| -[rC] /.test(
+	return /\b(turbo|nx|lerna|moon|concurrently|workspaces?|recursive)\b|--filter|--cwd|--prefix| -[rCFw] |\bcd /.test(
 		start ?? build,
 	);
 };
@@ -135,12 +135,13 @@ export const findApps = (
 	const repoName = getLastPart(repo).toLowerCase();
 	const packages = readPackages(texts);
 
-	const exportsNext = (directory: string) =>
-		texts.some(
-			({ path, text }) =>
-				path.startsWith(joinPath(directory, "next.config.")) &&
-				/output\s*:\s*["']export["']/.test(text),
-		);
+	const findNextExport = (directory: string) => {
+		const config = texts
+			.find(({ path }) => path.startsWith(joinPath(directory, "next.config.")))
+			?.text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+		if (!config || !/output\s*:\s*["']export["']/.test(config)) return null;
+		return /distDir\s*:\s*["'](.+?)["']/.exec(config)?.[1] ?? "out";
+	};
 
 	const planApp = (directory: string): App => {
 		const app = packages.find((json) => json.directory === directory);
@@ -172,7 +173,7 @@ export const findApps = (
 								(other) => findWorkspace(other, packages) === workspace,
 							),
 							isSite: framework?.kind === "site",
-							isExported: exportsNext(directory),
+							exportFolder: findNextExport(directory),
 						})
 					: {
 							directory,

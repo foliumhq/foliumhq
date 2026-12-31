@@ -99,12 +99,12 @@ export const planMember = (
 		manager,
 		siblings,
 		isSite,
-		isExported,
+		exportFolder,
 	}: {
 		readonly manager: PackageManager;
 		readonly siblings: ReadonlyArray<Package>;
 		readonly isSite: boolean;
-		readonly isExported: boolean;
+		readonly exportFolder: string | null;
 	},
 ): BuildPlan => {
 	const { directory, json } = app;
@@ -133,7 +133,9 @@ export const planMember = (
 		startCommand: null,
 		outputDirectory: null,
 	};
-	if (isExported) return { ...plan, outputDirectory: `${folder}/out` };
+	if (exportFolder !== null) {
+		return { ...plan, outputDirectory: `${folder}/${exportFolder}` };
+	}
 
 	const staticOutput = getStaticOutput(installed, scripts.build);
 	const serverCommand =
