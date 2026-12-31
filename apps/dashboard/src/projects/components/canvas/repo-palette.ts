@@ -21,7 +21,7 @@ const databases = [
 	{ engine: "redis", label: "Redis", icon: Layers },
 ] as const;
 
-export type RepoPaletteProps<M, Children> = {
+export type RepoPaletteProps<M, Children, Footer> = {
 	search: string;
 	repos: ReadonlyArray<Repo> | null;
 	connectUrl: string | null;
@@ -32,9 +32,14 @@ export type RepoPaletteProps<M, Children> = {
 	onPressRepo: (repo: string) => M;
 	onPressDatabase: (engine: DatabaseEngine) => M;
 	children: Children;
+	footer: Footer;
 };
 
-export function RepoPalette<M, Children extends View.Children<M>>(
+export function RepoPalette<
+	M,
+	Children extends View.Children<M>,
+	Footer extends View.Children<M>,
+>(
 	h: Html.H<M>,
 	{
 		search,
@@ -47,7 +52,8 @@ export function RepoPalette<M, Children extends View.Children<M>>(
 		onPressRepo,
 		onPressDatabase,
 		children,
-	}: RepoPaletteProps<M, Children>,
+		footer,
+	}: RepoPaletteProps<M, Children, Footer>,
 ) {
 	if (reading !== null) {
 		return h.section
@@ -144,6 +150,7 @@ export function RepoPalette<M, Children extends View.Children<M>>(
 							),
 					),
 				),
+				...footer,
 			),
 		);
 }

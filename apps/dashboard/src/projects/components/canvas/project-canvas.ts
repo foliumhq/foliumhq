@@ -18,6 +18,7 @@ import { MoveService } from "../../commands/move-service";
 import { RemoveImport } from "../../commands/remove-import";
 import { RestoreService } from "../../commands/restore-service";
 import { SetPlacement } from "../../commands/set-placement";
+import { getProjectHandle } from "../../get-project-handle";
 import { WatchDeletedServices } from "../../queries/watch-deleted-services";
 import { WatchProject } from "../../queries/watch-project";
 import { DeleteServiceDialog, ServiceDeletion } from "../delete-service-dialog";
@@ -32,6 +33,7 @@ import {
 	getScreen,
 	Screen,
 } from "./canvas-layout";
+import { CliRow } from "./cli-row";
 import { DeletedServices } from "./deleted-services";
 import { RepoPalette } from "./repo-palette";
 import { FlowRef, ServiceCanvas } from "./service-canvas";
@@ -385,11 +387,12 @@ const ProjectCanvasNoDeps = Html.component({
 				const servers = AsyncResult.isSuccess(h.queries.servers)
 					? h.queries.servers.value
 					: [];
-				const organization = AsyncResult.isSuccess(h.queries.session)
-					? h.queries.session.value.organizations.find(
-							({ id }) => id === project.organizationId,
-						)
-					: undefined;
+				const organizations = AsyncResult.isSuccess(h.queries.session)
+					? h.queries.session.value.organizations
+					: [];
+				const organization = organizations.find(
+					({ id }) => id === project.organizationId,
+				);
 				const reading = project.imports.find(
 					({ status }) => status === "reading",
 				);
@@ -474,6 +477,12 @@ const ProjectCanvasNoDeps = Html.component({
 													ProjectCanvasMessage.ClickedPurge({ service }),
 											}),
 										],
+										footer: [
+											CliRow(h, {
+												key: "cli",
+												props: { projectId: project.id },
+											}),
+										],
 									})
 								: ServiceCanvas(h, {
 										project,
@@ -516,6 +525,8 @@ const ProjectCanvasNoDeps = Html.component({
 								selectedServiceId: model.selectedServiceId,
 								isPreview,
 								organizationId: project.organizationId,
+								projectId: project.id,
+								projectHandle: getProjectHandle(project, organizations),
 								servers: loadedServers,
 							},
 							onEmit: {

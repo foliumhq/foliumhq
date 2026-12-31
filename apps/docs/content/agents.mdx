@@ -28,7 +28,7 @@ This installs `SKILL.md` into `~/.agents/skills/folium/SKILL.md` (and `~/.claude
 When stdout is not a terminal (or with `--json`):
 
 - Commands print single-line JSON and never prompt for input.
-- `folium logs` streams one JSON object per line (`{"phase","at","text"}`).
+- `folium logs` streams one JSON object per line (`{"phase","at","text"}`). If the deployment failed, the last line is `{"error"}`.
 - Errors exit with `1` and print `{"error":{"code","message","next"}}` to stderr. See [Error codes and API](/errors).
 
 Run `folium --help` for built-in agent hints, or `folium <command> --help` for exact flags.

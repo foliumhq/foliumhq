@@ -18,7 +18,8 @@ The CLI describes itself, so this file lists no flags. Run `folium --help`, and
 
 ## How it answers you
 
-- stdout is one line of JSON. `folium logs` prints one object per line.
+- stdout is one line of JSON. `folium logs` prints one object per line, and ends
+  with `{"error"}` if the deployment failed.
 - A failure exits with 1 and prints `{"error":{"code","message","next"}}` to
   stderr. `next` has the commands that help. Run one only if it fits the task.
 - Nothing asks questions, and nothing asks for confirmation either. Check with

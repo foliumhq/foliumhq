@@ -67,6 +67,9 @@ export const logs = Command.make(
 					output.print({ phase, at, text }, text),
 				),
 			);
+		const finished = yield* readNow(folium.Deployments({ serviceId }));
+		const error = finished.find(({ id }) => id === deploymentId)?.error;
+		if (error != null) yield* output.print({ error }, `Error: ${error}`);
 	}),
 ).pipe(
 	Command.withDescription(

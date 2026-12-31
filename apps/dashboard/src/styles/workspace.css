@@ -1118,6 +1118,40 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 	overflow: auto;
 	border-left: 1px solid var(--rule);
 }
+.deployment-failure {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 10px 20px;
+	padding: 10px 22px;
+	border-top: 1px solid var(--rule);
+}
+.deployment-failure p {
+	display: flex;
+	flex: 1 1 340px;
+	min-width: 0;
+	align-items: baseline;
+	gap: 11px;
+	margin: 0;
+	color: var(--foreground);
+	font-weight: 500;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.deployment-failure p i {
+	translate: 0 -2px;
+}
+.deployment-failure code {
+	flex: 0 1000 auto;
+	overflow: hidden;
+	font: 12px var(--font-mono);
+	letter-spacing: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.deployment-failure button {
+	min-width: 206px;
+}
 .log {
 	display: flex;
 	flex: 1;
@@ -1136,7 +1170,7 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 .log-gray {
 	color: #8d8d89;
 }
-:is(.log-red, .log-error p) {
+.log-red {
 	color: var(--destructive);
 }
 .log-yellow {
@@ -1150,9 +1184,6 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 }
 .log-purple {
 	color: #c3a9d9;
-}
-.log .log-error p {
-	white-space: normal;
 }
 .log-empty {
 	flex: 1;
@@ -1659,9 +1690,11 @@ button.dialog-row:disabled {
 	.deployment-summary,
 	.log,
 	.log-empty,
+	.deployment-failure,
 	.drawer-items {
 		padding-inline: 15px;
 	}
+	.deployment-failure code,
 	.environment,
 	.deployment-commit,
 	.drawer-row code {
@@ -1697,6 +1730,16 @@ button.dialog-row:disabled {
 	}
 	.phases li + li::before {
 		width: 14px;
+	}
+	.deployment-failure {
+		flex-direction: column;
+		align-items: stretch;
+	}
+	.deployment-failure p {
+		flex: none;
+	}
+	.deployment-failure button {
+		width: 100%;
 	}
 	.drawer-tabs button {
 		flex-shrink: 0;

@@ -17,6 +17,7 @@ import { Html } from "effect/ui/html";
 import { makeTabs } from "effect/ui/kit";
 import { ArrowUpRight, ChevronDown, GitCommitHorizontal } from "lucide";
 import { CancelDeployment } from "#deployments/commands/cancel-deployment";
+import { DeploymentFailure } from "#deployments/components/deployment-failure";
 import { Deployments } from "#deployments/components/deployments";
 import { Log } from "#deployments/components/log";
 import { WatchDeploymentLogs } from "#deployments/queries/watch-deployment-logs";
@@ -115,6 +116,8 @@ const ServiceDrawerNoDeps = Html.component({
 		selectedServiceId: Schema.NullOr(Schema.String),
 		isPreview: Schema.Boolean,
 		organizationId: Schema.String,
+		projectId: Schema.String,
+		projectHandle: Schema.String,
 		servers: Schema.NullOr(Schema.Array(Server)),
 	}),
 	model: Schema.Struct({
@@ -191,8 +194,15 @@ const ServiceDrawerNoDeps = Html.component({
 			$.evolve({ isRawEditor: (isRawEditor) => !isRawEditor }),
 	},
 	view: (h, model) => {
-		const { services, selectedServiceId, isPreview, organizationId, servers } =
-			h.props;
+		const {
+			services,
+			selectedServiceId,
+			isPreview,
+			organizationId,
+			projectId,
+			projectHandle,
+			servers,
+		} = h.props;
 		const isFolded = model.isFolded || isPreview;
 		const shown = getShown(services, selectedServiceId);
 		const fold = Button(h, {
@@ -349,6 +359,20 @@ const ServiceDrawerNoDeps = Html.component({
 												ServerPicker(h, {
 													key: "server-picker",
 													props: { organizationId },
+												}),
+										],
+										failure: [
+											selected.status === "failed" &&
+												DeploymentFailure(h, {
+													key: `failure-${selected.id}`,
+													props: {
+														projectId,
+														service: { id: shown.id, name: shown.name },
+														deployment: selected,
+														lines,
+														isLatest: selected.id === deployment.id,
+														projectHandle,
+													},
 												}),
 										],
 										onPressDeployment: (deploymentId) =>

@@ -154,6 +154,7 @@ const NewProjectPageNoDeps = Html.component({
 											start: { _tag: "Database", engine },
 										}),
 									children: [],
+									footer: [],
 								}),
 							),
 					);
