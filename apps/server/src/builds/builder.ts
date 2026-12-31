@@ -228,6 +228,65 @@ const make = Effect.gen(function* () {
 		}
 	});
 
+	const receive = Effect.fnUntraced(function* (
+		sandboxId: string,
+		{
+			imagePath,
+			imageUpload,
+		}: Pick<Finish<never, never>, "imagePath" | "imageUpload">,
+	) {
+		const hosted = yield* boat.hostPort({
+			sandboxId,
+			port: IMAGE_PORT,
+			localhost: true,
+		});
+		const token = new URL(hosted.url ?? "").searchParams.get("_token") ?? "";
+		const get = <A, E>(
+			path: string,
+			read: (
+				response: HttpClientResponse.HttpClientResponse,
+			) => Effect.Effect<A, E>,
+		) =>
+			HttpClientRequest.get(new URL(path, hosted.url)).pipe(
+				HttpClientRequest.setHeader("cookie", `_port_auth=${token}`),
+				http.execute,
+				Effect.filterOrFail(({ status }) => status === 200),
+				Effect.flatMap(read),
+				Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }),
+				Effect.mapError(
+					() => new BuildFailed({ message: "Couldn’t fetch the built image" }),
+				),
+			);
+		const isUploaded = yield* imageUpload.pipe(
+			Effect.timeout("30 seconds"),
+			Effect.flatMap(
+				Option.match({
+					onNone: () => Effect.succeed(false),
+					onSome: (links) =>
+						upload(sandboxId, links).pipe(
+							logDuration("Image uploaded"),
+							Effect.as(true),
+						),
+				}),
+			),
+			Effect.catch(({ message }) =>
+				Effect.logWarning("Couldn’t upload the image", message).pipe(
+					Effect.as(false),
+				),
+			),
+		);
+		if (!isUploaded) {
+			yield* get("/image.tar", ({ stream }) =>
+				Stream.run(stream, fs.sink(imagePath)),
+			).pipe(logDuration("Image downloaded"));
+		}
+		const exposed = yield* get("/ports", ({ text }) => text);
+		return exposed
+			.split("\n")
+			.filter((port) => port.endsWith("/tcp"))
+			.map((port) => Number.parseInt(port, 10));
+	});
+
 	const download = Effect.fnUntraced(function* <E, R>({
 		sandboxId,
 		processId,
@@ -239,6 +298,11 @@ const make = Effect.gen(function* () {
 		onOutput,
 	}: Finish<E, R>) {
 		let { stdoutOffset, stderrOffset } = offsets;
+		const now = yield* Clock.currentTimeMillis;
+		const left = Duration.subtract(
+			TIME_LIMIT,
+			Duration.millis(now - startedAt),
+		);
 		const { exitCode } = yield* Effect.gen(function* () {
 			const status = yield* boat
 				.getCommandStatus({
@@ -266,6 +330,10 @@ const make = Effect.gen(function* () {
 				until: ({ running, more }) => !running && more !== true,
 				schedule: Schedule.spaced("1 second"),
 			}),
+			Effect.timeoutOrElse({
+				duration: Duration.max(left, Duration.minutes(1)),
+				orElse: tookTooLong,
+			}),
 			logDuration("Image built"),
 		);
 		if (exitCode !== 0) {
@@ -278,55 +346,15 @@ const make = Effect.gen(function* () {
 		}
 
 		const builtAt = yield* Clock.currentTimeMillis;
-		const hosted = yield* boat.hostPort({
-			sandboxId,
-			port: IMAGE_PORT,
-			localhost: true,
-		});
-		const token = new URL(hosted.url ?? "").searchParams.get("_token") ?? "";
-		const get = <A, E>(
-			path: string,
-			read: (
-				response: HttpClientResponse.HttpClientResponse,
-			) => Effect.Effect<A, E>,
-		) =>
-			HttpClientRequest.get(new URL(path, hosted.url)).pipe(
-				HttpClientRequest.setHeader("cookie", `_port_auth=${token}`),
-				http.execute,
-				Effect.filterOrFail(({ status }) => status === 200),
-				Effect.flatMap(read),
-				Effect.retry({ times: 5, schedule: Schedule.spaced("1 second") }),
-				Effect.mapError(
-					() => new BuildFailed({ message: "Couldn’t fetch the built image" }),
-				),
-			);
-		const isUploaded = yield* imageUpload.pipe(
-			Effect.flatMap(
-				Option.match({
-					onNone: () => Effect.succeed(false),
-					onSome: (links) =>
-						upload(sandboxId, links).pipe(
-							logDuration("Image uploaded"),
-							Effect.as(true),
-						),
-				}),
-			),
-			Effect.catch(({ message }) =>
-				Effect.logWarning("Couldn’t upload the image", message).pipe(
-					Effect.as(false),
-				),
-			),
+		const ports = yield* receive(sandboxId, { imagePath, imageUpload }).pipe(
+			Effect.timeoutOrElse({
+				duration: "10 minutes",
+				orElse: () =>
+					new BuildFailed({
+						message: "Fetching the built image took over 10 minutes",
+					}),
+			}),
 		);
-		if (!isUploaded) {
-			yield* get("/image.tar", ({ stream }) =>
-				Stream.run(stream, fs.sink(imagePath)),
-			).pipe(logDuration("Image downloaded"));
-		}
-		const exposed = yield* get("/ports", ({ text }) => text);
-		const ports = exposed
-			.split("\n")
-			.filter((port) => port.endsWith("/tcp"))
-			.map((port) => Number.parseInt(port, 10));
 		return {
 			port: ports.length === 0 ? null : Math.min(...ports),
 			savesCache: savesCache && builtAt - startedAt > SLOW_BUILD_IN_MS,
@@ -336,16 +364,7 @@ const make = Effect.gen(function* () {
 	const finish = Effect.fn("Builder.finish")(function* <E, R>(
 		build: Finish<E, R>,
 	) {
-		const now = yield* Clock.currentTimeMillis;
-		const left = Duration.subtract(
-			TIME_LIMIT,
-			Duration.millis(now - build.startedAt),
-		);
 		return yield* download(build).pipe(
-			Effect.timeoutOrElse({
-				duration: Duration.max(left, Duration.minutes(1)),
-				orElse: tookTooLong,
-			}),
 			Effect.onExit((exit) =>
 				Exit.hasInterrupts(exit) ||
 				(Exit.isSuccess(exit) && exit.value.savesCache)
