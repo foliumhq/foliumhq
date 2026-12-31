@@ -1,4 +1,4 @@
-import type { Deployment, LogLine } from "@foliumhq/api/deployment";
+import type { Deployment, LogLine, Phase } from "@foliumhq/api/deployment";
 import {
 	getPhaseDuration,
 	getPhaseStatus,
@@ -38,6 +38,18 @@ function getWait(where: string | null, serverWait: ServerWait) {
 	return `${serverStatuses[serverWait.status]} ${serverWait.name}`;
 }
 
+function getWhere(
+	{ where }: Phase,
+	name: PhaseName,
+	status: ReturnType<typeof getStatus>,
+	serverWait: ServerWait,
+) {
+	if (name === "build") return null;
+	return status === "waiting" || status === "stuck"
+		? getWait(where, serverWait)
+		: where;
+}
+
 export function DeploymentLog<M, Picker extends View.Children<M>>(
 	h: Html.H<M>,
 	{ deployment, lines, serverWait, picker }: DeploymentLogProps<Picker>,
@@ -60,11 +72,7 @@ export function DeploymentLog<M, Picker extends View.Children<M>>(
 							.children(
 								h.i,
 								phaseLabels[name],
-								h.small(
-									status === "waiting" || status === "stuck"
-										? getWait(phase.where, serverWait)
-										: phase.where,
-								),
+								h.small(getWhere(phase, name, status, serverWait)),
 								status === "running" &&
 									phase.received !== undefined &&
 									PhaseProgress(h, phase.received),

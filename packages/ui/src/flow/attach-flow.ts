@@ -95,7 +95,9 @@ export class Flow {
 		const hasNewInteraction = args.interaction !== previous.interaction;
 		const isLocking = hasNewInteraction && args.interaction === "locked";
 		if (hasNewInteraction) this.listen();
-		if (isLocking || args.layout !== previous.layout) {
+		const hasNewCount = args.nodes.length !== previous.nodes.length;
+		const isOutgrown = this.isFollowingFit && hasNewCount;
+		if (isLocking || isOutgrown || args.layout !== previous.layout) {
 			this.fit(FIT_DURATION_IN_MS);
 		}
 	}
