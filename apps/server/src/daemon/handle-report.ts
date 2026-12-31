@@ -183,7 +183,7 @@ export const handleReport = Effect.fn("handleReport")(function* (
 			yield* placeWaiting(serverId);
 			continue;
 		}
-		if (report.step === "pulling") {
+		if (report.step !== "live") {
 			yield* publishFirstDeploy(serviceId, serverId);
 		}
 		if (report.step === "starting" && start.status === "pending") {
