@@ -8,14 +8,14 @@ import { projects, services } from "../db/project-tables";
 import { repeatEvery } from "../repeat-every";
 import { findAddresses } from "./find-addresses";
 import { findClaims } from "./find-claims";
-import { getTargets } from "./get-targets";
 import { hasProof } from "./has-proof";
 import { isServedBy } from "./is-served-by";
+import { getAccepted, getTarget, suggestedRelay } from "./relays";
 
 const findUnfinished = Effect.fn("findUnfinished")(function* () {
 	const db = yield* Reader;
 	return yield* db
-		.select()
+		.select({ domains, servers, projects, suggestedRelay })
 		.from(domains)
 		.innerJoin(servers, eq(servers.id, domains.serverId))
 		.innerJoin(services, eq(services.id, domains.serviceId))
@@ -56,15 +56,12 @@ const checkDns = Effect.fn("checkDns")(function* ({
 	domains: { id, name, serverId, isDirect, error },
 	servers: { address, closestRelay },
 	projects: { organizationId },
+	suggestedRelay,
 }: Unfinished) {
 	const live = yield* Live;
 	const relay = yield* RelayConfig;
-	const { target, accepted } = getTargets({
-		isDirect,
-		address,
-		closestRelay,
-		relay,
-	});
+	const target = getTarget({ isDirect, address, suggestedRelay, relay });
+	const accepted = getAccepted({ isDirect, address, closestRelay, relay });
 	const found = yield* findAddresses(name).pipe(
 		Effect.orElseSucceed((): ReadonlyArray<string> => []),
 	);

@@ -19,9 +19,8 @@ import { publicPorts } from "../db/port-tables";
 import { previews } from "../db/preview-tables";
 import { connections, type projects, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
-import { findClosestRelay } from "../domains/find-closest-relay";
 import { getRecords } from "../domains/get-records";
-import { getTargets } from "../domains/get-targets";
+import { findRelayFor, getTarget, suggestedRelay } from "../domains/relays";
 import { findReferenced, type StoredService } from "./resolve-variables";
 
 const findConnections = (
@@ -61,7 +60,7 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.select({
 			...getTableColumns(domains),
 			address: servers.address,
-			closestRelay: servers.closestRelay,
+			suggestedRelay,
 		})
 		.from(domains)
 		.innerJoin(services, eq(services.id, domains.serviceId))
@@ -88,7 +87,7 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.select({
 			serviceId: deployments.serviceId,
 			server: servers.status,
-			closestRelay: servers.closestRelay,
+			suggestedRelay,
 			internalPort: deployments.internalPort,
 		})
 		.from(deployments)
@@ -118,9 +117,9 @@ export const readProjects = Effect.fn("readProjects")(function* (
 					const copies = serving.filter(
 						({ serviceId }) => serviceId === service.id,
 					);
-					const closest = findClosestRelay(
+					const closest = findRelayFor(
 						relay,
-						copies[0]?.closestRelay ?? null,
+						copies[0]?.suggestedRelay ?? null,
 					);
 					const named = copies.find(
 						({ internalPort }) => internalPort !== null,
@@ -136,17 +135,17 @@ export const readProjects = Effect.fn("readProjects")(function* (
 						placement: { isAutomatic: isPlacementAutomatic, serverIds },
 						domains: addresses
 							.filter(({ serviceId }) => serviceId === service.id)
-							.map(({ address, closestRelay, ...domain }) => ({
+							.map(({ address, suggestedRelay, ...domain }) => ({
 								...domain,
 								dnsHost: null,
 								records: getRecords({
 									...domain,
-									target: getTargets({
+									target: getTarget({
 										...domain,
 										address,
-										closestRelay,
+										suggestedRelay,
 										relay,
-									}).target,
+									}),
 									isDirect: domain.isDirect || Option.isNone(relay),
 									organizationId: project.organizationId,
 								}),

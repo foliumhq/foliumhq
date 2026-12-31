@@ -98,20 +98,25 @@ impl Proxy {
         let is_used = |relay: &&Relay| !relay.domains.is_empty() || !relay.ports.is_empty();
         let relay = desired.relay.as_ref().filter(is_used);
         let addresses = relay.map(get_addresses).unwrap_or_default();
-        remove_existing(docker, RELAY).await?;
+        let wanted: Vec<(String, String)> = addresses
+            .into_iter()
+            .enumerate()
+            .map(|(index, address)| (get_relay_name(index, &address), address))
+            .collect();
         for name in list_relays(docker).await? {
-            let mut wanted = addresses.iter().map(|address| get_relay_name(address));
-            if !wanted.any(|wanted| wanted == name) {
+            if !wanted.iter().any(|(wanted, _)| *wanted == name) {
                 self.applied.remove(&name);
                 remove_existing(docker, &name).await?;
             }
         }
         let Some(relay) = relay else {
-            return Ok(());
+            self.applied.remove(RELAY);
+            return remove_existing(docker, RELAY).await;
         };
         let mut connected = Ok(());
-        for address in &addresses {
-            connected = connected.and(self.connect_relay(docker, desired, relay, address).await);
+        for (name, address) in wanted {
+            let connecting = self.connect_relay(docker, desired, relay, name, &address);
+            connected = connected.and(connecting.await);
         }
         connected
     }
@@ -121,9 +126,9 @@ impl Proxy {
         docker: &Docker,
         desired: &ProtocolDesired,
         relay: &Relay,
+        name: String,
         address: &str,
     ) -> Result<()> {
-        let name = get_relay_name(address);
         let mut config = json!({
             "serverAddr": address,
             "serverPort": 443,
@@ -212,13 +217,16 @@ impl Proxy {
     }
 }
 
-pub fn get_addresses(relay: &Relay) -> Vec<String> {
+fn get_addresses(relay: &Relay) -> Vec<String> {
     let addresses = relay.addresses.clone();
     addresses.unwrap_or_else(|| vec![relay.address.clone()])
 }
 
-fn get_relay_name(address: &str) -> String {
-    format!("{RELAY}-{address}")
+fn get_relay_name(index: usize, address: &str) -> String {
+    match index {
+        0 => RELAY.into(),
+        _ => format!("{RELAY}-{address}"),
+    }
 }
 
 async fn list_relays(docker: &Docker) -> Result<Vec<String>> {

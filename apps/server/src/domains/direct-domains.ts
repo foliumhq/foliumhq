@@ -9,8 +9,8 @@ import { repeatEvery } from "../repeat-every";
 import { findAddresses } from "./find-addresses";
 import { findContested } from "./find-contested";
 import { getProofName } from "./get-records";
-import { getTargets } from "./get-targets";
 import { hasProof } from "./has-proof";
+import { getAccepted } from "./relays";
 
 const findLive = Effect.fn("findLive")(function* () {
 	const db = yield* Reader;
@@ -58,7 +58,7 @@ const checkDirect = Effect.fn("checkDirect")(function* (domain: LiveDomain) {
 	const relay = yield* RelayConfig;
 	const found = yield* findAddresses(name);
 	const pointsTo = (isDirect: boolean) => {
-		const { accepted } = getTargets({ ...domain, isDirect, relay });
+		const accepted = getAccepted({ ...domain, isDirect, relay });
 		return found.length > 0 && found.every((other) => accepted.includes(other));
 	};
 	const wantsRelay = wasDirect && Option.isSome(relay) && pointsTo(false);

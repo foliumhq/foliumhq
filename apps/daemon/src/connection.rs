@@ -23,7 +23,7 @@ use crate::{
     folium::Folium,
     mesh,
     protocol::{ProtocolDesired, Report},
-    proxy::{Proxy, get_addresses},
+    proxy::Proxy,
 };
 
 fn get_load(system: &mut System) -> Report {
@@ -60,14 +60,31 @@ async fn measure(address: &str) -> Option<Duration> {
     fastest
 }
 
-async fn report_closest_relay(addresses: Vec<String>, reports: UnboundedSender<Report>) {
-    let measured = join_all(addresses.iter().map(|address| measure(address))).await;
-    let reached = measured.into_iter().zip(addresses);
-    let closest = reached
-        .filter_map(|(took, address)| Some((took?, address)))
-        .min();
-    if let Some((_, address)) = closest {
-        let _ = reports.send(Report::ClosestRelay { address });
+async fn report_closest_relay(
+    desired: watch::Receiver<ProtocolDesired>,
+    reports: UnboundedSender<Report>,
+) {
+    let mut every = interval(Duration::from_secs(600));
+    let mut reported = None;
+    loop {
+        every.tick().await;
+        let relay = desired.borrow().relay.clone();
+        let Some(addresses) = relay.and_then(|relay| relay.addresses) else {
+            continue;
+        };
+        let measured = join_all(addresses.iter().map(|address| measure(address))).await;
+        let reached = measured.into_iter().zip(addresses);
+        let closest = reached
+            .filter_map(|(took, address)| Some((took?, address)))
+            .min();
+        let closest = closest.map(|(_, address)| address);
+        if closest.is_none() || closest == reported {
+            continue;
+        }
+        if let Some(address) = closest.clone() {
+            let _ = reports.send(Report::ClosestRelay { address });
+        }
+        reported = closest;
     }
 }
 
@@ -135,9 +152,7 @@ pub async fn run(
                         latest.send_replace(desired.clone());
                     } else {
                         let (sender, receiver) = watch::channel(desired.clone());
-                        if let Some(relay) = &desired.relay {
-                            tasks.spawn(report_closest_relay(get_addresses(relay), reports.clone()));
-                        }
+                        tasks.spawn(report_closest_relay(receiver.clone(), reports.clone()));
                         tasks.spawn(containers::keep_restored(docker.clone(), folium.clone(), receiver.clone()));
                         tasks.spawn(containers::keep_applied(docker.clone(), proxy.clone(), receiver, reports.clone()));
                         latest = Some(sender);
