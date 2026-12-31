@@ -1,20 +1,21 @@
 import type { ServiceKind } from "@foliumhq/api/project";
-import { Schema } from "effect";
 import type { App } from "./app";
+import { type Package, readPackages } from "./packages";
+import { findManager, planMember } from "./plan-member";
 
-const Names = Schema.Record(Schema.String, Schema.String);
+export type RepoFiles = {
+	readonly repo: string;
+	readonly folder: string | null;
+	readonly files: ReadonlyArray<string>;
+	readonly texts: ReadonlyArray<{
+		readonly path: string;
+		readonly text: string;
+	}>;
+};
 
-export const PackageJson = Schema.Struct({
-	name: Schema.optional(Schema.String),
-	packageManager: Schema.optional(Schema.String),
-	scripts: Schema.optional(Names),
-	dependencies: Schema.optional(Names),
-	devDependencies: Schema.optional(Names),
-});
-
-export type Package = {
+export type ChosenApp = {
 	readonly directory: string;
-	readonly json: typeof PackageJson.Type;
+	readonly packages: ReadonlyArray<string>;
 };
 
 const frameworks: ReadonlyArray<{
@@ -39,128 +40,202 @@ const frameworks: ReadonlyArray<{
 	{ dependency: "effect", label: "Effect", kind: "api" },
 ];
 
-const runScript = {
-	bun: (name: string, script: string) => `bun run --filter ${name} ${script}`,
-	pnpm: (name: string, script: string) => `pnpm --filter ${name} run ${script}`,
-	yarn: (name: string, script: string) =>
-		`yarn workspace ${name} run ${script}`,
-	npm: (name: string, script: string) =>
-		`npm run ${script} --workspace=${name}`,
-};
-type PackageManager = keyof typeof runScript;
-
-const lockfiles: Record<string, PackageManager> = {
-	"bun.lock": "bun",
-	"bun.lockb": "bun",
-	"pnpm-lock.yaml": "pnpm",
-	"yarn.lock": "yarn",
-};
-
-const getServerCommand = (
-	folder: string,
-	installed: Record<string, string>,
-	isBun: boolean,
-) => {
-	const runtime = isBun ? "bun" : "node";
-	const hasTanStack = installed["@tanstack/react-start"] !== undefined;
-	if (installed.nuxt || (hasTanStack && installed.nitro)) {
-		return `${runtime} ${folder}/.output/server/index.mjs`;
-	}
-	if (hasTanStack) {
-		const runPackage = isBun ? "bunx" : "npx -y";
-		return `cd ${folder} && ${runPackage} srvx --prod -s ../client dist/server/server.js`;
-	}
-	if (
-		installed["@sveltejs/adapter-auto"] ||
-		installed["@sveltejs/adapter-node"]
-	) {
-		return `${runtime} ${folder}/build/index.js`;
-	}
-	if (installed["@astrojs/node"]) {
-		return `HOST=0.0.0.0 ${runtime} ${folder}/dist/server/entry.mjs`;
-	}
-	return null;
-};
-
-const getStaticOutput = (
-	installed: Record<string, string>,
-	buildScript = "",
-) => {
-	if (installed["@sveltejs/adapter-static"]) return "build";
-	if (/\bnux[it] generate/.test(buildScript)) return ".output/public";
-	return null;
-};
+const languages: ReadonlyArray<readonly [string, string]> = [
+	["composer.json", "PHP"],
+	["go.mod", "Go"],
+	["pom.xml", "Java"],
+	["build.gradle", "Java"],
+	["Cargo.toml", "Rust"],
+	["Gemfile", "Ruby"],
+	["mix.exs", "Elixir"],
+	["pyproject.toml", "Python"],
+	["requirements.txt", "Python"],
+];
 
 const getLastPart = (path: string) => path.split("/").at(-1) ?? path;
 
-export const findApps = (
-	repo: string,
+const getFolder = (path: string) => path.split("/").slice(0, -1).join("/");
+
+const joinPath = (folder: string, name: string) =>
+	folder === "" ? name : `${folder}/${name}`;
+
+const isExample = (path: string) =>
+	/(^|\/)(examples?|tests?|e2e|fixtures|scripts|node_modules)\//.test(path);
+
+const findFramework = ({ json }: Package) => {
+	const installed = { ...json.devDependencies, ...json.dependencies };
+	return frameworks.find(({ dependency }) => installed[dependency]);
+};
+
+const isRunnable = (app: Package) => {
+	const { start, build } = app.json.scripts ?? {};
+	return (
+		start !== undefined ||
+		(build !== undefined && findFramework(app)?.kind === "site")
+	);
+};
+
+const runsOtherPackages = (
+	{ json }: Package,
+	packages: ReadonlyArray<Package>,
+) => {
+	const { start, build = "" } = json.scripts ?? {};
+	const script = start ?? build;
+	if (
+		/\b(turbo|nx|lerna|moon|concurrently|workspaces?|recursive)\b|--filter|\bpnpm -r /.test(
+			script,
+		)
+	) {
+		return true;
+	}
+	const targets = new Set(
+		[
+			...script.matchAll(
+				/(?:\bcd|--cwd|--prefix| -[CFw])[ =]["']?(?:\.\/)?([^\s"']+)/g,
+			),
+		].map(([, target = ""]) => target.replace(/\/$/, "")),
+	);
+	return packages.some(
+		({ directory, json: { name = "" } }) =>
+			directory !== "" && (targets.has(directory) || targets.has(name)),
+	);
+};
+
+const holdsNoApp = (path: string) =>
+	/(^|\/)(\.[^/]+|docker|deploy|build|infra|packaging)\//.test(path);
+
+const MAX_APPS = 50;
+const MAX_CONFIG_LENGTH = 20_000;
+
+const guessDirectories = (
 	files: ReadonlyArray<string>,
 	packages: ReadonlyArray<Package>,
-	folder: string | null,
+): ReadonlyArray<string> => {
+	const nearby = files.filter(
+		(file) => /^([^/]+\/){0,3}[^/]+$/.test(file) && !isExample(file),
+	);
+	const inJavaScript = packages
+		.filter((app) => !isExample(`${app.directory}/`) && isRunnable(app))
+		.filter(
+			(app) => app.members.length === 0 || !runsOtherPackages(app, packages),
+		)
+		.map(({ directory }) => directory);
+	const isWorkspace = packages.some(
+		({ directory, members }) => directory === "" && members.length > 0,
+	);
+	const languageOf = new Map(
+		languages.flatMap(([name, language]) =>
+			nearby
+				.filter((file) => name === getLastPart(file))
+				.map((file) => [getFolder(file), language] as const),
+		),
+	);
+	const manifests = [...languageOf]
+		.map(([directory, language]) => ({ directory, language }))
+		.toSorted((a, b) => a.directory.length - b.directory.length)
+		.slice(0, MAX_APPS);
+	const inOtherLanguages = manifests
+		.filter(
+			({ directory, language }) =>
+				directory !== "" ||
+				!isWorkspace ||
+				!manifests.some(
+					(other) => other.directory !== "" && other.language === language,
+				),
+		)
+		.map(({ directory }) => directory)
+		.filter(
+			(directory, _, all) =>
+				directory === "" ||
+				!all.some((other) => other === "" || directory.startsWith(`${other}/`)),
+		);
+
+	const found = new Set([...inJavaScript, ...inOtherLanguages]);
+	if (found.has("")) {
+		const others = [...found].filter((directory) => directory !== "");
+		return ["", ...others].slice(0, MAX_APPS);
+	}
+	const inDockerfiles = nearby
+		.filter((file) => getLastPart(file) === "Dockerfile" && !holdsNoApp(file))
+		.map(getFolder);
+	const all = new Set([...found, ...inDockerfiles]);
+	return all.size === 0 ? [""] : [...all].slice(0, MAX_APPS);
+};
+
+export const findApps = (
+	{ repo, folder, files, texts }: RepoFiles,
+	chosen: ReadonlyArray<ChosenApp> = [],
 ): ReadonlyArray<App> => {
 	const repoName = getLastPart(repo).toLowerCase();
-	const wholeRepo = {
-		name: repoName,
-		kind: "api",
-		directory: "",
-		plan: { buildCommand: null, startCommand: null, outputDirectory: null },
-	} as const;
-	if (folder === null && files.includes("Dockerfile")) {
-		return [{ ...wholeRepo, summary: "Dockerfile" }];
-	}
-	if (folder === null && packages.length === 0) {
-		return [{ ...wholeRepo, summary: "Detected when it builds" }];
-	}
+	const packages = readPackages(texts);
 
-	const lockfile = files.find((file) => file in lockfiles) ?? "";
-	const manager = lockfiles[lockfile] ?? "npm";
-	const runtime = manager === "bun" ? "Bun" : "Node";
+	const findNextExport = (directory: string) => {
+		const config = texts
+			.find(({ path }) => path.startsWith(joinPath(directory, "next.config.")))
+			?.text.slice(0, MAX_CONFIG_LENGTH)
+			.replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, "");
+		if (!config || !/output\s*:\s*["']export["']/.test(config)) return null;
+		const [, folder = ".next"] =
+			/distDir\s*:\s*["'](.+?)["']/.exec(config) ?? [];
+		return folder === ".next" ? "out" : folder;
+	};
 
-	const apps = packages.flatMap(({ directory, json }): ReadonlyArray<App> => {
-		const { name = "", scripts = {} } = json;
-		const installed = { ...json.devDependencies, ...json.dependencies };
-		const framework = frameworks.find(
-			({ dependency }) => installed[dependency],
+	const planApp = (directory: string): App => {
+		const app = packages.find((json) => json.directory === directory);
+		const workspace = app?.workspace;
+		const framework = app && findFramework(app);
+		const manager = app && findManager(files, workspace ?? app);
+		const language = languages.find(([name]) =>
+			files.includes(joinPath(directory, name)),
 		);
-		const hasStart = scripts.start !== undefined;
-		const isBuiltSite = framework?.kind === "site" && scripts.build;
-		if (!hasStart && !isBuiltSite) return [];
-
-		const isRoot = directory === "";
-		const folder = isRoot ? "." : directory;
-		const run = (script: string) =>
-			isRoot || scripts[script] === undefined
-				? null
-				: runScript[manager](name, script);
-		const staticOutput = getStaticOutput(installed, scripts.build);
-		const serverCommand =
-			hasStart || staticOutput !== null
-				? null
-				: getServerCommand(folder, installed, manager === "bun");
-		const isStatic = !hasStart && serverCommand === null;
-		const build = run("build");
-		const usesAdapterAuto = installed["@sveltejs/adapter-auto"] !== undefined;
-		const app: App = {
+		const label = framework?.label ?? "JavaScript";
+		const summary =
+			language?.[1] ??
+			(app === undefined
+				? "Detected when it builds"
+				: `${label} on ${manager === "bun" ? "Bun" : "Node"}`);
+		const isDockerfile =
+			workspace === undefined &&
+			files.includes(joinPath(directory, "Dockerfile"));
+		return {
 			name: getLastPart(directory) || repoName,
 			kind: framework?.kind ?? "api",
 			directory,
-			summary: `${framework?.label ?? "JavaScript"} on ${runtime}`,
-			plan: {
-				buildCommand:
-					build !== null && usesAdapterAuto
-						? `GCP_BUILDPACKS=1 ${build}`
-						: build,
-				startCommand: run("start") ?? serverCommand,
-				outputDirectory: isStatic
-					? [directory, staticOutput ?? "dist"].filter(Boolean).join("/")
-					: null,
-			},
+			summary: isDockerfile ? "Dockerfile" : summary,
+			plan:
+				app !== undefined && workspace !== undefined && manager !== undefined
+					? planMember(app, workspace, {
+							manager,
+							siblings: packages.filter(
+								(other) => other.workspace === workspace,
+							),
+							isSite: framework?.kind === "site",
+							exportFolder: findNextExport(directory),
+						})
+					: {
+							directory,
+							buildCommand: null,
+							startCommand: null,
+							outputDirectory: null,
+						},
 		};
-		return [app];
-	});
-	const members = apps.filter(({ directory }) => directory !== "");
-	const found = members.length === 0 ? apps : members;
+	};
+
+	if (folder !== null) {
+		const exists = files.some((file) => file.startsWith(`${folder}/`));
+		return exists ? [planApp(folder)] : [];
+	}
+	if (files.includes("Dockerfile")) {
+		return [{ ...planApp(""), kind: "api" }];
+	}
+
+	const found =
+		chosen.length === 0
+			? guessDirectories(files, packages).map(planApp)
+			: chosen.map(({ directory, packages }) => {
+					const app = planApp(directory);
+					return { ...app, plan: { ...app.plan, packages } };
+				});
 	if (found.length < 2) return found;
 
 	return found.map((app) => {

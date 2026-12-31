@@ -7,9 +7,11 @@ description: Framework auto-detection, monorepos, Dockerfiles, ports, and health
 
 When you deploy a repo, Folium checks in this order:
 
-1. **Root `Dockerfile`**: creates one `api` service and builds your `Dockerfile`.
-2. **`package.json` apps**: scans up to 50 `package.json` files up to 3 folders deep (skipping `node_modules`).
-3. **Other languages**: creates one `api` service and auto-detects the runtime at build time.
+1. **Root `Dockerfile`**: creates one service and builds your `Dockerfile`.
+2. **Apps in the repo**: finds the root app and the apps in folders up to 3 deep, in any language or with their own `Dockerfile`. Examples, tests and scripts are skipped.
+3. **Nothing found**: creates one service for the whole repo and detects the rest when it builds.
+
+On hosted Folium, a repo with more than one candidate is read by Claude Haiku once, when you add it, to pick the apps worth deploying. It sees file names, the README and files like `package.json`, never your variables. The model's provider doesn't train on them, and may keep them only to check for abuse. If it can't answer, the rules above decide.
 
 ## JavaScript and TypeScript
 
@@ -29,16 +31,13 @@ Detected frameworks:
 
 A package is deployed if it has a `start` script, or is a `site` framework with a `build` script. Shared libraries without those scripts are skipped.
 
-For a `site` with no `start` script:
+For a `site` with no `start` script, Folium runs the server the framework generates, or serves its output folder as static files.
 
-- Nuxt, SvelteKit, TanStack Start, and Astro (`@astrojs/node`) run their generated server.
-- Everything else is served as static files from `<folder>/dist` (`build` for SvelteKit `adapter-static`, `.output/public` for `nuxt generate`).
-
-If detection guesses wrong, override the [start command](#start-command-and-health-check).
+If detection guesses wrong, override the [start command](#start-command-and-health-check) or set [Railpack's variables](#build-settings) on the service.
 
 ## Monorepos and subfolders
 
-When a repo has apps in subfolders, Folium skips the root `package.json` and creates one service per app.
+A JavaScript workspace gets one service per app, and each builds from the workspace root with the packages it depends on. Any other folder builds on its own, with its own lockfile and `Dockerfile`.
 
 To deploy a single folder (even if the repo has a root `Dockerfile`), pass its folder URL:
 
@@ -51,6 +50,18 @@ folium deploy https://github.com/acme/shop/tree/main/apps/web
 Builds run in an isolated environment with your service's environment variables and a 15-minute timeout. Private repos use a short-lived read-only token that is revoked right after cloning.
 
 See [Variables in builds](/variables#variables-in-builds) for passing build secrets to a `Dockerfile`.
+
+## Build settings
+
+Folium builds with [Railpack](https://railpack.com), using [our fork](https://github.com/foliumhq/railpack) of its planner. Change what it does with a `railpack.json` in the app's folder, or with [variables](/variables) on the service:
+
+| Variable                      | Use it to                                                      |
+| ----------------------------- | -------------------------------------------------------------- |
+| `RAILPACK_PACKAGES`           | Install more tools for the build, like `bun` in a Rust project |
+| `RAILPACK_BUILD_APT_PACKAGES` | Install system packages for the build                          |
+| `RAILPACK_BUILD_CMD`          | Change the build command                                       |
+| `RAILPACK_SPA_OUTPUT_DIR`     | Serve another folder as a static site                          |
+| `RAILPACK_PRUNE_DEPS`         | Set to `1` to leave dev dependencies out of a smaller image    |
 
 ## Build cache
 

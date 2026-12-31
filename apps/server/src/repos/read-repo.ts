@@ -7,6 +7,8 @@ import { connections, services } from "../db/project-tables";
 import { startDeployment } from "../deployments/start-deployment";
 import { getFreeName } from "../projects/get-free-name";
 import { App } from "./app";
+import { chooseApps } from "./choose-apps";
+import { findApps } from "./find-apps";
 import { GitHub, RepoUnreadable } from "./github";
 
 const PORT = 3000;
@@ -42,12 +44,13 @@ export const ReadRepoLive = readRepo.toLayer({
 					new RepoUnreadable({ message: "GitHub took too long to answer" }),
 			}),
 		);
-		if (found.apps.length === 0) {
+		const apps = findApps(found, yield* chooseApps(found));
+		if (apps.length === 0) {
 			return yield* new RepoUnreadable({
 				message: `Couldn’t find an app to run in ${tree ?? found.repo}`,
 			});
 		}
-		return found;
+		return { ...found, apps };
 	}),
 	onSuccess: Effect.fn("ReadRepo.onSuccess")(function* (
 		{ importId, projectId, repo: askedRepo, userId },

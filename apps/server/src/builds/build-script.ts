@@ -7,10 +7,11 @@ export const buildScript = `
 set -Eeuo pipefail
 trap 'echo "Failed: $BASH_COMMAND"' ERR
 version=v0.46.2
-archive=railpack-$version-x86_64-unknown-linux-musl.tar.gz
+release=$version-folium.1
+archive=railpack-$release-x86_64-unknown-linux-musl.tar.gz
 cd /tmp
-curl -fsSLO "https://github.com/railwayapp/railpack/releases/download/$version/$archive"
-echo "95342c705a29a0bed31108d03726dbdfb9d4e128464926e13430ce2cf3ebca6c  $archive" | sha256sum -c --quiet -
+curl -fsSLO "https://github.com/foliumhq/railpack/releases/download/$release/$archive"
+echo "6c325e9613579e337fbf45d07dafaf23bafff485a1800a2e5fd49393d2bf61f5  $archive" | sha256sum -c --quiet -
 mkdir ~/bin ~/image
 tar xzf "$archive" -C ~/bin railpack
 
@@ -26,6 +27,11 @@ fi
 unset CLONE_TOKEN
 git checkout -q FETCH_HEAD
 echo "Cloned $REPO at \${SHA:0:7}"
+if [ ! -d "./$DIRECTORY" ]; then
+	echo "Failed: there’s no $DIRECTORY folder in this commit"
+	exit 1
+fi
+cd "./$DIRECTORY"
 
 unpack_cache() {
 	mkdir ~/cache
@@ -52,9 +58,14 @@ fi
 unset CACHE_DOWNLOADS
 
 build() {
-	docker buildx build --progress plain "$@" \\
+	if docker buildx build --progress plain "$@" \\
 		--output "type=docker,name=$TAG,dest=$HOME/image/image.tar,compression=gzip,compression-level=1" . 2>&1 |
-		sed -uE 's/^#[0-9]+ ([0-9.]+ )?//; /^$/d'
+		sed -uE 's/^#[0-9]+ ([0-9.]+ )?//; /^$/d' | tee /tmp/build.log; then
+		return
+	fi
+	reason=$(sed -nE 's|^ERROR: failed to build:.*process "((/bin/)?sh -c )?(.*)" did not complete successfully: exit code: ([0-9]+).*|\\3 exited with code \\4|p' /tmp/build.log)
+	echo "Failed: \${reason:-the image didn’t build}"
+	exit 1
 }
 plan=()
 secrets=()
@@ -78,6 +89,8 @@ if [ -f Dockerfile ] && [ -z "$BUILD_COMMAND$START_COMMAND" ]; then
 	build --secret "id=env,src=$env_file" "\${secrets[@]}" "\${public[@]}"
 else
 	add() {
+		local given=VARIABLE_$1
+		if [ -n "\${!given+set}" ]; then return; fi
 		export "$1=$2"
 		plan+=(--env "$1=$2")
 		secrets+=(--secret "id=$1,env=$1")
@@ -88,13 +101,26 @@ else
 	elif [ -n "$OUTPUT_DIRECTORY" ]; then
 		add RAILPACK_SPA_OUTPUT_DIR "$OUTPUT_DIRECTORY"
 	fi
-	if [ -f package.json ]; then add RAILPACK_PRUNE_DEPS 1; fi
 	if [ -n "$BUILD_COMMAND" ]; then plan+=(--build-cmd "$BUILD_COMMAND"); fi
 	if [ -n "$START_COMMAND" ]; then plan+=(--start-cmd "$START_COMMAND"); fi
-	if ! ~/bin/railpack prepare . --plan-out /tmp/plan.json "\${plan[@]}" >/tmp/plan.log 2>&1; then
-		cat /tmp/plan.log
-		exit 1
+	if [ -n "$BUILD_COMMAND" ] && [ -f package.json ] && [ ! -f railpack.json ]; then
+		echo '{"provider":"node"}' >railpack.json
 	fi
+	prepare() {
+		if ~/bin/railpack prepare . --error-missing-start --plan-out /tmp/plan.json --info-out /tmp/info.json "\${plan[@]}" >/tmp/plan.log 2>&1; then
+			return
+		fi
+		cat /tmp/plan.log
+		echo "Failed: $(sed -nE 's/^ *✖ *//p' /tmp/plan.log | head -1)"
+		exit 1
+	}
+	prepare
+	missing=$(jq -r --arg packages "$PACKAGES" '($packages | split(" ")) - (.resolvedPackages // {} | keys) | join(" ")' /tmp/info.json)
+	if [ -n "$missing" ]; then
+		add RAILPACK_PACKAGES "$missing"
+		prepare
+	fi
+	sed -nE 's/^ *↳ *//p' /tmp/plan.log
 	build --build-arg "BUILDKIT_SYNTAX=ghcr.io/railwayapp/railpack-frontend:$version" \\
 		--file /tmp/plan.json "\${secrets[@]}"
 fi

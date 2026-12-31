@@ -29,6 +29,7 @@ const Client = Layer.succeed(GitHubClient, {
 				? { sha: "abc", commit: { message: "Secret plans" } }
 				: privateRepo,
 		),
+	getText: () => Effect.succeed(""),
 	getUserToken: () => Effect.succeedNone,
 	getRepoToken: () => Effect.succeedSome(Redacted.make("app")),
 	canRead: (userId) => Effect.succeed(userId === "ana"),

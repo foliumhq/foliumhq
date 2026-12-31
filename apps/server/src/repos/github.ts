@@ -16,7 +16,6 @@ import {
 	noneIfRefused,
 	type Token,
 } from "../github/github-client";
-import { findApps, PackageJson } from "./find-apps";
 
 export class RepoUnreadable extends Data.TaggedError("RepoUnreadable")<{
 	readonly message: string;
@@ -51,14 +50,30 @@ const Commit = Schema.Struct({
 
 const Tree = Schema.Struct({
 	tree: Schema.Array(
-		Schema.Struct({ path: Schema.String, type: Schema.String }),
+		Schema.Struct({
+			path: Schema.String,
+			type: Schema.String,
+			size: Schema.optional(Schema.Int),
+		}),
 	),
 });
 
-const MAX_PACKAGES = 50;
+const MAX_DESCRIBING_FILES = 100;
+const MAX_DESCRIBING_BYTES = 200_000;
 
-const isPackageJson = (path: string) =>
-	/^([^/]+\/){0,3}package\.json$/.test(path) && !path.includes("node_modules");
+const describesApps = (path: string) =>
+	!path.includes("node_modules") &&
+	(/^readme\.md$/i.test(path) ||
+		/(^|\/)(package\.json|pnpm-workspace\.yaml|next\.config\.(js|mjs|ts)|Cargo\.toml|build\.rs|go\.mod|pyproject\.toml|requirements\.txt|Gemfile|mix\.exs|composer\.json|pom\.xml|Procfile|Makefile)$/.test(
+			path,
+		));
+
+const getFolder = (path: string) => path.split("/").slice(0, -1).join("/");
+
+const isAbove = (path: string, folder: string) =>
+	getFolder(path) === "" || `${folder}/`.startsWith(`${getFolder(path)}/`);
+
+const getDepth = (path: string) => path.split("/").length;
 
 const cannotOpen = (repo: string) =>
 	new RepoUnreadable({
@@ -234,20 +249,36 @@ const make = Effect.gen(function* () {
 			const files = entries
 				.filter(({ type }) => type === "blob")
 				.map(({ path }) => path);
-			const manifests =
-				folder === ""
-					? files.filter(isPackageJson).slice(0, MAX_PACKAGES)
-					: files.filter((path) => path === `${folder}/package.json`);
-			const packages = yield* Effect.forEach(
-				manifests,
-				Effect.fnUntraced(function* (path) {
-					const json = yield* client.get(
-						`https://raw.githubusercontent.com/${row.full_name}/${commit.sha}/${path}`,
-						PackageJson,
-						row.private ? token : Option.none(),
-					);
-					return { directory: path.replace(/\/?package\.json$/, ""), json };
-				}),
+			const isDockerfile = folder === "" && files.includes("Dockerfile");
+			const describing = entries
+				.filter(
+					({ type, size = 0 }) =>
+						type === "blob" && size <= MAX_DESCRIBING_BYTES,
+				)
+				.map(({ path }) => path)
+				.filter((path) => !isDockerfile && describesApps(path))
+				.toSorted((a, b) => getDepth(a) - getDepth(b));
+			const read = [
+				...describing.filter((path) => isAbove(path, folder)),
+				...describing.filter(
+					(path) => !isAbove(path, folder) && getDepth(path) <= 4,
+				),
+			].slice(0, MAX_DESCRIBING_FILES);
+			const texts = yield* Effect.forEach(
+				read,
+				(path) =>
+					client
+						.getText(
+							`https://raw.githubusercontent.com/${row.full_name}/${commit.sha}/${path}`,
+							row.private ? token : Option.none(),
+						)
+						.pipe(
+							noneIfMissing,
+							Effect.retry({ times: 2 }),
+							Effect.map((text) =>
+								Option.toArray(text).map((text) => ({ path, text })),
+							),
+						),
 				{ concurrency: 8 },
 			);
 			return {
@@ -255,7 +286,9 @@ const make = Effect.gen(function* () {
 				repoId: row.id,
 				branch: commit.branch,
 				commit,
-				apps: findApps(row.full_name, files, packages, folder || null),
+				folder: folder || null,
+				files,
+				texts: texts.flat(),
 			};
 		}).pipe(explainAs(`Couldn’t read ${row.full_name}`));
 	});
