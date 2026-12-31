@@ -35,7 +35,7 @@ Environment variables for the [self-hosted Folium](/self-hosting) Docker image.
 
 ## Build cache
 
-Give Folium a private S3-compatible bucket, like Cloudflare R2, to keep each service's [build cache](/builds#build-cache). Without the first four, every build starts from scratch.
+Give Folium a private S3-compatible bucket, like Cloudflare R2, to keep each service's [build cache](/builds#build-cache) and send built images to your servers faster. Without the first four, every build starts from scratch and images go through Folium.
 
 | Variable                        | Description                                                                                                                   |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |

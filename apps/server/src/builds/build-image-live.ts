@@ -1,7 +1,7 @@
 import { CurrentUser } from "@foliumhq/api/auth";
 import * as Action from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { Effect, FileSystem, Scope } from "effect";
 import { Activity } from "effect/workflow";
 import { ServerConfig } from "../config";
@@ -22,6 +22,7 @@ import {
 	RunningBuild,
 } from "./builder";
 import { getImagePath, getImageTag } from "./get-image";
+import { ImageBucket } from "./image-bucket";
 import { saveCache } from "./save-cache";
 
 const findBuilding = Effect.fn("findBuilding")(function* (id: string) {
@@ -94,6 +95,7 @@ export const BuildImageLive = buildImage.toLayer({
 		const gitHub = yield* GitHub;
 		const builder = yield* Builder;
 		const buildCache = yield* BuildCache;
+		const imageBucket = yield* ImageBucket;
 		const fs = yield* FileSystem.FileSystem;
 		const { imagesPath } = yield* ServerConfig;
 		const scope = yield* Effect.scope;
@@ -170,6 +172,7 @@ export const BuildImageLive = buildImage.toLayer({
 				savesCache: buildCache.isEnabled,
 				offsets: yield* live.read(findOffsets(deploymentId, sandboxId)),
 				imagePath: getImagePath(imagesPath, deploymentId),
+				imageUpload: imageBucket.startUpload(deploymentId),
 				onOutput: (output, offsets) =>
 					live.mutation(saveOutput(deploymentId, sandboxId, output, offsets)),
 			});
@@ -251,5 +254,31 @@ export const ImageCleanup = repeatEvery(
 			ids.filter((id) => !running.includes(id)),
 			(id) => fs.remove(getImagePath(imagesPath, id)),
 		);
+	}),
+);
+
+const findFinishedIds = Effect.fn("findFinishedIds")(function* (
+	ids: ReadonlyArray<string>,
+) {
+	const db = yield* Reader;
+	const rows = yield* db
+		.select({ id: deployments.id })
+		.from(deployments)
+		.where(
+			and(inArray(deployments.id, [...ids]), ne(deployments.status, "running")),
+		);
+	return rows.map(({ id }) => id);
+});
+
+export const ImageBucketCleanup = repeatEvery(
+	"1 minute",
+	"ImageBucketCleanup",
+	Effect.gen(function* () {
+		const live = yield* Live;
+		const imageBucket = yield* ImageBucket;
+		const ids = yield* imageBucket.findIds();
+		if (ids.length === 0) return;
+		const finished = yield* live.read(findFinishedIds(ids));
+		yield* Effect.forEach(finished, imageBucket.remove);
 	}),
 );

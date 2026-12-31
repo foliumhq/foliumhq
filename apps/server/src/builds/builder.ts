@@ -26,6 +26,7 @@ import { ServerConfig } from "../config";
 import type { BuildPlan } from "../repos/app";
 import { buildScript, IMAGE_PORT } from "./build-script";
 import { saveCacheScript } from "./save-cache-script";
+import { uploadImageScript } from "./upload-image-script";
 
 export class BuildFailed extends Data.TaggedError("BuildFailed")<{
 	readonly message: string;
@@ -65,6 +66,10 @@ type Build = {
 type Finish<E, R> = RunningBuild & {
 	readonly offsets: Offsets;
 	readonly imagePath: string;
+	readonly imageUpload: Effect.Effect<
+		Option.Option<Record<string, string>>,
+		Cause.UnknownError | Schema.SchemaError
+	>;
 	readonly savesCache: boolean;
 	readonly onOutput: (
 		text: string,
@@ -201,12 +206,35 @@ const make = Effect.gen(function* () {
 		);
 	}, Effect.provideContext(context));
 
+	const waitForExit = (sandboxId: string, processId: number) =>
+		boat.getCommandStatus({ sandboxId, processId }).pipe(
+			Effect.repeat({
+				until: ({ running }) => !running,
+				schedule: Schedule.spaced("1 second"),
+			}),
+			Effect.timeout("5 minutes"),
+		);
+
+	const upload = Effect.fnUntraced(function* (
+		sandboxId: string,
+		links: Record<string, string>,
+	) {
+		const processId = yield* run(sandboxId, uploadImageScript, links);
+		const { exitCode } = yield* waitForExit(sandboxId, processId);
+		if (exitCode !== 0) {
+			return yield* new BuildFailed({
+				message: `Uploading exited with code ${exitCode}`,
+			});
+		}
+	});
+
 	const download = Effect.fnUntraced(function* <E, R>({
 		sandboxId,
 		processId,
 		startedAt,
 		offsets,
 		imagePath,
+		imageUpload,
 		savesCache,
 		onOutput,
 	}: Finish<E, R>) {
@@ -272,9 +300,28 @@ const make = Effect.gen(function* () {
 					() => new BuildFailed({ message: "Couldn’t fetch the built image" }),
 				),
 			);
-		yield* get("/image.tar", ({ stream }) =>
-			Stream.run(stream, fs.sink(imagePath)),
-		).pipe(logDuration("Image downloaded"));
+		const isUploaded = yield* imageUpload.pipe(
+			Effect.flatMap(
+				Option.match({
+					onNone: () => Effect.succeed(false),
+					onSome: (links) =>
+						upload(sandboxId, links).pipe(
+							logDuration("Image uploaded"),
+							Effect.as(true),
+						),
+				}),
+			),
+			Effect.catch(({ message }) =>
+				Effect.logWarning("Couldn’t upload the image", message).pipe(
+					Effect.as(false),
+				),
+			),
+		);
+		if (!isUploaded) {
+			yield* get("/image.tar", ({ stream }) =>
+				Stream.run(stream, fs.sink(imagePath)),
+			).pipe(logDuration("Image downloaded"));
+		}
 		const exposed = yield* get("/ports", ({ text }) => text);
 		const ports = exposed
 			.split("\n")
@@ -322,18 +369,11 @@ const make = Effect.gen(function* () {
 		sandboxId,
 		processId,
 	}: Omit<RunningBuild, "startedAt">) {
-		const { exitCode } = yield* boat
-			.getCommandStatus({ sandboxId, processId })
-			.pipe(
-				Effect.repeat({
-					until: ({ running }) => !running,
-					schedule: Schedule.spaced("2 seconds"),
-				}),
-				Effect.timeout("5 minutes"),
-				Effect.onExit((exit) =>
-					Exit.hasInterrupts(exit) ? Effect.void : deleteMachine(sandboxId),
-				),
-			);
+		const { exitCode } = yield* waitForExit(sandboxId, processId).pipe(
+			Effect.onExit((exit) =>
+				Exit.hasInterrupts(exit) ? Effect.void : deleteMachine(sandboxId),
+			),
+		);
 		if (exitCode !== 0) {
 			return yield* new BuildFailed({
 				message: `Saving exited with code ${exitCode}`,

@@ -15,15 +15,18 @@ use tokio::{
     task::{spawn, spawn_blocking},
     time::interval,
 };
-use ureq::{Agent, Body};
+use ureq::{
+    Agent, Body, ResponseExt,
+    http::{Response, Uri},
+};
 
 use crate::Result;
 
-const CONNECTIONS: usize = 4;
-const PIECES_AHEAD: usize = 8;
+const CONNECTIONS: usize = 8;
+const PIECES_AHEAD: usize = 16;
 const PIECE_SIZE: u64 = 4 * 1024 * 1024;
 const READ_SIZE: u64 = 256 * 1024;
-const READ_TIMEOUT: Duration = Duration::from_secs(15);
+const READ_TIMEOUT: Duration = Duration::from_secs(5);
 const LONGEST_SILENCE: Duration = Duration::from_secs(60);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
@@ -53,17 +56,19 @@ fn keep_trying<T>(mut attempt: impl FnMut(&mut Instant) -> Result<T, ureq::Error
 struct Image {
     agent: Agent,
     url: String,
-    authorization: String,
+    authorization: Option<String>,
 }
 
 impl Image {
-    fn request(&self, first: u64, last: u64) -> Result<(Body, u64), ureq::Error> {
-        let response = self
+    fn request(&self, first: u64, last: u64) -> Result<(Response<Body>, u64), ureq::Error> {
+        let mut request = self
             .agent
             .get(&self.url)
-            .header("authorization", &self.authorization)
-            .header("range", format!("bytes={first}-{last}"))
-            .call()?;
+            .header("range", format!("bytes={first}-{last}"));
+        if let Some(authorization) = &self.authorization {
+            request = request.header("authorization", authorization);
+        }
+        let response = request.call()?;
         let size = response
             .headers()
             .get("content-range")
@@ -71,11 +76,21 @@ impl Image {
             .and_then(|range| range.strip_prefix(&format!("bytes {first}-{last}/")))
             .and_then(|size| size.parse().ok())
             .ok_or_else(|| ureq::Error::Other("it didn’t send the part we asked for".into()))?;
-        Ok((response.into_body(), size))
+        Ok((response, size))
     }
 
-    fn read_size(&self) -> Result<u64> {
-        keep_trying(|_| Ok(self.request(0, 0)?.1))
+    fn locate(self) -> Result<(Self, u64)> {
+        let (response, size) = keep_trying(|_| self.request(0, 0))?;
+        let found_at = response.get_uri();
+        if *found_at == self.url.parse::<Uri>()? {
+            return Ok((self, size));
+        }
+        let image = Self {
+            url: found_at.to_string(),
+            authorization: None,
+            ..self
+        };
+        Ok((image, size))
     }
 
     fn read_piece(&self, first: u64, last: u64, received: &Weak<AtomicU64>) -> Result<Vec<u8>> {
@@ -85,8 +100,8 @@ impl Image {
             if piece.len() == length || received.strong_count() == 0 {
                 return Ok(());
             }
-            let (mut body, _) = self.request(first + piece.len() as u64, last)?;
-            let mut body = body.as_reader();
+            let (response, _) = self.request(first + piece.len() as u64, last)?;
+            let mut body = response.into_body().into_reader();
             loop {
                 let earlier = piece.len();
                 let read = body.by_ref().take(READ_SIZE).read_to_end(&mut piece);
@@ -132,13 +147,12 @@ impl Folium {
                 .build()
                 .into(),
             url: format!("{}{path}", self.url),
-            authorization: format!("Bearer {}", self.credential),
+            authorization: Some(format!("Bearer {}", self.credential)),
         };
         let (pieces, mut arrived) = mpsc::channel(1);
 
         let download = async move {
-            let sized = image.clone();
-            let size = spawn_blocking(move || sized.read_size()).await??;
+            let (image, size) = spawn_blocking(move || image.locate()).await??;
             let received = Arc::new(AtomicU64::new(0));
             let connections = Arc::new(Semaphore::new(CONNECTIONS));
             let report = || {
