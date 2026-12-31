@@ -39,12 +39,13 @@ const getServerCommand = (
 	isBun: boolean,
 ) => {
 	const runtime = isBun ? "bun" : "node";
+	const runPackage = isBun ? "bunx" : "npx -y";
+	if (installed.next) return `cd ${folder} && ${runPackage} next start`;
 	const hasTanStack = installed["@tanstack/react-start"] !== undefined;
 	if (installed.nuxt || (hasTanStack && installed.nitro)) {
 		return `${runtime} ${folder}/.output/server/index.mjs`;
 	}
 	if (hasTanStack) {
-		const runPackage = isBun ? "bunx" : "npx -y";
 		return `cd ${folder} && ${runPackage} srvx --prod -s ../client dist/server/server.js`;
 	}
 	if (
@@ -65,7 +66,6 @@ const getStaticOutput = (
 ) => {
 	if (installed["@sveltejs/adapter-static"]) return "build";
 	if (/\bnux[it] generate/.test(buildScript)) return ".output/public";
-	if (installed.next) return "out";
 	return null;
 };
 
@@ -73,6 +73,7 @@ export const planMember = (
 	{ directory, json }: Package,
 	workspace: Package,
 	manager: PackageManager,
+	exportsNext: boolean,
 ): BuildPlan => {
 	const { name, scripts = {} } = json;
 	const installed = { ...json.devDependencies, ...json.dependencies };
@@ -96,6 +97,8 @@ export const planMember = (
 		startCommand: run("start"),
 		outputDirectory: null,
 	};
+	if (exportsNext)
+		return { ...plan, startCommand: null, outputDirectory: `${folder}/out` };
 	if (plan.startCommand !== null) return plan;
 
 	const staticOutput = getStaticOutput(installed, scripts.build);

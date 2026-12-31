@@ -144,6 +144,23 @@ test("an app outside a workspace builds in its own folder, next to a root in ano
 	]);
 });
 
+test("a root app isn't lost next to its libraries or a backend in another language", () => {
+	const json = {
+		workspaces: ["packages/*"],
+		scripts: { start: "node server.js" },
+		dependencies: { express: "5" },
+	};
+	const apps = readApps(
+		"ana/shop",
+		["api/go.mod"],
+		[
+			{ directory: "", json },
+			{ directory: "packages/ui", json: { name: "ui" } },
+		],
+	);
+	expect(apps.map(({ summary }) => summary)).toEqual(["Go", "Express on Node"]);
+});
+
 test("a folder's address deploys only its app, even when the repo has a Dockerfile", () => {
 	const parsed = parseRepo(
 		"https://github.com/foliumhq/foliumhq/tree/main/apps/dashboard",

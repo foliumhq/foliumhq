@@ -60,7 +60,7 @@ const joinPath = (folder: string, name: string) =>
 	folder === "" ? name : `${folder}/${name}`;
 
 const isExample = (path: string) =>
-	/(^|\/)(examples?|tests?|e2e|fixtures|node_modules)\//.test(path);
+	/(^|\/)(examples?|tests?|e2e|fixtures|scripts|node_modules)\//.test(path);
 
 const findFramework = ({ json }: Package) => {
 	const installed = { ...json.devDependencies, ...json.dependencies };
@@ -75,30 +75,57 @@ const isRunnable = (app: Package) => {
 	);
 };
 
+const runsOtherPackages = ({ json }: Package) => {
+	const { start, build = "" } = json.scripts ?? {};
+	return /\b(turbo|nx|lerna|moon|concurrently|workspaces?|recursive)\b|--filter|--cwd|--prefix| -[rC] /.test(
+		start ?? build,
+	);
+};
+
+const holdsNoApp = (path: string) =>
+	/(^|\/)(\.[^/]+|docker|deploy|build|infra|packaging)\//.test(path);
+
 const guessDirectories = (
 	files: ReadonlyArray<string>,
 	packages: ReadonlyArray<Package>,
 ): ReadonlyArray<string> => {
-	const isWorkspace = packages.some(
-		({ directory, members }) => directory === "" && members.length > 0,
+	const nearby = files.filter(
+		(file) => /^([^/]+\/){0,3}[^/]+$/.test(file) && !isExample(file),
 	);
 	const inJavaScript = packages
 		.filter((app) => !isExample(`${app.directory}/`) && isRunnable(app))
-		.map(({ directory }) => directory)
-		.filter((directory) => directory !== "" || !isWorkspace);
-	const inOtherLanguages = files
-		.filter((file) => /^([^/]+\/){0,3}[^/]+$/.test(file) && !isExample(file))
-		.filter((file) => languages.some(([name]) => name === getLastPart(file)))
-		.map(getFolder)
-		.filter((directory) => directory !== "" || !isWorkspace);
-
-	const hasRoot = [...inJavaScript, ...inOtherLanguages].includes("");
-	const others = inOtherLanguages.filter(
-		(directory) =>
-			!inOtherLanguages.some((other) => directory.startsWith(`${other}/`)),
+		.filter((app) => app.members.length === 0 || !runsOtherPackages(app))
+		.map(({ directory }) => directory);
+	const isWorkspace = packages.some(
+		({ directory, members }) => directory === "" && members.length > 0,
 	);
-	const found = new Set([...(hasRoot ? [""] : others), ...inJavaScript]);
-	return found.size === 0 ? [""] : [...found];
+	const manifests = nearby.flatMap((file) =>
+		languages
+			.filter(([name]) => name === getLastPart(file))
+			.map(([, language]) => ({ directory: getFolder(file), language })),
+	);
+	const inOtherLanguages = manifests
+		.filter(
+			({ directory, language }) =>
+				directory !== "" ||
+				!isWorkspace ||
+				!manifests.some(
+					(other) => other.directory !== "" && other.language === language,
+				),
+		)
+		.map(({ directory }) => directory)
+		.filter(
+			(directory, _, all) =>
+				directory === "" ||
+				!all.some((other) => other === "" || directory.startsWith(`${other}/`)),
+		);
+
+	const found = new Set([...inOtherLanguages, ...inJavaScript]);
+	const inDockerfiles = nearby
+		.filter((file) => getLastPart(file) === "Dockerfile" && !holdsNoApp(file))
+		.map(getFolder);
+	const all = found.has("") ? found : new Set([...found, ...inDockerfiles]);
+	return all.size === 0 ? [""] : [...all];
 };
 
 export const findApps = (
@@ -107,6 +134,13 @@ export const findApps = (
 ): ReadonlyArray<App> => {
 	const repoName = getLastPart(repo).toLowerCase();
 	const packages = readPackages(texts);
+
+	const exportsNext = (directory: string) =>
+		texts.some(
+			({ path, text }) =>
+				path.startsWith(joinPath(directory, "next.config.")) &&
+				/output\s*:\s*["']export["']/.test(text),
+		);
 
 	const planApp = (directory: string): App => {
 		const app = packages.find((json) => json.directory === directory);
@@ -132,7 +166,7 @@ export const findApps = (
 			summary: isDockerfile ? "Dockerfile" : summary,
 			plan:
 				app !== undefined && workspace !== undefined && manager !== undefined
-					? planMember(app, workspace, manager)
+					? planMember(app, workspace, manager, exportsNext(directory))
 					: {
 							directory,
 							buildCommand: null,

@@ -103,6 +103,7 @@
         "@effect/sql-pg": "catalog:",
         "@foliumhq/api": "workspace:*",
         "@foliumhq/live": "workspace:*",
+        "aws4fetch": "^1.0.20",
         "better-auth": "1.7.32",
         "drizzle-orm": "1.0.0-rc.6",
         "effect": "catalog:",
@@ -994,6 +995,8 @@
     "astring": ["astring@1.9.0", "", { "bin": { "astring": "bin/astring" } }, "sha512-LElXdjswlqjWrPpJFg1Fx4wpkOCxj1TDHlSV4PlaRxHGWko024xICaa97ZkMfs6DRKlCguiAI+rbXv5GWwXIkg=="],
 
     "atmn": ["atmn@2.0.434", "", { "dependencies": { "@ast-grep/napi": "0.45.3", "arctic": "3.7.0", "chalk": "5.6.2", "commander": "14.0.3", "dotenv": "16.6.1", "fzstd": "0.1.1", "jiti": "2.7.0", "open": "10.2.0", "yaml": "2.9.0" }, "bin": { "atmn": "dist/bin.js" } }, "sha512-MfqlPc5SI52GzP4t3LukL06KrtdOb7c0SVKMUPSvO41/u/kMJke7GwRYaHfxqATSozttvXQoqBOYGQpfRzS8ag=="],
+
+    "aws4fetch": ["aws4fetch@1.0.20", "", {}, "sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g=="],
 
     "bail": ["bail@2.0.2", "", {}, "sha512-0xO6mYd7JB2YesxDKplafRpsiOzPt9V02ddPCLbY1xYGPOX24NTyN50qnUxgCPcSoYMhKpAuBTjQoRZCAkUDRw=="],
 

@@ -59,9 +59,14 @@ const MAX_DESCRIBING_FILES = 100;
 const describesApps = (path: string) =>
 	!path.includes("node_modules") &&
 	(/^readme\.md$/i.test(path) ||
-		/^([^/]+\/){0,3}(package\.json|pnpm-workspace\.yaml|Cargo\.toml|build\.rs|go\.mod|pyproject\.toml|requirements\.txt|Gemfile|mix\.exs|composer\.json|pom\.xml|Procfile|Makefile)$/.test(
+		/(^|\/)(package\.json|pnpm-workspace\.yaml|next\.config\.(js|mjs|ts)|Cargo\.toml|build\.rs|go\.mod|pyproject\.toml|requirements\.txt|Gemfile|mix\.exs|composer\.json|pom\.xml|Procfile|Makefile)$/.test(
 			path,
 		));
+
+const getFolder = (path: string) => path.split("/").slice(0, -1).join("/");
+
+const isAbove = (path: string, folder: string) =>
+	getFolder(path) === "" || `${folder}/`.startsWith(`${getFolder(path)}/`);
 
 const getDepth = (path: string) => path.split("/").length;
 
@@ -239,8 +244,12 @@ const make = Effect.gen(function* () {
 			const files = entries
 				.filter(({ type }) => type === "blob")
 				.map(({ path }) => path);
+			const isDockerfile = folder === "" && files.includes("Dockerfile");
 			const read = files
-				.filter(describesApps)
+				.filter((path) => !isDockerfile && describesApps(path))
+				.filter((path) =>
+					folder === "" ? getDepth(path) <= 4 : isAbove(path, folder),
+				)
 				.toSorted((a, b) => getDepth(a) - getDepth(b))
 				.slice(0, MAX_DESCRIBING_FILES);
 			const texts = yield* Effect.forEach(
@@ -251,7 +260,13 @@ const make = Effect.gen(function* () {
 							`https://raw.githubusercontent.com/${row.full_name}/${commit.sha}/${path}`,
 							row.private ? token : Option.none(),
 						)
-						.pipe(Effect.map((text) => ({ path, text }))),
+						.pipe(
+							noneIfMissing,
+							Effect.retry({ times: 2 }),
+							Effect.map((text) =>
+								Option.toArray(text).map((text) => ({ path, text })),
+							),
+						),
 				{ concurrency: 8 },
 			);
 			return {
@@ -261,7 +276,7 @@ const make = Effect.gen(function* () {
 				commit,
 				folder: folder || null,
 				files,
-				texts,
+				texts: texts.flat(),
 			};
 		}).pipe(explainAs(`Couldn’t read ${row.full_name}`));
 	});

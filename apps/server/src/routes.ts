@@ -14,8 +14,13 @@ import { BillingHttp } from "./billing/billing-http";
 import { BillingLive, PlansLive } from "./billing/billing-live";
 import { DeleteCustomerLive } from "./billing/delete-customer";
 import { BuildCache } from "./builds/build-cache";
-import { BuildImageLive, ImageCleanup } from "./builds/build-image-live";
+import {
+	BuildImageLive,
+	ImageBucketCleanup,
+	ImageCleanup,
+} from "./builds/build-image-live";
 import { Builder } from "./builds/builder";
+import { ImageBucket } from "./builds/image-bucket";
 import { RemoveCacheLive } from "./builds/remove-cache";
 import { SaveCacheLive } from "./builds/save-cache";
 import {
@@ -101,6 +106,7 @@ export const Routes = Layer.mergeAll(
 	GitHubHttp,
 	ImageHttp,
 	ImageCleanup,
+	ImageBucketCleanup,
 	OfflineServers,
 	MovedDeployments,
 	StrandedDeployments,
@@ -118,6 +124,7 @@ export const Routes = Layer.mergeAll(
 		GitHub.layer,
 		Builder.layer,
 		BuildCache.layer,
+		ImageBucket.layer,
 		Cloudflare.layer,
 		AppLogs.layer,
 		Autumn.layer,
