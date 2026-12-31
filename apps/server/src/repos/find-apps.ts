@@ -88,15 +88,16 @@ const runsOtherPackages = (
 	) {
 		return true;
 	}
-	const targets = [
-		...script.matchAll(
-			/(?:\bcd|--cwd|--prefix| -[CFw])[ =]["']?(?:\.\/)?([^\s"']+)/g,
-		),
-	].map(([, target = ""]) => target.replace(/\/$/, ""));
+	const targets = new Set(
+		[
+			...script.matchAll(
+				/(?:\bcd|--cwd|--prefix| -[CFw])[ =]["']?(?:\.\/)?([^\s"']+)/g,
+			),
+		].map(([, target = ""]) => target.replace(/\/$/, "")),
+	);
 	return packages.some(
 		({ directory, json: { name = "" } }) =>
-			directory !== "" &&
-			(targets.includes(directory) || targets.includes(name)),
+			directory !== "" && (targets.has(directory) || targets.has(name)),
 	);
 };
 
@@ -104,6 +105,7 @@ const holdsNoApp = (path: string) =>
 	/(^|\/)(\.[^/]+|docker|deploy|build|infra|packaging)\//.test(path);
 
 const MAX_APPS = 50;
+const MAX_CONFIG_LENGTH = 20_000;
 
 const guessDirectories = (
 	files: ReadonlyArray<string>,
@@ -170,7 +172,8 @@ export const findApps = (
 	const findNextExport = (directory: string) => {
 		const config = texts
 			.find(({ path }) => path.startsWith(joinPath(directory, "next.config.")))
-			?.text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+			?.text.slice(0, MAX_CONFIG_LENGTH)
+			.replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, "");
 		if (!config || !/output\s*:\s*["']export["']/.test(config)) return null;
 		const [, folder = ".next"] =
 			/distDir\s*:\s*["'](.+?)["']/.exec(config) ?? [];
