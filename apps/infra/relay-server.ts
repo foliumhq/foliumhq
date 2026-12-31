@@ -73,12 +73,14 @@ const deleteOthers = Effect.fnUntraced(function* (
 const runRelay = Effect.fnUntraced(function* ({
 	name,
 	region,
+	bundleId,
 	version,
 	image,
 	secret,
 }: {
 	readonly name: string;
 	readonly region: string;
+	readonly bundleId: string;
 	readonly version: string;
 	readonly image: string;
 	readonly secret: Redacted.Redacted;
@@ -91,7 +93,7 @@ const runRelay = Effect.fnUntraced(function* ({
 			instanceNames: [instanceName],
 			availabilityZone: `${region}a`,
 			blueprintId: "ubuntu_24_04",
-			bundleId: "nano_3_1",
+			bundleId,
 			ipAddressType: "ipv4",
 			tags: [{ key: name }],
 			userData: getStartScript(`${image}:${version}`, secret),
