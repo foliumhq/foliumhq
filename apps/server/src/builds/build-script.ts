@@ -2,7 +2,7 @@ export const IMAGE_PORT = 8080;
 export const CACHE_PARTS = 8;
 export const CACHE_BUILDER = "folium";
 export const CACHE_VOLUME = `buildx_buildkit_${CACHE_BUILDER}0_state`;
-export const LIST_LAYER_USES = `docker buildx du --builder ${CACHE_BUILDER} --filter 'type!=exec.cachemount' --format '{{.ID}} {{.UsageCount}}' | sort`;
+export const LIST_LAYER_USES = `docker buildx du --builder ${CACHE_BUILDER} --filter 'type!=exec.cachemount' --format '{{.ID}} {{.UsageCount}}' 2>/dev/null | sort`;
 
 export const buildScript = `
 set -Eeuo pipefail
@@ -46,9 +46,9 @@ if [ -n "$SAVES_CACHE" ]; then
 		fi
 		rm -r ~/cache
 	fi
-	docker buildx create --name ${CACHE_BUILDER} --driver docker-container --use --bootstrap >/dev/null 2>&1 &&
-		${LIST_LAYER_USES} >~/layers-before ||
+	docker buildx create --name ${CACHE_BUILDER} --driver docker-container --use --bootstrap >/dev/null 2>&1 ||
 		docker buildx use default
+	${LIST_LAYER_USES} >~/layers-before || true
 fi
 unset CACHE_DOWNLOADS
 
