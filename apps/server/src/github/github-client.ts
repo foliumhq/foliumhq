@@ -67,9 +67,8 @@ const make = Effect.gen(function* () {
 	const gitHubApp = yield* GitHubApp;
 	const betterAuth = yield* BetterAuth;
 
-	const send = <A>(
+	const execute = (
 		request: HttpClientRequest.HttpClientRequest,
-		schema: Schema.Codec<A, unknown>,
 		token: Token,
 	) =>
 		request.pipe(
@@ -80,6 +79,13 @@ const make = Effect.gen(function* () {
 			}),
 			http.execute,
 			Effect.flatMap(HttpClientResponse.filterStatusOk),
+		);
+	const send = <A>(
+		request: HttpClientRequest.HttpClientRequest,
+		schema: Schema.Codec<A, unknown>,
+		token: Token,
+	) =>
+		execute(request, token).pipe(
 			Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
 			Effect.scoped,
 			Effect.timeout("15 seconds"),
@@ -93,6 +99,13 @@ const make = Effect.gen(function* () {
 			HttpClientRequest.get(new URL(path, "https://api.github.com")),
 			schema,
 			token,
+		);
+	const download = (path: string, token: Token) =>
+		HttpClientResponse.stream(
+			execute(
+				HttpClientRequest.get(new URL(path, "https://api.github.com")),
+				token,
+			),
 		);
 
 	const userTokens = yield* Cache.make({
@@ -241,6 +254,7 @@ const make = Effect.gen(function* () {
 
 	return {
 		get,
+		download,
 		getUserToken,
 		getRepoToken,
 		getCheckToken,

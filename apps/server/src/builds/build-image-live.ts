@@ -12,6 +12,7 @@ import { placeDeployments } from "../deployments/place-deployments";
 import { repeatEvery } from "../repeat-every";
 import { checkCanBuild } from "../repos/check-can-build";
 import { GitHub } from "../repos/github";
+import { scanVariables } from "../suggestions/scan-variables";
 import { BuildCache } from "./build-cache";
 import { buildImage } from "./build-image";
 import {
@@ -136,6 +137,10 @@ export const BuildImageLive = buildImage.toLayer({
 							source: sql`jsonb_set(${services.source}, '{repo}', to_jsonb(${repo}::text))`,
 						})
 						.where(eq(services.id, updated.serviceId));
+					yield* scanVariables.schedule({
+						serviceId: updated.serviceId,
+						sha: commit.sha,
+					});
 					return {
 						variables: updated.variables ?? {},
 						serviceId: updated.serviceId,
