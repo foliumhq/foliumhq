@@ -75,10 +75,28 @@ const isRunnable = (app: Package) => {
 	);
 };
 
-const runsOtherPackages = ({ json }: Package) => {
+const runsOtherPackages = (
+	{ json }: Package,
+	packages: ReadonlyArray<Package>,
+) => {
 	const { start, build = "" } = json.scripts ?? {};
-	return /\b(turbo|nx|lerna|moon|concurrently|workspaces?|recursive)\b|--filter|--cwd|--prefix| -[rCFw] |\bcd /.test(
-		start ?? build,
+	const script = start ?? build;
+	if (
+		/\b(turbo|nx|lerna|moon|concurrently|workspaces?|recursive)\b|--filter|\bpnpm -r /.test(
+			script,
+		)
+	) {
+		return true;
+	}
+	const targets = [
+		...script.matchAll(
+			/(?:\bcd|--cwd|--prefix| -[CFw])[ =]["']?(?:\.\/)?([^\s"']+)/g,
+		),
+	].map(([, target = ""]) => target.replace(/\/$/, ""));
+	return packages.some(
+		({ directory, json: { name = "" } }) =>
+			directory !== "" &&
+			(targets.includes(directory) || targets.includes(name)),
 	);
 };
 
@@ -96,7 +114,9 @@ const guessDirectories = (
 	);
 	const inJavaScript = packages
 		.filter((app) => !isExample(`${app.directory}/`) && isRunnable(app))
-		.filter((app) => app.members.length === 0 || !runsOtherPackages(app))
+		.filter(
+			(app) => app.members.length === 0 || !runsOtherPackages(app, packages),
+		)
 		.map(({ directory }) => directory);
 	const isWorkspace = packages.some(
 		({ directory, members }) => directory === "" && members.length > 0,
@@ -145,7 +165,9 @@ export const findApps = (
 			.find(({ path }) => path.startsWith(joinPath(directory, "next.config.")))
 			?.text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
 		if (!config || !/output\s*:\s*["']export["']/.test(config)) return null;
-		return /distDir\s*:\s*["'](.+?)["']/.exec(config)?.[1] ?? "out";
+		const [, folder = ".next"] =
+			/distDir\s*:\s*["'](.+?)["']/.exec(config) ?? [];
+		return folder === ".next" ? "out" : folder;
 	};
 
 	const planApp = (directory: string): App => {
