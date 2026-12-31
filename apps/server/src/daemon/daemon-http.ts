@@ -1,7 +1,7 @@
 import type { Handler } from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
-import { Effect, FileSystem, Predicate, Schema, Stream } from "effect";
+import { Effect, FileSystem, Option, Predicate, Schema, Stream } from "effect";
 import {
 	HttpRouter,
 	type HttpServerRequest,
@@ -11,6 +11,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { Socket } from "effect/socket";
 import { Api } from "../api";
 import { getImagePath } from "../builds/get-image";
+import { ImageBucket } from "../builds/image-bucket";
 import { rebuildImage } from "../builds/rebuild-image";
 import { ServerConfig } from "../config";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
@@ -125,6 +126,7 @@ export const ImageHttp = HttpRouter.use((router) =>
 	Effect.gen(function* () {
 		const live = yield* Live;
 		const fs = yield* FileSystem.FileSystem;
+		const imageBucket = yield* ImageBucket;
 		const { imagesPath } = yield* ServerConfig;
 		const actions = yield* Effect.context<Handler<"BuildImage">>();
 
@@ -136,13 +138,17 @@ export const ImageHttp = HttpRouter.use((router) =>
 					return HttpServerResponse.empty({ status: 404 });
 				}
 				const path = getImagePath(imagesPath, image.id);
-				if (!(yield* fs.exists(path))) {
-					yield* live
-						.mutation(rebuildImage(image.id))
-						.pipe(Effect.provideContext(actions));
-					return HttpServerResponse.empty({ status: 404 });
+				if (yield* fs.exists(path)) {
+					return yield* HttpServerResponse.file(path);
 				}
-				return yield* HttpServerResponse.file(path);
+				const link = yield* imageBucket.findLink(image.id);
+				if (Option.isSome(link)) {
+					return HttpServerResponse.redirect(link.value);
+				}
+				yield* live
+					.mutation(rebuildImage(image.id))
+					.pipe(Effect.provideContext(actions));
+				return HttpServerResponse.empty({ status: 404 });
 			}),
 		);
 	}),

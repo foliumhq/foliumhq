@@ -1,4 +1,4 @@
-import { CryptoHasher, S3Client } from "bun";
+import { CryptoHasher, type S3Client } from "bun";
 import {
 	Context,
 	Duration,
@@ -10,6 +10,7 @@ import {
 } from "effect";
 import { ServerConfig } from "../config";
 import { CACHE_PARTS } from "./build-script";
+import { getBucket } from "./get-bucket";
 
 const SavedCache = Schema.fromJsonString(
 	Schema.Struct({
@@ -27,18 +28,8 @@ type CachedBuild = {
 };
 
 const make = Effect.gen(function* () {
-	const { buildCache, authSecret } = yield* ServerConfig;
-	const bucket = Option.map(
-		buildCache,
-		({ endpoint, bucket, region, accessKeyId, secretAccessKey }) =>
-			new S3Client({
-				endpoint: endpoint.href,
-				bucket,
-				region,
-				accessKeyId,
-				secretAccessKey: Redacted.value(secretAccessKey),
-			}),
-	);
+	const { authSecret } = yield* ServerConfig;
+	const bucket = yield* getBucket;
 
 	const getKey = ({ branch, variables }: CachedBuild) =>
 		new CryptoHasher("sha256", Redacted.value(authSecret))

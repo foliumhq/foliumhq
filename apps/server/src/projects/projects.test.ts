@@ -14,6 +14,7 @@ import { createWorkspace } from "../auth/create-workspace";
 import { BuildCache } from "../builds/build-cache";
 import { BuildImageLive } from "../builds/build-image-live";
 import { Builder } from "../builds/builder";
+import { ImageBucket } from "../builds/image-bucket";
 import { removeCache } from "../builds/remove-cache";
 import { saveCache } from "../builds/save-cache";
 import { findDesired } from "../daemon/find-desired";
@@ -77,6 +78,7 @@ const Workers = Layer.mergeAll(
 			}),
 			BunServices.layer,
 			BuildCache.layer,
+			ImageBucket.layer,
 			saveCache.toLayer({
 				run: () => Effect.never,
 				onFailure: () => Effect.void,
