@@ -81,6 +81,12 @@ function getProjectName(start: ProjectStart) {
 	}
 }
 
+const getFreeName = ({ services }: Project, name: string) =>
+	pickFreeName(
+		name,
+		services.map((other) => other.name),
+	);
+
 function withProject(
 	state: DemoState,
 	projectId: string,
@@ -275,7 +281,10 @@ function withRestoredServices(
 				...project.services,
 				...restored
 					.filter(({ projectId }) => projectId === project.id)
-					.map(({ service }) => service),
+					.map(({ service }) => ({
+						...service,
+						name: getFreeName(project, service.name),
+					})),
 			],
 		})),
 	};
@@ -502,6 +511,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							const slot = project.services.length + index;
 							return {
 								...service,
+								name: getFreeName(project, service.name),
 								importId: null,
 								position: { column: slot % 3, row: Math.floor(slot / 3) },
 								placement: { isAutomatic: true, serverIds: [] },
@@ -600,17 +610,8 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			projectId: string,
 			service: Omit<NewService, "id">,
 		) {
-			const { services } = yield* findProject(projectId);
 			const serviceId = SecureRandom.uuidV4Unsafe();
-			const name = pickFreeName(
-				service.name,
-				services.map((other) => other.name),
-			);
-			yield* addServices(
-				projectId,
-				[{ ...service, id: serviceId, name }],
-				null,
-			);
+			yield* addServices(projectId, [{ ...service, id: serviceId }], null);
 			return { serviceId };
 		});
 
