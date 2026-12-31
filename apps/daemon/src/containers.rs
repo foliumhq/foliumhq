@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     iter::once,
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -43,6 +43,7 @@ use crate::{
 pub const DEPLOYMENT_LABEL: &str = "folium.deployment";
 const SERVICE_LABEL: &str = "folium.service";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
+const LAST_REQUESTS_TIME: Duration = Duration::from_secs(3);
 const HEALTHY_CHECKS: u32 = 3;
 const PROXY_RETRIES: u32 = 5;
 const RESTORE_WAIT: Duration = Duration::from_secs(60);
@@ -118,28 +119,46 @@ async fn list_built_images(docker: &Docker) -> Result<Vec<String>> {
         .collect())
 }
 
+fn is_wanted(
+    applied: &ProtocolDesired,
+    desired: &Receiver<ProtocolDesired>,
+    is_match: impl Fn(&Workload) -> bool,
+) -> bool {
+    let latest = desired.borrow();
+    let mut workloads = applied.workloads.iter().chain(&latest.workloads);
+    workloads.any(is_match)
+}
+
+async fn list_unwanted(
+    docker: &Docker,
+    applied: &ProtocolDesired,
+    desired: &Receiver<ProtocolDesired>,
+) -> Result<Vec<String>> {
+    let mut containers = list_labels(docker).await?;
+    containers.retain(|(_, labels)| {
+        let deployment_id = labels.get(DEPLOYMENT_LABEL);
+        !is_wanted(applied, desired, |workload| {
+            Some(&workload.deployment_id) == deployment_id
+        })
+    });
+    Ok(containers.into_iter().map(|(id, _)| id).collect())
+}
+
 async fn remove_unwanted(
     docker: &Docker,
     applied: &ProtocolDesired,
     desired: &Receiver<ProtocolDesired>,
 ) -> Result<()> {
-    let mut containers = list_labels(docker).await?;
-    let mut images = list_built_images(docker).await?;
-    {
-        let latest = desired.borrow();
-        let wanted: Vec<&Workload> = applied.workloads.iter().chain(&latest.workloads).collect();
-        containers.retain(|(_, labels)| {
-            let deployment_id = labels.get(DEPLOYMENT_LABEL);
-            !wanted
-                .iter()
-                .any(|workload| Some(&workload.deployment_id) == deployment_id)
-        });
-        images.retain(|image| !wanted.iter().any(|workload| workload.image == *image));
+    if !list_unwanted(docker, applied, desired).await?.is_empty() {
+        sleep(LAST_REQUESTS_TIME).await;
     }
-    for (id, _) in containers {
+    for id in list_unwanted(docker, applied, desired).await? {
         stop_and_remove(docker, &id).await?;
     }
-    for image in images {
+    for image in list_built_images(docker).await? {
+        if is_wanted(applied, desired, |workload| workload.image == image) {
+            continue;
+        }
         docker
             .remove_image(&image, None::<RemoveImageOptions>, None)
             .await?;
@@ -553,10 +572,14 @@ fn get_internal_port(workload: &Workload, container: &ContainerInspectResponse) 
     get_port(workload, container).filter(|_| is_named)
 }
 
+pub fn get_ip(workload: &Workload, container: &ContainerInspectResponse) -> Option<IpAddr> {
+    let endpoint = get_endpoint(workload, container)?;
+    endpoint.ip_address.as_ref()?.parse().ok()
+}
+
 fn get_address(workload: &Workload, container: &ContainerInspectResponse) -> Option<SocketAddr> {
-    let port = get_port(workload, container)?;
-    let ip = get_endpoint(workload, container)?.ip_address.as_ref()?;
-    format!("{ip}:{port}").parse().ok()
+    let port = get_port(workload, container)?.try_into().ok()?;
+    Some((get_ip(workload, container)?, port).into())
 }
 
 async fn wait_until_healthy(

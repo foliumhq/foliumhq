@@ -22,7 +22,7 @@ use crate::{
     Result, app_logs, containers,
     folium::Folium,
     mesh,
-    protocol::{ProtocolDesired, Report},
+    protocol::{ProtocolDesired, Relay, Report},
     proxy::Proxy,
 };
 
@@ -69,7 +69,7 @@ async fn report_closest_relay(
     loop {
         every.tick().await;
         let relay = desired.borrow().relay.clone();
-        let Some(addresses) = relay.and_then(|relay| relay.addresses) else {
+        let Some(Relay { addresses, .. }) = relay else {
             continue;
         };
         let measured = join_all(addresses.iter().map(|address| measure(address))).await;

@@ -27,7 +27,7 @@ use crate::{
     link,
     protocol::{Mesh, PrivateNetwork, ProtocolDesired, Workload},
     proxy::PUBLIC_PROXY,
-    register::write_private,
+    register::{replace_private, write_private},
 };
 
 const NETWORK_LABEL: &str = "folium.private";
@@ -48,7 +48,7 @@ impl Saved {
             Some(key) => key,
             None => {
                 let key = Key::generate_private();
-                write_private(&path, &key.to_base64())?;
+                write_private(&path, key.to_base64())?;
                 key
             }
         };
@@ -67,26 +67,19 @@ pub async fn keep_saved(state_dir: String, mut desired: Receiver<Option<Protocol
     while desired.changed().await.is_ok() {
         let latest = desired.borrow_and_update().clone();
         let latest = latest.map(remove_secrets);
-        if let Err(error) = save(&path, &latest) {
+        let saved = serde_json::to_vec(&latest).map_err(Into::into);
+        if let Err(error) = saved.and_then(|latest| replace_private(&path, latest)) {
             eprintln!("Couldn’t save what Folium asked for: {error}");
         }
     }
 }
 
 fn remove_secrets(mut desired: ProtocolDesired) -> ProtocolDesired {
-    desired.relay = None;
     for workload in &mut desired.workloads {
         workload.environment.clear();
         workload.command = None;
     }
     desired
-}
-
-fn save(path: &Path, desired: &Option<ProtocolDesired>) -> Result<()> {
-    let next = path.with_extension("next");
-    write_private(&next, &serde_json::to_string(desired)?)?;
-    fs::rename(next, path)?;
-    Ok(())
 }
 
 pub fn find_network<'a>(mesh: &'a Mesh, workload: &Workload) -> Option<&'a PrivateNetwork> {

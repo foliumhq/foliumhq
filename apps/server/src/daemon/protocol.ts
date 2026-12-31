@@ -30,6 +30,7 @@ export const Workload = Schema.Struct({
 	volumePath: Schema.NullOr(Schema.String),
 	tunnelDomains: Schema.Array(Schema.String),
 	publicDomains: Schema.Array(Schema.String),
+	directDomains: Schema.Array(Schema.String),
 	privateAddress: Schema.NullOr(Schema.String),
 });
 export type Workload = typeof Workload.Type;
@@ -83,18 +84,16 @@ export const Desired = Schema.Struct({
 	opensPorts: Schema.optional(Schema.Boolean),
 	relay: Schema.optional(
 		Schema.Struct({
-			address: Schema.String,
-			addresses: Schema.optional(Schema.Array(Schema.String)),
-			domains: Schema.Array(
-				Schema.Struct({ name: Schema.String, permission: Schema.String }),
-			),
+			addresses: Schema.Array(Schema.String),
+			publicKey: Schema.String,
+			claims: Schema.String,
+			domains: Schema.Array(Schema.String),
 			ports: Schema.Array(
 				Schema.Struct({
 					protocol: PortProtocol,
 					port: Schema.Int,
 					publicPort: Schema.Int,
 					deploymentId: Schema.String,
-					permission: Schema.String,
 				}),
 			),
 		}),

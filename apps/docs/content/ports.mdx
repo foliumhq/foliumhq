@@ -28,9 +28,8 @@ folium ports open voice 9987 --udp
 You get an address like `br.relay.foliumhq.com:20417`. It works within seconds once the service is live, and keeps working when you redeploy or [move the service](/placement#pinning-and-moving-a-service). After a move to a far away server, Folium may show a new address on a closer relay.
 
 - **Not encrypted by Folium**: traffic between your visitors and the relay is only encrypted if your app does it, for example with TLS.
-- **Visitor IPs are hidden**: your app sees a private address as the source.
+- **Visitor IPs are hidden**: your app sees a private address as the source. Websites and APIs on a [domain](/domains#visitor-ips) do get the visitor's IP.
 - **Databases stay private**: Postgres and Redis can't have a public port.
-- **UDP packets** fit up to 4,000 bytes.
 
 Doesn't connect? Run the install command again on a server you connected before ports existed.
 

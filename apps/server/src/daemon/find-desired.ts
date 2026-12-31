@@ -78,6 +78,13 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.where(inArray(domains.serviceId, serviceIds))
 		.orderBy(asc(domains.name));
 
+	const relay = yield* RelayConfig.pipe(Effect.orDie);
+	const isServedDirectly = ({
+		isDirect,
+		directServerId,
+	}: typeof domains.$inferSelect) =>
+		Option.isNone(relay) || isDirect || directServerId === serverId;
+
 	const workloads = rows.flatMap(
 		({
 			deployments: deployment,
@@ -122,6 +129,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				volumePath,
 				tunnelDomains: [],
 				publicDomains: served.map((domain) => domain.name),
+				directDomains: served.filter(isServedDirectly).map(({ name }) => name),
 				privateAddress:
 					privateNetwork === null || privateHost === null
 						? null
@@ -130,7 +138,6 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			return [workload];
 		},
 	);
-	const relay = yield* RelayConfig.pipe(Effect.orDie);
 	const ownDomains = addresses.filter(
 		(domain) =>
 			domain.serverId === serverId &&
@@ -159,7 +166,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		relay: yield* findRelay({
 			serverId,
 			serviceIds,
-			domains: relayed.map(({ name }) => name),
+			domains: relayed,
 		}),
 		tunnelToken: null,
 		mesh: yield* findMesh(serverId),

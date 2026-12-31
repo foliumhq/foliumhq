@@ -104,9 +104,7 @@ const goLive = Effect.fn(function* (serverId: string) {
 		step: "live",
 	});
 	const desired = yield* Effect.forEach(["first", "second"], findDesired);
-	return desired.map((server) =>
-		server?.relay?.domains.map(({ name }) => name),
-	);
+	return desired.map((server) => server?.relay?.domains);
 });
 
 test(

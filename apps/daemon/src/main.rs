@@ -7,9 +7,13 @@ mod mesh;
 mod protocol;
 mod proxy;
 mod register;
+mod relay_key;
+mod served;
+mod tunnel;
 
 use std::{env, error::Error, sync::Arc, time::Duration};
 
+use nix::sys::resource::{Resource, getrlimit, setrlimit};
 use tokio::sync::{Mutex, watch};
 
 type Result<T, E = Box<dyn Error + Send + Sync>> = std::result::Result<T, E>;
@@ -18,8 +22,9 @@ type Result<T, E = Box<dyn Error + Send + Sync>> = std::result::Result<T, E>;
 async fn main() -> Result<()> {
     let url = env::var("FOLIUM_URL")?;
     let state_dir = env::var("FOLIUM_STATE").unwrap_or("/var/lib/folium".into());
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let (_, most_files) = getrlimit(Resource::RLIMIT_NOFILE)?;
+    setrlimit(Resource::RLIMIT_NOFILE, most_files, most_files)?;
     let credential = register::load_credential(&url, &state_dir)?;
     let folium = folium::Folium {
         url,
@@ -30,7 +35,8 @@ async fn main() -> Result<()> {
     let public_key = saved.key.get_public().to_base64();
     let desired = watch::Sender::new(saved.desired);
     tokio::spawn(mesh::keep_applied(saved.key, desired.subscribe()));
-    tokio::spawn(mesh::keep_saved(state_dir, desired.subscribe()));
+    tokio::spawn(mesh::keep_saved(state_dir.clone(), desired.subscribe()));
+    tunnel::start(state_dir, desired.subscribe())?;
 
     let proxy = Arc::new(Mutex::new(proxy::Proxy::default()));
     loop {

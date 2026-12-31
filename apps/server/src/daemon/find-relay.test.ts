@@ -136,12 +136,22 @@ test(
 			});
 			expect(yield* findPorts("old")).toEqual([]);
 			expect(yield* findPorts("new")).toEqual([29_999]);
+
+			const findSince = Effect.gen(function* () {
+				const desired = yield* live.read(findDesired("new"));
+				const claims = desired?.relay?.claims ?? "";
+				return Number(/"since":(\d+)/.exec(claims)?.[1]);
+			});
+			const deployedAt = yield* findSince;
+			yield* ana.client.ClosePort({ portId });
+			yield* ana.open;
+			expect(yield* findSince).toBeGreaterThan(deployedAt);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );
 
 test(
-	"a server gets no permission for an old domain someone else now claims",
+	"a server can’t claim an old domain someone else now has, but still serves it on its own ports",
 	() =>
 		Effect.gen(function* () {
 			const live = yield* Live;
@@ -160,12 +170,16 @@ test(
 			});
 			const findDomains = Effect.gen(function* () {
 				const desired = yield* live.read(findDesired("seller"));
-				return desired?.relay?.domains.map(({ name }) => name);
+				return {
+					relayed: desired?.relay?.domains,
+					direct: desired?.workloads[0]?.directDomains,
+				};
 			});
+			const direct = ["shop.com"];
 			yield* live.mutation(claim("seller", true));
-			expect(yield* findDomains).toEqual(["shop.com"]);
+			expect(yield* findDomains).toEqual({ relayed: ["shop.com"], direct });
 			yield* live.mutation(claim("buyer", false));
-			expect(yield* findDomains).toEqual([]);
+			expect(yield* findDomains).toEqual({ relayed: [], direct });
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

@@ -1,5 +1,5 @@
 import * as lightsail from "@distilled.cloud/aws/lightsail";
-import { signPermission } from "@foliumhq/api/relay-permission";
+import { signClaims } from "@foliumhq/api/relay-claims";
 import * as Alchemy from "alchemy";
 import { Effect, Redacted, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -85,7 +85,7 @@ const runRelay = Effect.fnUntraced(function* ({
 	readonly image: string;
 	readonly secret: Redacted.Redacted;
 }) {
-	const fingerprint = yield* signPermission(secret, { serverId: name, name });
+	const fingerprint = yield* signClaims(secret, { serverId: name, names: [] });
 	const instanceName = `${name}-${version}-${fingerprint.slice(0, 8)}`;
 	if ((yield* findInstance(region, instanceName)) === undefined) {
 		yield* lightsail.createInstances({

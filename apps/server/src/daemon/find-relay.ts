@@ -1,9 +1,14 @@
-import { getPortName, signPermission } from "@foliumhq/api/relay-permission";
+import {
+	getPortName,
+	getRelayKey,
+	signClaims,
+} from "@foliumhq/api/relay-claims";
 import { Reader } from "@foliumhq/live/live";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { RelayConfig } from "../config";
 import { deployments } from "../db/deploy-tables";
+import type { domains } from "../db/domain-tables";
 import { publicPorts } from "../db/port-tables";
 
 const findPorts = Effect.fn("findPorts")(function* (
@@ -18,6 +23,8 @@ const findPorts = Effect.fn("findPorts")(function* (
 			publicPort: publicPorts.publicPort,
 			deploymentId: deployments.id,
 			serverId: deployments.serverId,
+			openedAt: publicPorts.createdAt,
+			deployedAt: deployments.createdAt,
 		})
 		.from(publicPorts)
 		.innerJoin(
@@ -32,45 +39,42 @@ const findPorts = Effect.fn("findPorts")(function* (
 	return ports.filter((port) => port.serverId === serverId);
 });
 
+const getTime = (date: Date | null) => date?.getTime() ?? 0;
+
 export const findRelay = Effect.fn("findRelay")(function* ({
 	serverId,
 	serviceIds,
-	domains,
+	domains: relayed,
 }: {
 	readonly serverId: string;
 	readonly serviceIds: ReadonlyArray<string>;
-	readonly domains: ReadonlyArray<string>;
+	readonly domains: ReadonlyArray<typeof domains.$inferSelect>;
 }) {
 	const relay = yield* RelayConfig.pipe(Effect.orDie);
 	if (Option.isNone(relay)) return undefined;
 	const { relays, secret } = relay.value;
 	const addresses = relays.map(({ address }) => address);
-	const [address] = addresses;
-	if (address === undefined) return undefined;
 	const ports = yield* findPorts(serverId, serviceIds);
+	const names = [
+		...relayed.map(({ name, verifiedAt }) => ({
+			name,
+			since: getTime(verifiedAt),
+		})),
+		...ports.map(({ protocol, publicPort, openedAt, deployedAt }) => ({
+			name: getPortName(protocol, publicPort),
+			since: Math.max(getTime(openedAt), getTime(deployedAt)),
+		})),
+	];
 	return {
-		address,
 		addresses,
-		domains: yield* Effect.forEach(domains, (name) =>
-			signPermission(secret, { serverId, name }).pipe(
-				Effect.map((permission) => ({ name, permission })),
-			),
-		),
-		ports: yield* Effect.forEach(
-			ports,
-			({ protocol, port, publicPort, deploymentId }) =>
-				signPermission(secret, {
-					serverId,
-					name: getPortName(protocol, publicPort),
-				}).pipe(
-					Effect.map((permission) => ({
-						protocol,
-						port,
-						publicPort,
-						deploymentId,
-						permission,
-					})),
-				),
-		),
+		publicKey: yield* getRelayKey(secret),
+		claims: yield* signClaims(secret, { serverId, names }),
+		domains: relayed.map(({ name }) => name),
+		ports: ports.map(({ protocol, port, publicPort, deploymentId }) => ({
+			protocol,
+			port,
+			publicPort,
+			deploymentId,
+		})),
 	};
 });

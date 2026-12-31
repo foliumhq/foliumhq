@@ -1,14 +1,14 @@
-FROM oven/bun:1.4.5-alpine AS build
-WORKDIR /folium
-COPY . .
-RUN bun install --frozen-lockfile
-RUN bun run --filter relay build
-
-FROM oven/bun:1.4.5-alpine
+FROM rust:1.101-alpine AS build
+RUN apk add --no-cache musl-dev
 WORKDIR /relay
-COPY --from=fatedier/frps:v0.73.0 /usr/bin/frps /usr/local/bin/frps
-COPY --from=build /folium/apps/relay/dist .
-COPY apps/relay/frps.json .
-ENV NODE_ENV=production
+COPY apps/relay .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+	--mount=type=cache,target=target \
+	cargo build --release --locked && cp target/release/relay /usr/local/bin/relay
+
+FROM alpine:3
+RUN apk add --no-cache ca-certificates
+WORKDIR /relay
+COPY --from=build /usr/local/bin/relay /usr/local/bin/relay
 EXPOSE 80 443
-CMD ["bun", "main.js"]
+CMD ["relay"]

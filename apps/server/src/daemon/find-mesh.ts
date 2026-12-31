@@ -74,6 +74,7 @@ export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 				isNull(services.purgeAt),
 				eq(domains.isFolium, false),
 				eq(domains.status, "live"),
+				eq(domains.isDirect, true),
 				eq(domains.pointsHere, true),
 			),
 		)
