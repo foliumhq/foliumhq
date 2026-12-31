@@ -19,8 +19,9 @@ import { publicPorts } from "../db/port-tables";
 import { previews } from "../db/preview-tables";
 import { connections, type projects, services } from "../db/project-tables";
 import { findLatestDeployments } from "../deployments/find-latest";
+import { findClosestRelay } from "../domains/find-closest-relay";
 import { getRecords } from "../domains/get-records";
-import { getTarget } from "../domains/get-target";
+import { getTargets } from "../domains/get-targets";
 import { findReferenced, type StoredService } from "./resolve-variables";
 
 const findConnections = (
@@ -57,7 +58,11 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.innerJoin(services, eq(services.id, connections.from))
 		.where(isWanted);
 	const addresses = yield* db
-		.select({ ...getTableColumns(domains), address: servers.address })
+		.select({
+			...getTableColumns(domains),
+			address: servers.address,
+			closestRelay: servers.closestRelay,
+		})
 		.from(domains)
 		.innerJoin(services, eq(services.id, domains.serviceId))
 		.leftJoin(servers, eq(servers.id, domains.serverId))
@@ -83,6 +88,7 @@ export const readProjects = Effect.fn("readProjects")(function* (
 		.select({
 			serviceId: deployments.serviceId,
 			server: servers.status,
+			closestRelay: servers.closestRelay,
 			internalPort: deployments.internalPort,
 		})
 		.from(deployments)
@@ -112,6 +118,10 @@ export const readProjects = Effect.fn("readProjects")(function* (
 					const copies = serving.filter(
 						({ serviceId }) => serviceId === service.id,
 					);
+					const closest = findClosestRelay(
+						relay,
+						copies[0]?.closestRelay ?? null,
+					);
 					const named = copies.find(
 						({ internalPort }) => internalPort !== null,
 					);
@@ -126,17 +136,22 @@ export const readProjects = Effect.fn("readProjects")(function* (
 						placement: { isAutomatic: isPlacementAutomatic, serverIds },
 						domains: addresses
 							.filter(({ serviceId }) => serviceId === service.id)
-							.map(({ address, ...domain }) => ({
+							.map(({ address, closestRelay, ...domain }) => ({
 								...domain,
 								dnsHost: null,
 								records: getRecords({
 									...domain,
-									target: getTarget({ ...domain, address, relay }),
+									target: getTargets({
+										...domain,
+										address,
+										closestRelay,
+										relay,
+									}).target,
 									isDirect: domain.isDirect || Option.isNone(relay),
 									organizationId: project.organizationId,
 								}),
 							})),
-						publicPorts: Option.match(relay, {
+						publicPorts: Option.match(closest, {
 							onNone: () => [],
 							onSome: ({ host }) =>
 								ports

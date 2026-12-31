@@ -125,6 +125,13 @@ export const handleReport = Effect.fn("handleReport")(function* (
 	if (report._tag === "Address") {
 		return yield* saveAddress(serverId, report.address);
 	}
+	if (report._tag === "ClosestRelay") {
+		yield* db
+			.update(servers)
+			.set({ closestRelay: report.address })
+			.where(eq(servers.id, serverId));
+		return;
+	}
 	if (report._tag === "Mesh") {
 		const { publicKey: meshKey, localAddress } = report;
 		return yield* saveMesh(serverId, { meshKey, localAddress });

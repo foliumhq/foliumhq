@@ -1,0 +1,1 @@
+ALTER TABLE "servers" ADD COLUMN "closest_relay" text;

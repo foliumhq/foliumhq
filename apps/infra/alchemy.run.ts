@@ -138,17 +138,29 @@ export default Alchemy.Stack(
 		});
 
 		const relaySecret = yield* Alchemy.makeRandom("RelaySecret");
-		const { address: relayAddress } = yield* RelayServer({
+		const relayServer = {
 			name: "folium-relay",
-			region: "sa-east-1",
 			image: "ghcr.io/foliumhq/relay",
 			version: relay.version,
 			secret: relaySecret,
+		};
+		const { address: relayAddress } = yield* RelayServer({
+			...relayServer,
+			region: "sa-east-1",
+		});
+		const { address: usRelayAddress } = yield* RelayServer("UsRelayServer", {
+			...relayServer,
+			region: "us-east-1",
 		});
 		yield* Cloudflare.DNS.Record("RelayDomain", {
 			...record,
 			name: "relay.foliumhq.com",
 			content: relayAddress,
+		});
+		yield* Cloudflare.DNS.Record("UsRelayDomain", {
+			...record,
+			name: "us.relay.foliumhq.com",
+			content: usRelayAddress,
 		});
 
 		return {
@@ -156,6 +168,7 @@ export default Alchemy.Stack(
 			address: address.publicIp,
 			databaseUrl: databaseUser.connectionUrl,
 			relayAddress,
+			usRelayAddress,
 			relaySecret,
 		};
 	}),

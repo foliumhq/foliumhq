@@ -8,7 +8,7 @@ import { projects, services } from "../db/project-tables";
 import { repeatEvery } from "../repeat-every";
 import { findAddresses } from "./find-addresses";
 import { findClaims } from "./find-claims";
-import { getTarget } from "./get-target";
+import { getTargets } from "./get-targets";
 import { hasProof } from "./has-proof";
 import { isServedBy } from "./is-served-by";
 
@@ -54,16 +54,21 @@ const getProblem = ({
 
 const checkDns = Effect.fn("checkDns")(function* ({
 	domains: { id, name, serverId, isDirect, error },
-	servers: { address },
+	servers: { address, closestRelay },
 	projects: { organizationId },
 }: Unfinished) {
 	const live = yield* Live;
 	const relay = yield* RelayConfig;
-	const target = getTarget({ isDirect, address, relay });
+	const { target, accepted } = getTargets({
+		isDirect,
+		address,
+		closestRelay,
+		relay,
+	});
 	const found = yield* findAddresses(name).pipe(
 		Effect.orElseSucceed((): ReadonlyArray<string> => []),
 	);
-	const wrong = found.filter((other) => other !== target).sort();
+	const wrong = found.filter((other) => !accepted.includes(other)).sort();
 	const pointsHere = found.length > 0 && wrong.length === 0;
 	const claims = yield* live.read(findClaims(name));
 	const isTaken = claims.some(

@@ -16,7 +16,7 @@ On hosted Folium (or self-hosted instances with `APPS_DOMAIN` and `CLOUDFLARE_AP
 
 Attach a custom domain to any deployed repo service (not databases or standalone Docker images). HTTPS certificates are provisioned and renewed automatically.
 
-No public IP or open ports needed. Your domain points at a Folium relay, and your server connects out to it. Traffic stays encrypted through the relay and your server holds the certificate, so Folium can't read what your visitors send.
+No public IP or open ports needed. Your domain points at the Folium relay closest to your server, and your server connects out to it. Traffic stays encrypted through the relay and your server holds the certificate, so Folium can't read what your visitors send.
 
 Self-hosting? Set up [your own relay](/self-hosting#relay). Without one, domains point straight at your server, which then needs a public IPv4 address with ports `80` and `443` open and free.
 
@@ -65,4 +65,4 @@ You can also remove a domain from the service's **Domains** tab.
 When you [move a service](/placement#pinning-and-moving-a-service) to another server:
 
 - **Free Folium addresses** switch automatically; the old server stays up for 6 minutes.
-- **Custom domains** follow the service with no DNS change. The site is usually down for a few seconds, and up to a minute, while the new server takes over. Without a relay, update your `A` record to the new server's IP; the old server keeps serving for 1 hour after the domain goes live on the new one.
+- **Custom domains** follow the service with no DNS change. If the new server is far away, point the `A` record at the relay closest to it for a faster site: `folium domains list --json` has its IP. The site is usually down for a few seconds, and up to a minute, while the new server takes over. Without a relay, update your `A` record to the new server's IP; the old server keeps serving for 1 hour after the domain goes live on the new one.

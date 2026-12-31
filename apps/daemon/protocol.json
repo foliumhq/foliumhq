@@ -204,6 +204,12 @@
 							"type": "object",
 							"properties": {
 								"address": { "type": "string" },
+								"addresses": {
+									"anyOf": [
+										{ "type": "array", "items": { "type": "string" } },
+										{ "type": "null" }
+									]
+								},
 								"domains": {
 									"type": "array",
 									"items": {
@@ -288,6 +294,15 @@
 					"type": "object",
 					"properties": {
 						"_tag": { "type": "string", "enum": ["Address"] },
+						"address": { "type": "string" }
+					},
+					"required": ["_tag", "address"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["ClosestRelay"] },
 						"address": { "type": "string" }
 					},
 					"required": ["_tag", "address"],

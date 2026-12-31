@@ -9,7 +9,7 @@ import { repeatEvery } from "../repeat-every";
 import { findAddresses } from "./find-addresses";
 import { findContested } from "./find-contested";
 import { getProofName } from "./get-records";
-import { getTarget } from "./get-target";
+import { getTargets } from "./get-targets";
 import { hasProof } from "./has-proof";
 
 const findLive = Effect.fn("findLive")(function* () {
@@ -26,6 +26,7 @@ const findLive = Effect.fn("findLive")(function* () {
 			hasSettled: sql<boolean>`${domains.publishedAt} < now() - interval '1 hour'`,
 			organizationId: projects.organizationId,
 			address: servers.address,
+			closestRelay: servers.closestRelay,
 		})
 		.from(domains)
 		.innerJoin(servers, eq(servers.id, domains.serverId))
@@ -52,24 +53,22 @@ const canLeavePorts = Effect.fn("canLeavePorts")(function* ({
 });
 
 const checkDirect = Effect.fn("checkDirect")(function* (domain: LiveDomain) {
-	const { id, name, address, serverId, organizationId } = domain;
-	const { isDirect: wasDirect } = domain;
+	const { id, name, serverId, organizationId, isDirect: wasDirect } = domain;
 	const live = yield* Live;
 	const relay = yield* RelayConfig;
 	const found = yield* findAddresses(name);
-	const pointsTo = (target: string | null) =>
-		found.length > 0 && found.every((other) => other === target);
-	const pointsToRelay = Option.exists(relay, ({ address }) =>
-		pointsTo(address),
-	);
-	const wantsRelay = wasDirect && pointsToRelay;
+	const pointsTo = (isDirect: boolean) => {
+		const { accepted } = getTargets({ ...domain, isDirect, relay });
+		return found.length > 0 && found.every((other) => accepted.includes(other));
+	};
+	const wantsRelay = wasDirect && Option.isSome(relay) && pointsTo(false);
 	const leavesPorts = wantsRelay && (yield* canLeavePorts(domain));
 	const error =
 		wantsRelay && !leavesPorts
 			? `Someone else added this domain too. To show it’s yours, add a TXT record named ${getProofName(name)} with the value ${organizationId}`
 			: null;
 	const isDirect = wasDirect && !leavesPorts;
-	const pointsHere = pointsTo(getTarget({ isDirect, address, relay }));
+	const pointsHere = pointsTo(isDirect);
 	const closesPorts = domain.directServerId !== null && domain.hasSettled;
 	const isUnchanged =
 		pointsHere === domain.pointsHere &&
