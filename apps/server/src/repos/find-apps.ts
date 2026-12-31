@@ -85,6 +85,8 @@ const runsOtherPackages = ({ json }: Package) => {
 const holdsNoApp = (path: string) =>
 	/(^|\/)(\.[^/]+|docker|deploy|build|infra|packaging)\//.test(path);
 
+const MAX_APPS = 50;
+
 const guessDirectories = (
 	files: ReadonlyArray<string>,
 	packages: ReadonlyArray<Package>,
@@ -99,11 +101,14 @@ const guessDirectories = (
 	const isWorkspace = packages.some(
 		({ directory, members }) => directory === "" && members.length > 0,
 	);
-	const manifests = nearby.flatMap((file) =>
-		languages
-			.filter(([name]) => name === getLastPart(file))
-			.map(([, language]) => ({ directory: getFolder(file), language })),
-	);
+	const manifests = nearby
+		.flatMap((file) =>
+			languages
+				.filter(([name]) => name === getLastPart(file))
+				.map(([, language]) => ({ directory: getFolder(file), language })),
+		)
+		.toSorted((a, b) => a.directory.length - b.directory.length)
+		.slice(0, MAX_APPS);
 	const inOtherLanguages = manifests
 		.filter(
 			({ directory, language }) =>
@@ -125,7 +130,7 @@ const guessDirectories = (
 		.filter((file) => getLastPart(file) === "Dockerfile" && !holdsNoApp(file))
 		.map(getFolder);
 	const all = found.has("") ? found : new Set([...found, ...inDockerfiles]);
-	return all.size === 0 ? [""] : [...all];
+	return all.size === 0 ? [""] : [...all].slice(0, MAX_APPS);
 };
 
 export const findApps = (

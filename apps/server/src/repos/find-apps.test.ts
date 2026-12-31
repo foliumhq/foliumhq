@@ -115,7 +115,7 @@ test("a framework that renders on the server isn't served as static files", () =
 	expect(getPlan(prerendered)?.outputDirectory).toBe("apps/shop/build");
 	expect(getPlan(svelte)).toEqual({
 		directory: "",
-		buildCommand: "GCP_BUILDPACKS=1 pnpm --filter shop run build",
+		buildCommand: "GCP_BUILDPACKS=1 pnpm --filter shop... run build",
 		startCommand: "node apps/shop/build/index.js",
 		outputDirectory: null,
 	});

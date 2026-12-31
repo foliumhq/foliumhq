@@ -72,24 +72,17 @@ const getStaticOutput = (
 const findDependencies = (
 	app: Package,
 	siblings: ReadonlyArray<Package>,
-	seen: ReadonlySet<string> = new Set(),
+	visited = new Set([app.directory]),
 ): ReadonlyArray<string> => {
 	const installed = { ...app.json.devDependencies, ...app.json.dependencies };
-	const visited = new Set([...seen, app.directory]);
-	const ordered = siblings
-		.filter(
-			({ directory, json: { name } }) =>
-				name !== undefined &&
-				installed[name] !== undefined &&
-				!visited.has(directory),
-		)
-		.flatMap((dependency) => [
-			...findDependencies(dependency, siblings, visited),
-			...(dependency.json.scripts?.build !== undefined && dependency.json.name
-				? [dependency.json.name]
-				: []),
-		]);
-	return [...new Set(ordered)];
+	return siblings.flatMap((sibling) => {
+		const { name, scripts } = sibling.json;
+		if (name === undefined || installed[name] === undefined) return [];
+		if (visited.has(sibling.directory)) return [];
+		visited.add(sibling.directory);
+		const before = findDependencies(sibling, siblings, visited);
+		return scripts?.build === undefined ? before : [...before, name];
+	});
 };
 
 export const planMember = (
@@ -111,13 +104,15 @@ export const planMember = (
 	const { name, scripts = {} } = json;
 	const installed = { ...json.devDependencies, ...json.dependencies };
 	const folder = directory.slice(workspace.directory.length).replace(/^\//, "");
-	const run = (script: string) => {
+	const run = (script: string, filter = name) => {
 		if (scripts[script] === undefined) return null;
-		return name === undefined
+		return filter === undefined
 			? `cd ${folder} && ${manager} run ${script}`
-			: runScript[manager](name, script);
+			: runScript[manager](filter, script);
 	};
-	const build = run("build");
+	const findsDependencies = manager === "pnpm" && name !== undefined;
+	const build = findsDependencies ? run("build", `${name}...`) : run("build");
+	const dependencies = findsDependencies ? [] : findDependencies(app, siblings);
 	const usesAdapterAuto = installed["@sveltejs/adapter-auto"] !== undefined;
 	const plan = {
 		directory: workspace.directory,
@@ -125,7 +120,7 @@ export const planMember = (
 			build === null
 				? null
 				: [
-						...findDependencies(app, siblings).map((dependency) =>
+						...dependencies.map((dependency) =>
 							runScript[manager](dependency, "build"),
 						),
 						usesAdapterAuto ? `GCP_BUILDPACKS=1 ${build}` : build,
