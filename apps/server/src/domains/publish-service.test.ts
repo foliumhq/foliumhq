@@ -46,8 +46,9 @@ const Server = Layer.mergeAll(
 
 const id = "shop";
 
-const saveSite = Effect.gen(function* () {
+const saveApi = Effect.gen(function* () {
 	const db = yield* Writer;
+	yield* db.delete(organizations);
 	yield* db.insert(organizations).values({
 		id,
 		name: id,
@@ -59,7 +60,7 @@ const saveSite = Effect.gen(function* () {
 		id,
 		projectId: id,
 		name: id,
-		kind: "site",
+		kind: "api",
 		source: {
 			_tag: "Repo",
 			repo: "acme/shop",
@@ -81,12 +82,16 @@ const saveSite = Effect.gen(function* () {
 	}
 });
 
-const deployTo = Effect.fn(function* (serverId: string) {
+const deployTo = Effect.fn(function* (
+	serverId: string,
+	status: "running" | "replaced" = "running",
+) {
 	const db = yield* Writer;
 	yield* db.insert(deployments).values({
 		id: serverId,
 		serviceId: id,
 		serverId,
+		status,
 		image: id,
 		build: pending,
 		deploy: pending,
@@ -110,11 +115,30 @@ const report = Effect.fn(function* (
 });
 
 test(
+	"an API that was live without an address stays private when it’s restored",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			yield* live.mutation(saveApi);
+			yield* live.mutation(deployTo("first", "replaced"));
+			yield* live.mutation(deployTo("second"));
+			const unpublished = { serverId: undefined, published: 0 };
+			expect(yield* live.mutation(report("second", "pulling"))).toEqual(
+				unpublished,
+			);
+			expect(yield* live.mutation(report("second", "live"))).toEqual(
+				unpublished,
+			);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
 	"a first deploy gets its address once, and a move keeps the old server until the new one is live",
 	() =>
 		Effect.gen(function* () {
 			const live = yield* Live;
-			yield* live.mutation(saveSite);
+			yield* live.mutation(saveApi);
 			yield* live.mutation(deployTo("first"));
 			const once = { serverId: "first", published: 1 };
 			expect(yield* live.mutation(report("first", "pulling"))).toEqual(once);

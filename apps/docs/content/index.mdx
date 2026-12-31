@@ -36,7 +36,7 @@ Deploy GitHub repos, Postgres, Redis, and Docker images to your own Linux server
 | [Databases and images](/databases-and-images) | Runs Postgres and Redis with persistent storage, or any public Docker image.        |
 | [Environment variables](/variables)           | Manages `.env` variables, build secrets, and `${{service.NAME}}` references.        |
 | [Private networking](/networking)             | Connects services in a project at `<service>.folium.internal`, even across servers. |
-| [Domains and HTTPS](/domains)                 | Gives web apps a free HTTPS URL and handles TLS for custom domains.                 |
+| [Domains and HTTPS](/domains)                 | Gives apps from a repo a free HTTPS URL and handles TLS for custom domains.         |
 | [Public ports](/ports)                        | Gives TCP and UDP apps a public address with no open ports on your server.          |
 | [Servers and placement](/servers)             | Places services on the server with the most free memory and recovers offline hosts. |
 | [CLI and coding agents](/cli)                 | Every canvas action from the terminal, with JSON output for agents.                 |
@@ -53,7 +53,7 @@ Pick a GitHub repo, add Postgres or Redis, or pull a Docker image. App deploys s
 
 ### 3. Share and operate
 
-Web apps get a free HTTPS URL, custom domains get automatic HTTPS, TCP/UDP apps can open [public ports](/ports), and services talk privately at `<service>.folium.internal`. Your apps keep serving on your servers even if Folium goes down.
+Apps from a repo get a free HTTPS URL, custom domains get automatic HTTPS, TCP/UDP apps can open [public ports](/ports), and services talk privately at `<service>.folium.internal`. Your apps keep serving on your servers even if Folium goes down.
 
 See [Fundamentals](/fundamentals) for how projects, services, and downtime work.
 

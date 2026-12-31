@@ -1,5 +1,5 @@
 import { Writer } from "@foliumhq/live/live";
-import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { RelayConfig, ServerConfig } from "../config";
@@ -33,16 +33,19 @@ const addFoliumAddress = Effect.fn("addFoliumAddress")(function* (
 		.select()
 		.from(services)
 		.where(eq(services.id, serviceId));
-	if (service?.kind !== "site" || service.source._tag !== "Repo") return;
+	if (service?.source._tag !== "Repo") return;
 	const existing = yield* db
 		.select()
 		.from(domains)
 		.where(and(eq(domains.serviceId, serviceId), eq(domains.isFolium, true)));
 	if (existing.length > 0 || Option.isNone(apps)) return;
 
+	const { kind, name, source } = service;
+	const sharesRepo = source.directory !== "" && kind !== "site";
+	const label = sharesRepo ? `${source.repo}-${name}` : source.repo;
 	yield* db.insert(domains).values({
 		serviceId,
-		name: yield* getFreeAddress(service.source.repo, apps.value.domain),
+		name: yield* getFreeAddress(label, apps.value.domain),
 		isFolium: true,
 		status: "issuing",
 	});
@@ -53,7 +56,6 @@ const publishFoliumAddress = Effect.fn("publishFoliumAddress")(function* (
 	serverId: string,
 ) {
 	const db = yield* Writer;
-	yield* addFoliumAddress(serviceId);
 	const unpublished = yield* db
 		.update(domains)
 		.set({ serverId, status: "issuing", error: null })
@@ -79,13 +81,18 @@ export const publishFirstDeploy = Effect.fn("publishFirstDeploy")(function* (
 	serverId: string,
 ) {
 	const db = yield* Writer;
-	const live = yield* db
+	const earlier = yield* db
 		.select()
 		.from(deployments)
 		.where(
-			and(eq(deployments.serviceId, serviceId), eq(deployments.status, "live")),
+			and(
+				eq(deployments.serviceId, serviceId),
+				inArray(deployments.status, ["live", "replaced"]),
+			),
 		);
-	if (live.length === 0) yield* publishFoliumAddress(serviceId, serverId);
+	if (earlier.length === 0) yield* addFoliumAddress(serviceId);
+	const isLive = earlier.some(({ status }) => status === "live");
+	if (!isLive) yield* publishFoliumAddress(serviceId, serverId);
 });
 
 export const publishService = Effect.fn("publishService")(function* (

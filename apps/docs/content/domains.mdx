@@ -5,12 +5,14 @@ description: Route HTTPS traffic to your services with free Folium addresses or 
 
 ## Free Folium addresses
 
-On hosted Folium (or self-hosted instances with `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN` configured), web apps detected as `site` (Next.js, Nuxt, SvelteKit, TanStack Start, Astro, Vite) automatically get a free HTTPS URL when deployed. No public IP or open ports needed.
+On hosted Folium (or self-hosted instances with `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN` configured), every app deployed from a repo gets a free HTTPS URL, including APIs and `Dockerfile` apps. No public IP or open ports needed.
 
+- An app gets its address on its first deploy. Apps that were already live without one stay private.
 - HTTP redirects to HTTPS (`308`).
-- The subdomain comes from the repo name (with a random suffix if taken or reserved).
+- The subdomain comes from the repo name (with a random suffix if taken or reserved). In a monorepo, APIs add their service name, like `shop-api`.
 - Free addresses can't be removed.
-- Repo APIs and `Dockerfile` apps stay private until you add a custom domain. Standalone Docker images don't support domains yet.
+- The address is public, so protect anything that shouldn't be open to everyone with a login or a token.
+- Databases stay private. Standalone Docker images don't support domains yet.
 
 ## Your own domain
 

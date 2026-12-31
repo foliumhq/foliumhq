@@ -419,12 +419,16 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			yield* SubscriptionRef.update(state, (latest) =>
 				withService(withReplaced(latest, serviceId), serviceId, (live) => ({
 					...live,
-					...(live.kind === "site" &&
+					...(live.source._tag === "Repo" &&
+						live.port !== null &&
 						live.domains.length === 0 && {
 							domains: [
 								{
 									id: `${live.id}-folium`,
-									name: `${project.name}.folium.run`,
+									name:
+										live.kind === "site"
+											? `${project.name}.folium.run`
+											: `${project.name}-${live.name}.folium.run`,
 									isFolium: true,
 									status: "live",
 									dnsHost: null,
@@ -432,7 +436,9 @@ export const DemoHandlers = FoliumRpc.toLayer(
 									error: null,
 								},
 							],
-							previewUrl: "/assets/folium-preview.webp",
+							...(live.kind === "site" && {
+								previewUrl: "/assets/folium-preview.webp",
+							}),
 						}),
 					deployment:
 						live.deployment === null
