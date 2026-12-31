@@ -114,7 +114,11 @@ Free addresses used to go through Cloudflare Tunnel. If you have some from then,
 2. Run this on Folium's database:
 
    ```sql
-   update domains set is_direct = false, verified_at = now() where is_folium;
+   update domains
+   set is_direct = false,
+       verified_at = now(),
+       status = case when status = 'waiting-dns' then 'issuing' else status end
+   where is_folium;
    ```
 
 3. In Cloudflare, delete each app's `CNAME` record that ends in `cfargotunnel.com`, then the `folium-*` tunnels.
