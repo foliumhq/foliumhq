@@ -1,0 +1,186 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "5a59a8e9-013b-4ee3-986a-438932e4440d",
+	"prevIds": ["8bed86c6-2495-492d-9914-3f8d65fd4084"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "github_checks"],
+			"writes": [
+				"s|tbl|public.github_checks",
+				"n|tbl|public.github_checks",
+				"e|tbl|public.github_checks",
+				"n|rel|public.github_checks",
+				"n|type|public.github_checks",
+				"n|rel|public.github_checks_pkey"
+			],
+			"reads": ["n|sch|public"]
+		},
+		{
+			"statementType": "create_index",
+			"statementTarget": [
+				"index",
+				"public",
+				"github_checks",
+				"github_checks_check_id_index"
+			],
+			"writes": [
+				"s|idx|public.github_checks_check_id_index",
+				"n|idx|public.github_checks_check_id_index",
+				"e|idx|public.github_checks_check_id_index",
+				"n|rel|public.github_checks_check_id_index"
+			],
+			"reads": [
+				"n|tbl|public.github_checks",
+				"n|sch|public",
+				"n|col|public.github_checks.check_id"
+			]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "github_checks"],
+			"writes": [
+				"s|fk|public.github_checks.github_checks_deployment_id_deployments_id_fkey",
+				"n|fk|public.github_checks.github_checks_deployment_id_deployments_id_fkey",
+				"e|fk|public.github_checks.github_checks_deployment_id_deployments_id_fkey",
+				"n|con|public.github_checks.github_checks_deployment_id_deployments_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.github_checks",
+				"n|sch|public",
+				"n|tbl|public.deployments",
+				"n|sch|public",
+				"n|col|public.github_checks.deployment_id",
+				"n|col|public.deployments.id",
+				"e|uniqueness|public.deployments.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "github_checks",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "github_checks",
+				"name": "deployment_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "github_checks",
+				"name": "check_id",
+				"type": "bigint",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "github_checks",
+				"name": "title",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "github_checks",
+				"name": "is_finished",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "github_checks",
+				"name": "github_checks_check_id_index",
+				"nameExplicit": false,
+				"columns": [
+					{
+						"value": "check_id",
+						"isExpression": false,
+						"asc": true,
+						"nullsFirst": false,
+						"opclass": null
+					}
+				],
+				"isUnique": false,
+				"where": null,
+				"with": "",
+				"method": "btree",
+				"entityType": "indexes"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "github_checks",
+				"name": "github_checks_deployment_id_deployments_id_fkey",
+				"nameExplicit": false,
+				"columns": ["deployment_id"],
+				"schemaTo": "public",
+				"tableTo": "deployments",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "CASCADE",
+				"entityType": "fks"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "github_checks",
+				"name": "github_checks_pkey",
+				"columns": ["deployment_id"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		}
+	]
+}

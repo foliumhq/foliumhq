@@ -74,6 +74,8 @@ const saveApps = Effect.gen(function* () {
 const push = (deliveryId: string, file: string | null, changes = {}) =>
 	deployPush(deliveryId, {
 		ref: "refs/heads/main",
+		after: "abc",
+		head_commit: { message: "Fix the cart" },
 		created: false,
 		deleted: false,
 		forced: false,

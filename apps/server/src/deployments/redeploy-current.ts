@@ -19,5 +19,5 @@ export const redeployCurrent = Effect.fn("redeployCurrent")(function* (
 		)
 		.limit(1);
 	const live = keepsImage && current?.status === "live" ? current : undefined;
-	yield* startDeployment(serviceId, current?.commit, live);
+	yield* startDeployment(serviceId, current?.commit, { live });
 });
