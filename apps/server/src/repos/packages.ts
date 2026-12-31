@@ -22,7 +22,10 @@ export type Package = {
 	readonly directory: string;
 	readonly json: typeof PackageJson.Type;
 	readonly members: ReadonlyArray<string>;
+	readonly workspace?: Package | undefined;
 };
+
+const MAX_GLOBS = 100;
 
 const isGlobs = Schema.is(Globs);
 
@@ -35,9 +38,7 @@ const readPnpmMembers = Option.liftThrowable((text: string) =>
 	YAML.parse(text),
 );
 
-export const readPackages = (
-	texts: RepoFiles["texts"],
-): ReadonlyArray<Package> =>
+const decodePackages = (texts: RepoFiles["texts"]): ReadonlyArray<Package> =>
 	texts.flatMap(({ path, text }) => {
 		if (!/(^|\/)package\.json$/.test(path)) return [];
 		const directory = path.replace(/\/?package\.json$/, "");
@@ -61,7 +62,10 @@ export const readPackages = (
 					{
 						directory,
 						json,
-						members: Option.getOrElse(pnpmMembers, () => declared),
+						members: Option.getOrElse(pnpmMembers, () => declared).slice(
+							0,
+							MAX_GLOBS,
+						),
 					},
 				];
 			},
@@ -77,7 +81,7 @@ const isMember = (path: string, globs: ReadonlyArray<string>) => {
 	);
 };
 
-export const findWorkspace = (
+const findWorkspace = (
 	{ directory }: Package,
 	packages: ReadonlyArray<Package>,
 ) =>
@@ -89,3 +93,13 @@ export const findWorkspace = (
 			isMember(directory.slice(prefix.length), root.members)
 		);
 	});
+
+export const readPackages = (
+	texts: RepoFiles["texts"],
+): ReadonlyArray<Package> => {
+	const packages = decodePackages(texts);
+	return packages.map((app) => ({
+		...app,
+		workspace: findWorkspace(app, packages),
+	}));
+};

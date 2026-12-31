@@ -50,11 +50,16 @@ const Commit = Schema.Struct({
 
 const Tree = Schema.Struct({
 	tree: Schema.Array(
-		Schema.Struct({ path: Schema.String, type: Schema.String }),
+		Schema.Struct({
+			path: Schema.String,
+			type: Schema.String,
+			size: Schema.optional(Schema.Int),
+		}),
 	),
 });
 
 const MAX_DESCRIBING_FILES = 100;
+const MAX_DESCRIBING_BYTES = 200_000;
 
 const describesApps = (path: string) =>
 	!path.includes("node_modules") &&
@@ -245,7 +250,12 @@ const make = Effect.gen(function* () {
 				.filter(({ type }) => type === "blob")
 				.map(({ path }) => path);
 			const isDockerfile = folder === "" && files.includes("Dockerfile");
-			const describing = files
+			const describing = entries
+				.filter(
+					({ type, size = 0 }) =>
+						type === "blob" && size <= MAX_DESCRIBING_BYTES,
+				)
+				.map(({ path }) => path)
 				.filter((path) => !isDockerfile && describesApps(path))
 				.toSorted((a, b) => getDepth(a) - getDepth(b));
 			const read = [

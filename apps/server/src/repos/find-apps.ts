@@ -1,6 +1,6 @@
 import type { ServiceKind } from "@foliumhq/api/project";
 import type { App } from "./app";
-import { findWorkspace, type Package, readPackages } from "./packages";
+import { type Package, readPackages } from "./packages";
 import { findManager, planMember } from "./plan-member";
 
 export type RepoFiles = {
@@ -121,12 +121,15 @@ const guessDirectories = (
 	const isWorkspace = packages.some(
 		({ directory, members }) => directory === "" && members.length > 0,
 	);
-	const manifests = nearby
-		.flatMap((file) =>
-			languages
-				.filter(([name]) => name === getLastPart(file))
-				.map(([, language]) => ({ directory: getFolder(file), language })),
-		)
+	const languageOf = new Map(
+		languages.flatMap(([name, language]) =>
+			nearby
+				.filter((file) => name === getLastPart(file))
+				.map((file) => [getFolder(file), language] as const),
+		),
+	);
+	const manifests = [...languageOf]
+		.map(([directory, language]) => ({ directory, language }))
 		.toSorted((a, b) => a.directory.length - b.directory.length)
 		.slice(0, MAX_APPS);
 	const inOtherLanguages = manifests
@@ -145,11 +148,15 @@ const guessDirectories = (
 				!all.some((other) => other === "" || directory.startsWith(`${other}/`)),
 		);
 
-	const found = new Set([...inOtherLanguages, ...inJavaScript]);
+	const found = new Set([...inJavaScript, ...inOtherLanguages]);
+	if (found.has("")) {
+		const others = [...found].filter((directory) => directory !== "");
+		return ["", ...others].slice(0, MAX_APPS);
+	}
 	const inDockerfiles = nearby
 		.filter((file) => getLastPart(file) === "Dockerfile" && !holdsNoApp(file))
 		.map(getFolder);
-	const all = found.has("") ? found : new Set([...found, ...inDockerfiles]);
+	const all = new Set([...found, ...inDockerfiles]);
 	return all.size === 0 ? [""] : [...all].slice(0, MAX_APPS);
 };
 
@@ -172,7 +179,7 @@ export const findApps = (
 
 	const planApp = (directory: string): App => {
 		const app = packages.find((json) => json.directory === directory);
-		const workspace = app && findWorkspace(app, packages);
+		const workspace = app?.workspace;
 		const framework = app && findFramework(app);
 		const manager = app && findManager(files, workspace ?? app);
 		const language = languages.find(([name]) =>
@@ -197,7 +204,7 @@ export const findApps = (
 					? planMember(app, workspace, {
 							manager,
 							siblings: packages.filter(
-								(other) => findWorkspace(other, packages) === workspace,
+								(other) => other.workspace === workspace,
 							),
 							isSite: framework?.kind === "site",
 							exportFolder: findNextExport(directory),

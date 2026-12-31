@@ -185,7 +185,7 @@ test("a root app isn't lost next to its libraries or a backend in another langua
 			{ directory: "packages/ui", json: { name: "ui" } },
 		],
 	);
-	expect(apps.map(({ summary }) => summary)).toEqual(["Go", "Express on Node"]);
+	expect(apps.map(({ summary }) => summary)).toEqual(["Express on Node", "Go"]);
 });
 
 test("a folder's address deploys only its app, even when the repo has a Dockerfile", () => {
