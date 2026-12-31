@@ -147,10 +147,12 @@ export default Alchemy.Stack(
 		const { address: relayAddress } = yield* RelayServer({
 			...relayServer,
 			region: "sa-east-1",
+			bundleId: "nano_3_1",
 		});
 		const { address: usRelayAddress } = yield* RelayServer("UsRelayServer", {
 			...relayServer,
 			region: "us-east-1",
+			bundleId: "nano_3_0",
 		});
 		yield* Cloudflare.DNS.Record("RelayDomain", {
 			...record,
