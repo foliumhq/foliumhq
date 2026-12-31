@@ -1,13 +1,19 @@
-import { Config } from "effect";
+import { Config, Schema } from "effect";
 
 export const RelayConfig = Config.option(
 	Config.all({
-		address: Config.String("RELAY_ADDRESS"),
-		host: Config.String("RELAY_HOST").pipe(
-			Config.orElse(() => Config.String("RELAY_ADDRESS")),
-		),
+		addresses: Config.Array(Schema.Trim, "RELAY_ADDRESS"),
+		hosts: Config.Array(Schema.Trim, "RELAY_HOST").pipe(Config.withDefault([])),
 		secret: Config.Redacted("RELAY_SECRET"),
-	}),
+	}).pipe(
+		Config.map(({ addresses, hosts, secret }) => ({
+			relays: addresses.map((address, index) => ({
+				address,
+				host: hosts[index] ?? address,
+			})),
+			secret,
+		})),
+	),
 );
 
 export const ServerConfig = Config.all({

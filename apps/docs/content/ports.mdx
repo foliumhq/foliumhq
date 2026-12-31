@@ -25,7 +25,7 @@ folium ports open voice 9987 --udp
 </Tab>
 </Tabs>
 
-You get an address like `relay.foliumhq.com:20417`. It works within seconds once the service is live, and stays the same when you redeploy or [move the service](/placement#pinning-and-moving-a-service).
+You get an address like `br.relay.foliumhq.com:20417`. It works within seconds once the service is live, and keeps working when you redeploy or [move the service](/placement#pinning-and-moving-a-service). After a move to a far away server, Folium may show a new address on a closer relay.
 
 - **Not encrypted by Folium**: traffic between your visitors and the relay is only encrypted if your app does it, for example with TLS.
 - **Visitor IPs are hidden**: your app sees a private address as the source.

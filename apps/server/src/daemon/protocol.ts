@@ -84,6 +84,7 @@ export const Desired = Schema.Struct({
 	relay: Schema.optional(
 		Schema.Struct({
 			address: Schema.String,
+			addresses: Schema.optional(Schema.Array(Schema.String)),
 			domains: Schema.Array(
 				Schema.Struct({ name: Schema.String, permission: Schema.String }),
 			),
@@ -105,6 +106,7 @@ export const Desired = Schema.Struct({
 export const Report = Schema.Union([
 	Schema.TaggedStruct("Load", { freePercent: Schema.Int }),
 	Schema.TaggedStruct("Address", { address: Address }),
+	Schema.TaggedStruct("ClosestRelay", { address: Address }),
 	Schema.TaggedStruct("Mesh", {
 		publicKey: Schema.String.check(
 			Schema.isPattern(/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/),

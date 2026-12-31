@@ -1,16 +1,17 @@
 use std::{collections::HashMap, net::UdpSocket, sync::Arc, time::Duration};
 
 use bollard::Docker;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{SinkExt, StreamExt, future::join_all};
 use sysinfo::System;
 use tokio::{
+    net::TcpStream,
     sync::{
         Mutex,
         mpsc::{self, UnboundedSender},
         watch,
     },
     task::{AbortHandle, JoinSet, spawn_blocking},
-    time::interval,
+    time::{Instant, interval, timeout},
 };
 use tokio_tungstenite::{
     connect_async,
@@ -44,6 +45,47 @@ fn get_local_address() -> Option<String> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("1.1.1.1:53").ok()?;
     Some(socket.local_addr().ok()?.ip().to_string())
+}
+
+async fn measure(address: &str) -> Option<Duration> {
+    let mut fastest = None;
+    for _ in 0..3 {
+        let started = Instant::now();
+        let connecting = TcpStream::connect((address, 443));
+        if let Ok(Ok(_)) = timeout(Duration::from_secs(5), connecting).await {
+            let took = started.elapsed();
+            fastest = Some(fastest.map_or(took, |earlier: Duration| earlier.min(took)));
+        }
+    }
+    fastest
+}
+
+async fn report_closest_relay(
+    desired: watch::Receiver<ProtocolDesired>,
+    reports: UnboundedSender<Report>,
+) {
+    let mut every = interval(Duration::from_secs(600));
+    let mut reported = None;
+    loop {
+        every.tick().await;
+        let relay = desired.borrow().relay.clone();
+        let Some(addresses) = relay.and_then(|relay| relay.addresses) else {
+            continue;
+        };
+        let measured = join_all(addresses.iter().map(|address| measure(address))).await;
+        let reached = measured.into_iter().zip(addresses);
+        let closest = reached
+            .filter_map(|(took, address)| Some((took?, address)))
+            .min();
+        let closest = closest.map(|(_, address)| address);
+        if closest.is_none() || closest == reported {
+            continue;
+        }
+        if let Some(address) = closest.clone() {
+            let _ = reports.send(Report::ClosestRelay { address });
+        }
+        reported = closest;
+    }
 }
 
 async fn report_address(public_key: String, reports: UnboundedSender<Report>) {
@@ -110,6 +152,7 @@ pub async fn run(
                         latest.send_replace(desired.clone());
                     } else {
                         let (sender, receiver) = watch::channel(desired.clone());
+                        tasks.spawn(report_closest_relay(receiver.clone(), reports.clone()));
                         tasks.spawn(containers::keep_restored(docker.clone(), folium.clone(), receiver.clone()));
                         tasks.spawn(containers::keep_applied(docker.clone(), proxy.clone(), receiver, reports.clone()));
                         latest = Some(sender);

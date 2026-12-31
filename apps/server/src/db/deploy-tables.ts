@@ -44,6 +44,7 @@ export const servers = snakeCase.table(
 		error: text(),
 		address: text(),
 		localAddress: text(),
+		closestRelay: text(),
 		meshKey: text(),
 		meshNumber: integer().notNull().generatedAlwaysAsIdentity(),
 		credentialHash: text().notNull().unique(),

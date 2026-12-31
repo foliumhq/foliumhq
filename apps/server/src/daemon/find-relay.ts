@@ -43,10 +43,14 @@ export const findRelay = Effect.fn("findRelay")(function* ({
 }) {
 	const relay = yield* RelayConfig.pipe(Effect.orDie);
 	if (Option.isNone(relay)) return undefined;
-	const { address, secret } = relay.value;
+	const { relays, secret } = relay.value;
+	const addresses = relays.map(({ address }) => address);
+	const [address] = addresses;
+	if (address === undefined) return undefined;
 	const ports = yield* findPorts(serverId, serviceIds);
 	return {
 		address,
+		addresses,
 		domains: yield* Effect.forEach(domains, (name) =>
 			signPermission(secret, { serverId, name }).pipe(
 				Effect.map((permission) => ({ name, permission })),

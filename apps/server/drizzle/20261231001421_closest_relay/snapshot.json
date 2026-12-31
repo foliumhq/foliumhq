@@ -1,0 +1,37 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "8bed86c6-2495-492d-9914-3f8d65fd4084",
+	"prevIds": ["7d6d8b71-1cfa-4e9b-a4b1-fba1f7c48f14"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "servers", "closest_relay"],
+			"writes": [
+				"s|col|public.servers.closest_relay",
+				"n|col|public.servers.closest_relay",
+				"e|col|public.servers.closest_relay"
+			],
+			"reads": ["n|tbl|public.servers", "n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "servers",
+				"name": "closest_relay",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		}
+	]
+}

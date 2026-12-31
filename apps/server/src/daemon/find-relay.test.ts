@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Auth, CurrentUser } from "@foliumhq/api/auth";
 import { PublicPortsRpc } from "@foliumhq/api/public-port";
-import { Live, Writer } from "@foliumhq/live/live";
+import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { eq, sql } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer } from "effect";
@@ -15,6 +15,7 @@ import { publicPorts } from "../db/port-tables";
 import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
 import { PublicPortsLive } from "../ports/public-ports-live";
+import { readProjects } from "../projects/read-projects";
 import { findDesired } from "./find-desired";
 
 const postgres = makeTestPostgres();
@@ -30,7 +31,7 @@ const Config = Layer.unwrap(
 				DATABASE_URL: postgres.getUrl(),
 				PUBLIC_URL: "http://localhost:3002",
 				AUTH_SECRET: "test",
-				RELAY_ADDRESS: "203.0.113.7",
+				RELAY_ADDRESS: "203.0.113.7,198.51.100.9",
 				RELAY_SECRET: "test",
 			}),
 		),
@@ -165,6 +166,49 @@ test(
 			expect(yield* findDomains).toEqual(["shop.com"]);
 			yield* live.mutation(claim("buyer", false));
 			expect(yield* findDomains).toEqual([]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"a port shows the closest relay only once every server can use it",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			const { client, organizationId } = yield* signIn("eve");
+			const game = { serviceId: "eve", organizationId };
+			yield* live.mutation(deployTo(game, "outdated"));
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					yield* db.update(deployments).set({ status: "replaced" });
+				}),
+			);
+			yield* live.mutation(deployTo(game, "updated"));
+			yield* client.OpenPort({ serviceId: "eve", protocol: "udp", port: 1 });
+			const measure = Effect.fn(function* (serverId: string) {
+				const db = yield* Writer;
+				yield* db
+					.update(servers)
+					.set({ closestRelay: "198.51.100.9" })
+					.where(eq(servers.id, serverId));
+			});
+			const findHost = live.read(
+				Effect.gen(function* () {
+					const db = yield* Reader;
+					const found = yield* db
+						.select()
+						.from(projects)
+						.where(eq(projects.id, "eve"));
+					const [project] = yield* readProjects(found);
+					const [port] = project?.services[0]?.publicPorts ?? [];
+					return port?.address.split(":")[0];
+				}),
+			);
+			yield* live.mutation(measure("updated"));
+			expect(yield* findHost).toBe("203.0.113.7");
+			yield* live.mutation(measure("outdated"));
+			expect(yield* findHost).toBe("198.51.100.9");
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

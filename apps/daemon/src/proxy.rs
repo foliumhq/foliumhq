@@ -8,7 +8,7 @@ use bollard::{
         ContainerCreateBody, ExecConfig, HostConfig, NetworkConnectRequest, NetworkCreateRequest,
         PortBinding, RestartPolicy, RestartPolicyNameEnum,
     },
-    query_parameters::CreateContainerOptionsBuilder,
+    query_parameters::{CreateContainerOptionsBuilder, ListContainersOptionsBuilder},
 };
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -27,6 +27,7 @@ const PROXY_IMAGE: &str = "caddy:2.11.9-alpine";
 const TUNNEL: &str = "folium-tunnel";
 const TUNNEL_IMAGE: &str = "cloudflare/cloudflared:2026.12.2";
 const RELAY: &str = "folium-relay";
+const RELAY_LABEL: &str = "folium.relay";
 const RELAY_IMAGE: &str = "fatedier/frpc:v0.73.0";
 const RELAY_START: &str =
     r#"[ -f /frpc.json ] || printf %s "$RELAY" > /frpc.json; exec frpc -c /frpc.json"#;
@@ -40,7 +41,7 @@ const PRIVATE_RANGES: [&str; 3] = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/1
 
 #[derive(Default)]
 pub struct Proxy {
-    applied: HashMap<&'static str, Value>,
+    applied: HashMap<String, Value>,
 }
 
 impl Proxy {
@@ -70,7 +71,7 @@ impl Proxy {
             remove_existing(docker, TUNNEL_PROXY).await?;
         }
 
-        let relayed = self.connect_relay(docker, desired).await;
+        let relayed = self.connect_relays(docker, desired).await;
         let has_public = desired
             .workloads
             .iter()
@@ -93,15 +94,43 @@ impl Proxy {
         relayed
     }
 
-    async fn connect_relay(&mut self, docker: &Docker, desired: &ProtocolDesired) -> Result<()> {
-        let relay = desired.relay.as_ref();
+    async fn connect_relays(&mut self, docker: &Docker, desired: &ProtocolDesired) -> Result<()> {
         let is_used = |relay: &&Relay| !relay.domains.is_empty() || !relay.ports.is_empty();
-        let Some(relay) = relay.filter(is_used) else {
+        let relay = desired.relay.as_ref().filter(is_used);
+        let addresses = relay.map(get_addresses).unwrap_or_default();
+        let wanted: Vec<(String, String)> = addresses
+            .into_iter()
+            .enumerate()
+            .map(|(index, address)| (get_relay_name(index, &address), address))
+            .collect();
+        for name in list_relays(docker).await? {
+            if !wanted.iter().any(|(wanted, _)| *wanted == name) {
+                self.applied.remove(&name);
+                remove_existing(docker, &name).await?;
+            }
+        }
+        let Some(relay) = relay else {
             self.applied.remove(RELAY);
             return remove_existing(docker, RELAY).await;
         };
+        let mut connected = Ok(());
+        for (name, address) in wanted {
+            let connecting = self.connect_relay(docker, desired, relay, name, &address);
+            connected = connected.and(connecting.await);
+        }
+        connected
+    }
+
+    async fn connect_relay(
+        &mut self,
+        docker: &Docker,
+        desired: &ProtocolDesired,
+        relay: &Relay,
+        name: String,
+        address: &str,
+    ) -> Result<()> {
         let mut config = json!({
-            "serverAddr": relay.address,
+            "serverAddr": address,
             "serverPort": 443,
             "user": desired.server_id,
             "loginFailExit": false,
@@ -113,8 +142,8 @@ impl Proxy {
             "webServer": { "addr": "127.0.0.1", "port": 7400 },
         });
         ensure_network(docker, NETWORK).await?;
-        if ensure_container(docker, RELAY, relay_container(&config)).await? {
-            self.applied.remove(RELAY);
+        if ensure_container(docker, &name, relay_container(&config)).await? {
+            self.applied.remove(&name);
         }
         let domains = relay.domains.iter().map(|domain| {
             json!({
@@ -136,7 +165,7 @@ impl Proxy {
             };
             let (app, network) = (get_name(workload), get_network(workload));
             ensure_network(docker, &network).await?;
-            connect(docker, RELAY, &network).await?;
+            connect(docker, &name, &network).await?;
             proxies.push(json!({
                 "name": format!("{}-{}", port.protocol, port.public_port),
                 "type": port.protocol,
@@ -150,9 +179,9 @@ impl Proxy {
             }));
         }
         config["proxies"] = proxies.into();
-        if self.applied.get(RELAY) != Some(&config) {
-            load(docker, RELAY, &["sh", "-c", RELAY_RELOAD], &config).await?;
-            self.applied.insert(RELAY, config);
+        if self.applied.get(&name) != Some(&config) {
+            load(docker, &name, &["sh", "-c", RELAY_RELOAD], &config).await?;
+            self.applied.insert(name, config);
         }
         Ok(())
     }
@@ -161,7 +190,7 @@ impl Proxy {
         &mut self,
         docker: &Docker,
         desired: &ProtocolDesired,
-        name: &'static str,
+        name: &str,
         config: Value,
     ) -> Result<()> {
         ensure_network(docker, NETWORK).await?;
@@ -182,10 +211,38 @@ impl Proxy {
         if self.applied.get(name) != Some(&config) {
             let command = ["caddy", "reload", "--config", "-"];
             load(docker, name, &command, &config).await?;
-            self.applied.insert(name, config);
+            self.applied.insert(name.into(), config);
         }
         Ok(())
     }
+}
+
+fn get_addresses(relay: &Relay) -> Vec<String> {
+    let addresses = relay.addresses.clone();
+    addresses.unwrap_or_else(|| vec![relay.address.clone()])
+}
+
+fn get_relay_name(index: usize, address: &str) -> String {
+    match index {
+        0 => RELAY.into(),
+        _ => format!("{RELAY}-{address}"),
+    }
+}
+
+async fn list_relays(docker: &Docker) -> Result<Vec<String>> {
+    let filters = HashMap::from([("label", vec![RELAY_LABEL])]);
+    let options = ListContainersOptionsBuilder::new()
+        .all(true)
+        .filters(&filters)
+        .build();
+    let containers = docker.list_containers(Some(options)).await?;
+    let names = containers
+        .into_iter()
+        .filter_map(|container| container.names);
+    Ok(names
+        .flatten()
+        .map(|name| name.trim_start_matches('/').into())
+        .collect())
 }
 
 pub async fn ensure_network(docker: &Docker, name: &str) -> Result<()> {
@@ -300,6 +357,7 @@ fn relay_container(config: &Value) -> ContainerCreateBody {
         image: Some(RELAY_IMAGE.into()),
         entrypoint: Some(vec!["sh".into(), "-c".into(), RELAY_START.into()]),
         env: Some(vec![format!("RELAY={config}")]),
+        labels: Some(HashMap::from([(RELAY_LABEL.into(), String::new())])),
         host_config: Some(host),
         ..Default::default()
     }
