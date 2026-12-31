@@ -2,7 +2,7 @@
 	"type": "diff",
 	"version": "10",
 	"dialect": "postgres",
-	"id": "5a59a8e9-013b-4ee3-986a-438932e4440d",
+	"id": "3408d0a9-cf5c-428e-a0b4-12ad4ed55598",
 	"prevIds": ["8bed86c6-2495-492d-9914-3f8d65fd4084"],
 	"footprints": [
 		{
@@ -93,6 +93,22 @@
 				"type": "bigint",
 				"typeSchema": null,
 				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "github_checks",
+				"name": "sha",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
 				"dimensions": 0,
 				"default": null,
 				"generated": null,

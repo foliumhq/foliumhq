@@ -1,6 +1,7 @@
 CREATE TABLE "github_checks" (
 	"deployment_id" text PRIMARY KEY,
 	"check_id" bigint,
+	"sha" text NOT NULL,
 	"title" text NOT NULL,
 	"is_finished" boolean NOT NULL
 );

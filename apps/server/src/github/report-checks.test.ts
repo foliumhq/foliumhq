@@ -13,7 +13,7 @@ import { pending } from "../deployments/phase";
 import { startDeployment } from "../deployments/start-deployment";
 import { GitHubClient } from "./github-client";
 import { reportChecks } from "./report-checks";
-import { rerunCheck } from "./rerun-check";
+import { rerunSuite } from "./rerun-check";
 
 const postgres = makeTestPostgres();
 
@@ -103,6 +103,7 @@ const fail = (error: string) =>
 			.set({
 				status: "failed",
 				error,
+				commit: { ...commit, sha: "newer" },
 				build: { ...pending, status: "done" },
 				deploy: { ...pending, status: "failed" },
 			})
@@ -134,13 +135,17 @@ test(
 				/hunter2|db\.internal/,
 			);
 
-			const rerun = rerunCheck({ action: "rerequested", check_run: { id: 1 } });
+			const rerun = rerunSuite({
+				action: "rerequested",
+				check_suite: { head_sha: "abc" },
+				repository: { id: 7 },
+			});
 			yield* live.mutation(rerun);
 			yield* live.mutation(rerun);
 			yield* reportChecks();
 			expect([...onGitHub.values()]).toMatchObject([
 				{ conclusion: "failure" },
-				{ head_sha: "abc", status: "in_progress" },
+				{ head_sha: "newer", status: "in_progress" },
 			]);
 			const count = live.read(
 				Effect.flatMap(Reader, (db) => db.$count(deployments)),

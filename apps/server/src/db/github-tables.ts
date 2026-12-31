@@ -28,6 +28,7 @@ export const gitHubChecks = snakeCase.table(
 			.primaryKey()
 			.references(() => deployments.id, { onDelete: "cascade" }),
 		checkId: bigint({ mode: "number" }),
+		sha: text().notNull(),
 		title: text().notNull(),
 		isFinished: boolean().notNull(),
 	},

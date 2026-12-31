@@ -56,10 +56,11 @@ const findOutdated = Effect.fn("findOutdatedChecks")(function* () {
 		)
 		.orderBy(asc(deployments.createdAt));
 	return rows.flatMap(({ deployment, service, check, hasNamesake }) => {
-		const { commit } = deployment;
+		const sha = check?.sha ?? deployment.commit?.sha;
 		const { repoId } = service;
 		const { title, conclusion } = describeCheck(deployment);
-		if (commit === null || repoId === null || check?.title === title) return [];
+		if (sha === undefined || repoId === null) return [];
+		if (check?.title === title) return [];
 		const { id: serviceId, name, projectId, userId } = service;
 		return {
 			deploymentId: deployment.id,
@@ -71,7 +72,7 @@ const findOutdated = Effect.fn("findOutdatedChecks")(function* () {
 			name: hasNamesake
 				? `Folium / ${name} (${projectId.slice(0, 8)})`
 				: `Folium / ${name}`,
-			sha: commit.sha,
+			sha,
 			startedAt: deployment.createdAt,
 			title,
 			conclusion,
@@ -127,6 +128,7 @@ const reportCheck = Effect.fn("reportCheck")(
 		const sent = yield* sendCheck(outdated).pipe(noneIfRefused);
 		const saved = {
 			checkId: Option.getOrElse(sent, () => outdated.checkId),
+			sha: outdated.sha,
 			title: outdated.title,
 			isFinished: outdated.conclusion !== null,
 		};

@@ -30,6 +30,10 @@ const RepoToken = Schema.Struct({
 	token: Schema.RedactedFromValue(Schema.String),
 });
 
+const isRateLimited = ({ response }: HttpClientError.HttpClientError) =>
+	response?.headers["retry-after"] !== undefined ||
+	response?.headers["x-ratelimit-remaining"] === "0";
+
 const catchStatus =
 	(statuses: ReadonlyArray<number>) =>
 	<A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -38,6 +42,7 @@ const catchStatus =
 			Effect.catchIf(
 				(error) =>
 					HttpClientError.isHttpClientError(error) &&
+					!(error.response?.status === 403 && isRateLimited(error)) &&
 					statuses.includes(error.response?.status ?? 0),
 				() => Effect.succeedNone,
 			),

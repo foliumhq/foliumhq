@@ -9,7 +9,6 @@ import {
 	ne,
 	notExists,
 	type SQL,
-	sql,
 } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import { deployments } from "../db/deploy-tables";
@@ -77,9 +76,6 @@ export const rerunSuite = Effect.fn("rerunSuite")(function* ({
 }: typeof CheckSuite.Type) {
 	if (action !== "rerequested") return;
 	yield* rerunWhere(
-		and(
-			eq(services.repoId, repository.id),
-			sql`${deployments.commit}->>'sha' = ${sha}`,
-		),
+		and(eq(services.repoId, repository.id), eq(gitHubChecks.sha, sha)),
 	);
 });
