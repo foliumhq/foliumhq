@@ -36,6 +36,10 @@ const addFoliumAddress = Effect.fn("addFoliumAddress")(function* (
 		.from(services)
 		.where(eq(services.id, serviceId));
 	if (service?.source._tag !== "Repo") return;
+	const existing = yield* db
+		.select()
+		.from(domains)
+		.where(and(eq(domains.serviceId, serviceId), eq(domains.isFolium, true)));
 	const earlier = yield* db
 		.select()
 		.from(deployments)
@@ -46,7 +50,7 @@ const addFoliumAddress = Effect.fn("addFoliumAddress")(function* (
 				inArray(deployments.status, ["live", "replaced"]),
 			),
 		);
-	if (earlier.length > 0) return;
+	if (existing.length > 0 || earlier.length > 0) return;
 
 	const { kind, name, source } = service;
 	const sharesRepo = source.directory !== "" && kind !== "site";

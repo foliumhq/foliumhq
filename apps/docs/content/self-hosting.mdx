@@ -106,6 +106,19 @@ To cap how much a server can send and receive through the relay each month, add 
 
 Domains that already point straight at a server keep working. Point each one's `A` record at the relay when you're ready, and Folium closes the server's ports once none of its domains need them.
 
+### Free addresses from before relays
+
+Free addresses used to go through Cloudflare Tunnel. If you have some from then, move them after you update Folium:
+
+1. On `APPS_DOMAIN`, add a DNS-only `A` record for `*` pointing at your first relay.
+2. Run this on Folium's database:
+
+   ```sql
+   update domains set is_direct = false, verified_at = now() where is_folium;
+   ```
+
+3. In Cloudflare, delete each app's `CNAME` record that ends in `cfargotunnel.com`, then the `folium-*` tunnels.
+
 ## Run Folium on Folium
 
 With external Postgres and `BOAT_API_KEY` configured, Folium can deploy and update itself:
