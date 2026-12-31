@@ -22,7 +22,6 @@ const findUnfinished = Effect.fn("findUnfinished")(function* () {
 		.innerJoin(projects, eq(projects.id, services.projectId))
 		.where(
 			and(
-				eq(domains.isFolium, false),
 				ne(domains.status, "live"),
 				or(eq(domains.isDirect, false), isNotNull(servers.address)),
 				isNull(services.purgeAt),
@@ -159,7 +158,7 @@ const checkCertificate = Effect.fn("checkCertificate")(function* ({
 					status: "failed",
 					error: isDirect
 						? `Couldn’t get a certificate. Open ports 80 and 443 on ${server.name}, and this finishes by itself`
-						: `Couldn’t get a certificate. Run the install command again on ${server.name}, and this finishes by itself`,
+						: `Couldn’t get a certificate yet. Folium keeps trying. If it stays like this, run the install command again on ${server.name}`,
 				})
 				.where(isLate);
 		}),

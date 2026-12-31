@@ -5,9 +5,10 @@ description: Route HTTPS traffic to your services with free Folium addresses or 
 
 ## Free Folium addresses
 
-On hosted Folium (or self-hosted instances with `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN` configured), every app deployed from a repo gets a free HTTPS URL, including APIs and `Dockerfile` apps. No public IP or open ports needed.
+On hosted Folium (or self-hosted instances with [`APPS_DOMAIN`](/self-hosting-config#optional) and [a relay](/self-hosting#relay)), every app deployed from a repo gets a free HTTPS URL, including APIs and `Dockerfile` apps. No public IP or open ports needed.
 
 - An app gets its address on its first deploy. Apps that were already live without one stay private.
+- It works like [your own domain](#your-own-domain): traffic goes through a Folium relay, and your server holds the certificate.
 - HTTP redirects to HTTPS (`308`).
 - The subdomain comes from the repo name (with a random suffix if taken or reserved). In a monorepo, APIs add their service name, like `shop-api`.
 - Free addresses can't be removed.
@@ -66,5 +67,5 @@ You can also remove a domain from the service's **Domains** tab.
 
 When you [move a service](/placement#pinning-and-moving-a-service) to another server:
 
-- **Free Folium addresses** switch automatically; the old server stays up for 6 minutes.
+- **Free Folium addresses** follow the service. They're usually down for a few seconds, and up to a minute, while the new server gets a certificate.
 - **Custom domains** follow the service with no DNS change. If the new server is far away, point the `A` record at the relay closest to it for a faster site: `folium domains list --json` has its IP. The site is usually down for a few seconds, and up to a minute, while the new server takes over. Without a relay, update your `A` record to the new server's IP; the old server keeps serving for 1 hour after the domain goes live on the new one.
