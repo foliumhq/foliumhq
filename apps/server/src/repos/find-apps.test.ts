@@ -67,7 +67,7 @@ test("a monorepo becomes one service per app, and tools and libraries are left o
 			summary: "Vite on Bun",
 			plan: {
 				directory: "",
-				buildCommand: "bun run --filter dashboard... build",
+				buildCommand: "bun run --filter dashboard build",
 				startCommand: null,
 				outputDirectory: "apps/dashboard/dist",
 			},
@@ -79,7 +79,7 @@ test("a monorepo becomes one service per app, and tools and libraries are left o
 			summary: "Effect on Bun",
 			plan: {
 				directory: "",
-				buildCommand: "bun run --filter server... build",
+				buildCommand: "bun run --filter server build",
 				startCommand: "bun run --filter server start",
 				outputDirectory: null,
 			},
@@ -115,7 +115,7 @@ test("a framework that renders on the server isn't served as static files", () =
 	expect(getPlan(prerendered)?.outputDirectory).toBe("apps/shop/build");
 	expect(getPlan(svelte)).toEqual({
 		directory: "",
-		buildCommand: "GCP_BUILDPACKS=1 pnpm --filter shop... run build",
+		buildCommand: "GCP_BUILDPACKS=1 pnpm --filter shop run build",
 		startCommand: "node apps/shop/build/index.js",
 		outputDirectory: null,
 	});
@@ -142,6 +142,33 @@ test("an app outside a workspace builds in its own folder, next to a root in ano
 		{ summary: "Rust", plan: { ...plan, directory: "" } },
 		{ summary: "Vite on Bun", plan: { ...plan, directory: "web" } },
 	]);
+});
+
+test("the libraries an app uses are built before it, deepest first", () => {
+	const build = { build: "tsc" };
+	const uses = (name: string) => ({ dependencies: { [name]: "workspace:*" } });
+	const [app] = readApps(
+		"ana/shop",
+		["package-lock.json"],
+		[
+			{ directory: "", json: { workspaces: ["apps/*", "packages/*"] } },
+			{
+				directory: "apps/web",
+				json: { name: "web", scripts: { ...build, start: "a" }, ...uses("ui") },
+			},
+			{
+				directory: "packages/ui",
+				json: { name: "ui", scripts: build, ...uses("core") },
+			},
+			{
+				directory: "packages/core",
+				json: { name: "core", scripts: build, ...uses("ui") },
+			},
+		],
+	);
+	expect(app?.plan.buildCommand).toBe(
+		"npm run build --workspace=core && npm run build --workspace=ui && npm run build --workspace=web",
+	);
 });
 
 test("a root app isn't lost next to its libraries or a backend in another language", () => {

@@ -69,44 +69,78 @@ const getStaticOutput = (
 	return null;
 };
 
+const findDependencies = (
+	app: Package,
+	siblings: ReadonlyArray<Package>,
+	seen: ReadonlySet<string> = new Set(),
+): ReadonlyArray<string> => {
+	const installed = { ...app.json.devDependencies, ...app.json.dependencies };
+	const visited = new Set([...seen, app.directory]);
+	const ordered = siblings
+		.filter(
+			({ directory, json: { name } }) =>
+				name !== undefined &&
+				installed[name] !== undefined &&
+				!visited.has(directory),
+		)
+		.flatMap((dependency) => [
+			...findDependencies(dependency, siblings, visited),
+			...(dependency.json.scripts?.build !== undefined && dependency.json.name
+				? [dependency.json.name]
+				: []),
+		]);
+	return [...new Set(ordered)];
+};
+
 export const planMember = (
-	{ directory, json }: Package,
+	app: Package,
 	workspace: Package,
-	manager: PackageManager,
-	exportsNext: boolean,
+	{
+		manager,
+		siblings,
+		isSite,
+		isExported,
+	}: {
+		readonly manager: PackageManager;
+		readonly siblings: ReadonlyArray<Package>;
+		readonly isSite: boolean;
+		readonly isExported: boolean;
+	},
 ): BuildPlan => {
+	const { directory, json } = app;
 	const { name, scripts = {} } = json;
 	const installed = { ...json.devDependencies, ...json.dependencies };
 	const folder = directory.slice(workspace.directory.length).replace(/^\//, "");
-	const run = (script: string, filter = name) => {
+	const run = (script: string) => {
 		if (scripts[script] === undefined) return null;
-		return filter === undefined
+		return name === undefined
 			? `cd ${folder} && ${manager} run ${script}`
-			: runScript[manager](filter, script);
+			: runScript[manager](name, script);
 	};
-	const buildsDependencies = manager === "bun" || manager === "pnpm";
-	const build = run(
-		"build",
-		name !== undefined && buildsDependencies ? `${name}...` : name,
-	);
+	const build = run("build");
 	const usesAdapterAuto = installed["@sveltejs/adapter-auto"] !== undefined;
 	const plan = {
 		directory: workspace.directory,
 		buildCommand:
-			build !== null && usesAdapterAuto ? `GCP_BUILDPACKS=1 ${build}` : build,
-		startCommand: run("start"),
+			build === null
+				? null
+				: [
+						...findDependencies(app, siblings).map((dependency) =>
+							runScript[manager](dependency, "build"),
+						),
+						usesAdapterAuto ? `GCP_BUILDPACKS=1 ${build}` : build,
+					].join(" && "),
+		startCommand: null,
 		outputDirectory: null,
 	};
-	if (exportsNext)
-		return { ...plan, startCommand: null, outputDirectory: `${folder}/out` };
-	if (plan.startCommand !== null) return plan;
+	if (isExported) return { ...plan, outputDirectory: `${folder}/out` };
 
 	const staticOutput = getStaticOutput(installed, scripts.build);
-	const startCommand =
+	const serverCommand =
 		staticOutput === null
 			? getServerCommand(folder, installed, manager === "bun")
 			: null;
-	return startCommand === null
-		? { ...plan, outputDirectory: `${folder}/${staticOutput ?? "dist"}` }
-		: { ...plan, startCommand };
+	const startCommand = run("start") ?? serverCommand;
+	if (startCommand !== null || !isSite) return { ...plan, startCommand };
+	return { ...plan, outputDirectory: `${folder}/${staticOutput ?? "dist"}` };
 };

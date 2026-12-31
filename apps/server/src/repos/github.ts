@@ -245,13 +245,15 @@ const make = Effect.gen(function* () {
 				.filter(({ type }) => type === "blob")
 				.map(({ path }) => path);
 			const isDockerfile = folder === "" && files.includes("Dockerfile");
-			const read = files
+			const describing = files
 				.filter((path) => !isDockerfile && describesApps(path))
-				.filter((path) =>
-					folder === "" ? getDepth(path) <= 4 : isAbove(path, folder),
-				)
-				.toSorted((a, b) => getDepth(a) - getDepth(b))
-				.slice(0, MAX_DESCRIBING_FILES);
+				.toSorted((a, b) => getDepth(a) - getDepth(b));
+			const read = [
+				...describing.filter((path) => isAbove(path, folder)),
+				...describing.filter(
+					(path) => !isAbove(path, folder) && getDepth(path) <= 4,
+				),
+			].slice(0, MAX_DESCRIBING_FILES);
 			const texts = yield* Effect.forEach(
 				read,
 				(path) =>

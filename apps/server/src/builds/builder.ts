@@ -323,7 +323,10 @@ const make = Effect.gen(function* () {
 				);
 			stdoutOffset = status.stdoutNextOffset ?? stdoutOffset;
 			stderrOffset = status.stderrNextOffset ?? stderrOffset;
-			reason ??= /^Failed: (.+)$/m.exec(status.stdout)?.[1]?.slice(0, 300);
+			reason =
+				[...status.stdout.matchAll(/^Failed: (.+)$/gm)]
+					.at(-1)?.[1]
+					?.slice(0, 300) ?? reason;
 			yield* onOutput(status.stdout + status.stderr, {
 				stdoutOffset,
 				stderrOffset,

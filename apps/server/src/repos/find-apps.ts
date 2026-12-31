@@ -166,7 +166,14 @@ export const findApps = (
 			summary: isDockerfile ? "Dockerfile" : summary,
 			plan:
 				app !== undefined && workspace !== undefined && manager !== undefined
-					? planMember(app, workspace, manager, exportsNext(directory))
+					? planMember(app, workspace, {
+							manager,
+							siblings: packages.filter(
+								(other) => findWorkspace(other, packages) === workspace,
+							),
+							isSite: framework?.kind === "site",
+							isExported: exportsNext(directory),
+						})
 					: {
 							directory,
 							buildCommand: null,
