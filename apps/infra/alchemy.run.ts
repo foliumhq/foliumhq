@@ -154,7 +154,7 @@ export default Alchemy.Stack(
 		});
 		yield* Cloudflare.DNS.Record("RelayDomain", {
 			...record,
-			name: "relay.foliumhq.com",
+			name: "br.relay.foliumhq.com",
 			content: relayAddress,
 		});
 		yield* Cloudflare.DNS.Record("UsRelayDomain", {
