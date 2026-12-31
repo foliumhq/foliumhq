@@ -16,7 +16,6 @@ import {
 	noneIfRefused,
 	type Token,
 } from "../github/github-client";
-import { findApps, PackageJson } from "./find-apps";
 
 export class RepoUnreadable extends Data.TaggedError("RepoUnreadable")<{
 	readonly message: string;
@@ -55,10 +54,16 @@ const Tree = Schema.Struct({
 	),
 });
 
-const MAX_PACKAGES = 50;
+const MAX_DESCRIBING_FILES = 100;
 
-const isPackageJson = (path: string) =>
-	/^([^/]+\/){0,3}package\.json$/.test(path) && !path.includes("node_modules");
+const describesApps = (path: string) =>
+	!path.includes("node_modules") &&
+	(/^readme\.md$/i.test(path) ||
+		/^([^/]+\/){0,3}(package\.json|pnpm-workspace\.yaml|Cargo\.toml|build\.rs|go\.mod|pyproject\.toml|requirements\.txt|Gemfile|mix\.exs|composer\.json|pom\.xml|Procfile|Makefile)$/.test(
+			path,
+		));
+
+const getDepth = (path: string) => path.split("/").length;
 
 const cannotOpen = (repo: string) =>
 	new RepoUnreadable({
@@ -234,20 +239,19 @@ const make = Effect.gen(function* () {
 			const files = entries
 				.filter(({ type }) => type === "blob")
 				.map(({ path }) => path);
-			const manifests =
-				folder === ""
-					? files.filter(isPackageJson).slice(0, MAX_PACKAGES)
-					: files.filter((path) => path === `${folder}/package.json`);
-			const packages = yield* Effect.forEach(
-				manifests,
-				Effect.fnUntraced(function* (path) {
-					const json = yield* client.get(
-						`https://raw.githubusercontent.com/${row.full_name}/${commit.sha}/${path}`,
-						PackageJson,
-						row.private ? token : Option.none(),
-					);
-					return { directory: path.replace(/\/?package\.json$/, ""), json };
-				}),
+			const read = files
+				.filter(describesApps)
+				.toSorted((a, b) => getDepth(a) - getDepth(b))
+				.slice(0, MAX_DESCRIBING_FILES);
+			const texts = yield* Effect.forEach(
+				read,
+				(path) =>
+					client
+						.getText(
+							`https://raw.githubusercontent.com/${row.full_name}/${commit.sha}/${path}`,
+							row.private ? token : Option.none(),
+						)
+						.pipe(Effect.map((text) => ({ path, text }))),
 				{ concurrency: 8 },
 			);
 			return {
@@ -255,7 +259,9 @@ const make = Effect.gen(function* () {
 				repoId: row.id,
 				branch: commit.branch,
 				commit,
-				apps: findApps(row.full_name, files, packages, folder || null),
+				folder: folder || null,
+				files,
+				texts,
 			};
 		}).pipe(explainAs(`Couldn’t read ${row.full_name}`));
 	});

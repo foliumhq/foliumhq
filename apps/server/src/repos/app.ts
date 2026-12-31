@@ -5,6 +5,8 @@ export const BuildPlan = Schema.Struct({
 	buildCommand: Schema.NullOr(Schema.String),
 	startCommand: Schema.NullOr(Schema.String),
 	outputDirectory: Schema.NullOr(Schema.String),
+	directory: Schema.optional(Schema.String),
+	packages: Schema.optional(Schema.Array(Schema.String)),
 });
 export type BuildPlan = typeof BuildPlan.Type;
 

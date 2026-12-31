@@ -181,6 +181,8 @@ const make = Effect.gen(function* () {
 			BUILD_COMMAND: plan.buildCommand ?? "",
 			START_COMMAND: plan.startCommand ?? "",
 			OUTPUT_DIRECTORY: plan.outputDirectory ?? "",
+			DIRECTORY: plan.directory ?? "",
+			PACKAGES: plan.packages?.join(" ") ?? "",
 			CUSTOM_START_COMMAND: startCommand ?? "",
 			SAVES_CACHE: savesCache ? "1" : "",
 			CACHE_DOWNLOADS: yield* cacheDownloads,
@@ -211,6 +213,7 @@ const make = Effect.gen(function* () {
 		onOutput,
 	}: Finish<E, R>) {
 		let { stdoutOffset, stderrOffset } = offsets;
+		let reason: string | undefined;
 		const { exitCode } = yield* Effect.gen(function* () {
 			const status = yield* boat
 				.getCommandStatus({
@@ -228,6 +231,7 @@ const make = Effect.gen(function* () {
 				);
 			stdoutOffset = status.stdoutNextOffset ?? stdoutOffset;
 			stderrOffset = status.stderrNextOffset ?? stderrOffset;
+			reason ??= /^Failed: (.+)$/m.exec(status.stdout)?.[1]?.slice(0, 300);
 			yield* onOutput(status.stdout + status.stderr, {
 				stdoutOffset,
 				stderrOffset,
@@ -245,7 +249,7 @@ const make = Effect.gen(function* () {
 				message:
 					exitCode === null
 						? "The build stopped unexpectedly"
-						: `Build exited with code ${exitCode}`,
+						: (reason ?? `Build exited with code ${exitCode}`),
 			});
 		}
 
