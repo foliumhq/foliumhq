@@ -13,7 +13,7 @@ import { beginPhase, endPhase } from "../deployments/phase";
 import { placeDeployments } from "../deployments/place-deployments";
 import { redeployAffected } from "../deployments/redeploy-affected";
 import { failDomains } from "../domains/fail-domains";
-import { publishFirstDeploy, publishService } from "../domains/publish-service";
+import { publishService } from "../domains/publish-service";
 import { findProjectServices } from "../projects/prepare-service";
 import type { Report } from "./protocol";
 import { saveMesh } from "./save-mesh";
@@ -183,9 +183,6 @@ export const handleReport = Effect.fn("handleReport")(function* (
 			yield* placeWaiting(serverId);
 			continue;
 		}
-		if (report.step !== "live") {
-			yield* publishFirstDeploy(serviceId, serverId);
-		}
 		if (report.step === "starting" && start.status === "pending") {
 			yield* update({
 				deploy: yield* endPhase(deploy, "done"),
@@ -199,7 +196,11 @@ export const handleReport = Effect.fn("handleReport")(function* (
 				internalPort: report.internalPort,
 			});
 			yield* updateUsers(serviceId, running.port);
-			const { hasAddress } = yield* publishService(serviceId, serverId);
+			const { hasAddress } = yield* publishService(
+				serviceId,
+				serverId,
+				deploymentId,
+			);
 			yield* db
 				.update(deployments)
 				.set({ status: "replaced" })

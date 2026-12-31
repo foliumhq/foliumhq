@@ -22,7 +22,6 @@ const findUnfinished = Effect.fn("findUnfinished")(function* () {
 		.innerJoin(projects, eq(projects.id, services.projectId))
 		.where(
 			and(
-				eq(domains.isFolium, false),
 				ne(domains.status, "live"),
 				or(eq(domains.isDirect, false), isNotNull(servers.address)),
 				isNull(services.purgeAt),

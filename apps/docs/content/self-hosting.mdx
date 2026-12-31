@@ -87,7 +87,7 @@ Finish this right after starting—whoever opens a fresh instance first can clai
 
 ## Relay
 
-A relay gives servers with no open ports [custom domains](/domains) and [public ports](/ports). It runs on its own small Linux machine with a public IPv4 address, ideally near your servers. Open `80/tcp`, `443/tcp`, and `20000-29999` for both TCP and UDP in its firewall.
+A relay gives servers with no open ports [free addresses](/domains#free-folium-addresses), [custom domains](/domains) and [public ports](/ports). It runs on its own small Linux machine with a public IPv4 address, ideally near your servers. Open `80/tcp`, `443/tcp`, and `20000-29999` for both TCP and UDP in its firewall.
 
 ```bash
 docker run -d --name folium-relay --restart unless-stopped --network host \

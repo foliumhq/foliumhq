@@ -6,7 +6,6 @@ import { RelayConfig, ServerConfig } from "../config";
 import { deployments } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { services } from "../db/project-tables";
-import { publishDomain } from "./publish-domain";
 import { toSubdomain } from "./to-subdomain";
 
 const getFreeAddress = Effect.fn("getFreeAddress")(function* (
@@ -26,19 +25,28 @@ const getFreeAddress = Effect.fn("getFreeAddress")(function* (
 
 const addFoliumAddress = Effect.fn("addFoliumAddress")(function* (
 	serviceId: string,
+	deploymentId: string,
 ) {
 	const db = yield* Writer;
 	const { apps } = yield* ServerConfig.pipe(Effect.orDie);
+	const relay = yield* RelayConfig.pipe(Effect.orDie);
+	if (Option.isNone(apps) || Option.isNone(relay)) return;
 	const [service] = yield* db
 		.select()
 		.from(services)
 		.where(eq(services.id, serviceId));
 	if (service?.source._tag !== "Repo") return;
-	const existing = yield* db
+	const earlier = yield* db
 		.select()
-		.from(domains)
-		.where(and(eq(domains.serviceId, serviceId), eq(domains.isFolium, true)));
-	if (existing.length > 0 || Option.isNone(apps)) return;
+		.from(deployments)
+		.where(
+			and(
+				eq(deployments.serviceId, serviceId),
+				ne(deployments.id, deploymentId),
+				inArray(deployments.status, ["live", "replaced"]),
+			),
+		);
+	if (earlier.length > 0) return;
 
 	const { kind, name, source } = service;
 	const sharesRepo = source.directory !== "" && kind !== "site";
@@ -47,60 +55,18 @@ const addFoliumAddress = Effect.fn("addFoliumAddress")(function* (
 		serviceId,
 		name: yield* getFreeAddress(label, apps.value.domain),
 		isFolium: true,
+		isDirect: false,
 		status: "issuing",
 	});
-});
-
-const publishFoliumAddress = Effect.fn("publishFoliumAddress")(function* (
-	serviceId: string,
-	serverId: string,
-) {
-	const db = yield* Writer;
-	const unpublished = yield* db
-		.update(domains)
-		.set({ serverId, status: "issuing", error: null })
-		.where(
-			and(
-				eq(domains.serviceId, serviceId),
-				eq(domains.isFolium, true),
-				or(
-					eq(domains.status, "failed"),
-					isNull(domains.serverId),
-					ne(domains.serverId, serverId),
-				),
-			),
-		)
-		.returning();
-	for (const { id, name } of unpublished) {
-		yield* publishDomain.schedule({ domainId: id, serverId, name });
-	}
-});
-
-export const publishFirstDeploy = Effect.fn("publishFirstDeploy")(function* (
-	serviceId: string,
-	serverId: string,
-) {
-	const db = yield* Writer;
-	const earlier = yield* db
-		.select()
-		.from(deployments)
-		.where(
-			and(
-				eq(deployments.serviceId, serviceId),
-				inArray(deployments.status, ["live", "replaced"]),
-			),
-		);
-	if (earlier.length === 0) yield* addFoliumAddress(serviceId);
-	const isLive = earlier.some(({ status }) => status === "live");
-	if (!isLive) yield* publishFoliumAddress(serviceId, serverId);
 });
 
 export const publishService = Effect.fn("publishService")(function* (
 	serviceId: string,
 	serverId: string,
+	deploymentId: string,
 ) {
 	const db = yield* Writer;
-	yield* publishFoliumAddress(serviceId, serverId);
+	yield* addFoliumAddress(serviceId, deploymentId);
 	const relay = yield* RelayConfig.pipe(Effect.orDie);
 	const isRelayed = Option.isSome(relay);
 	const isProven = and(
@@ -122,7 +88,6 @@ export const publishService = Effect.fn("publishService")(function* (
 		.where(
 			and(
 				eq(domains.serviceId, serviceId),
-				eq(domains.isFolium, false),
 				or(isNull(domains.serverId), ne(domains.serverId, serverId)),
 			),
 		);

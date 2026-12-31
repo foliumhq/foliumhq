@@ -3,9 +3,7 @@ import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { removeCache } from "../builds/remove-cache";
 import { servers, volumeRemovals } from "../db/deploy-tables";
-import { domains, tunnels } from "../db/domain-tables";
 import { services } from "../db/project-tables";
-import { Cloudflare } from "../domains/cloudflare";
 import { repeatEvery } from "../repeat-every";
 
 const findDue = Effect.fn("findDue")(function* () {
@@ -14,23 +12,11 @@ const findDue = Effect.fn("findDue")(function* () {
 		.select({ id: services.id })
 		.from(services)
 		.where(lte(services.purgeAt, sql`now()`));
-	const addresses = yield* db
-		.select({ serviceId: domains.serviceId, name: domains.name })
-		.from(domains)
-		.innerJoin(services, eq(services.id, domains.serviceId))
-		.where(and(lte(services.purgeAt, sql`now()`), eq(domains.isFolium, true)));
 	const dueServers = yield* db
-		.select({ id: servers.id, tunnelId: tunnels.tunnelId })
+		.select({ id: servers.id })
 		.from(servers)
-		.leftJoin(tunnels, eq(tunnels.serverId, servers.id))
 		.where(lte(servers.purgeAt, sql`now()`));
-	const ownTunnels = yield* db.select({ id: tunnels.tunnelId }).from(tunnels);
-	return {
-		dueServices,
-		addresses,
-		dueServers,
-		ownTunnelIds: ownTunnels.map(({ id }) => id),
-	};
+	return { dueServices, dueServers };
 });
 
 const removeService = Effect.fn("removeService")(function* (id: string) {
@@ -69,27 +55,13 @@ const attempt = <A, E, R>(name: string, purge: Effect.Effect<A, E, R>) =>
 
 export const purgeDeleted = Effect.fn("purgeDeleted")(function* () {
 	const live = yield* Live;
-	const cloudflare = yield* Cloudflare;
-	const { dueServices, addresses, dueServers, ownTunnelIds } =
-		yield* live.read(findDue());
+	const { dueServices, dueServers } = yield* live.read(findDue());
 
 	for (const { id } of dueServices) {
-		const purge = Effect.gen(function* () {
-			yield* Effect.forEach(
-				addresses.filter(({ serviceId }) => serviceId === id),
-				({ name }) => cloudflare.removeAddress(name, ownTunnelIds),
-				{ discard: true },
-			);
-			yield* live.mutation(removeService(id));
-		});
-		yield* attempt(`service ${id}`, purge);
+		yield* attempt(`service ${id}`, live.mutation(removeService(id)));
 	}
-	for (const { id, tunnelId } of dueServers) {
-		const purge = Effect.gen(function* () {
-			if (tunnelId !== null) yield* cloudflare.closeTunnel(tunnelId);
-			yield* live.mutation(removeServer(id));
-		});
-		yield* attempt(`server ${id}`, purge);
+	for (const { id } of dueServers) {
+		yield* attempt(`server ${id}`, live.mutation(removeServer(id)));
 	}
 });
 

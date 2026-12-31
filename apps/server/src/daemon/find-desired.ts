@@ -3,7 +3,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { RelayConfig } from "../config";
 import { deployments, servers, volumeRemovals } from "../db/deploy-tables";
-import { domains, tunnels } from "../db/domain-tables";
+import { domains } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { findContested } from "../domains/find-contested";
 import { parseVariables } from "../projects/parse-variables";
@@ -58,10 +58,6 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.from(volumeRemovals)
 		.where(eq(volumeRemovals.serverId, serverId))
 		.orderBy(asc(volumeRemovals.serviceId));
-	const [tunnel] = yield* db
-		.select()
-		.from(tunnels)
-		.where(eq(tunnels.serverId, serverId));
 	const rows = yield* db
 		.select()
 		.from(deployments)
@@ -124,12 +120,8 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				),
 				environment,
 				volumePath,
-				tunnelDomains: served
-					.filter(({ isFolium }) => isFolium)
-					.map((domain) => domain.name),
-				publicDomains: served
-					.filter(({ isFolium }) => !isFolium)
-					.map((domain) => domain.name),
+				tunnelDomains: [],
+				publicDomains: served.map((domain) => domain.name),
 				privateAddress:
 					privateNetwork === null || privateHost === null
 						? null
@@ -141,7 +133,6 @@ export const findDesired = Effect.fn("findDesired")(function* (
 	const relay = yield* RelayConfig.pipe(Effect.orDie);
 	const ownDomains = addresses.filter(
 		(domain) =>
-			!domain.isFolium &&
 			domain.serverId === serverId &&
 			domain.status !== "waiting-dns" &&
 			workloads.some(
@@ -170,7 +161,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			serviceIds,
 			domains: relayed.map(({ name }) => name),
 		}),
-		tunnelToken: tunnel?.token ?? null,
+		tunnelToken: null,
 		mesh: yield* findMesh(serverId),
 		removedVolumes: removals.map(({ serviceId }) => serviceId),
 	};

@@ -74,7 +74,6 @@ pub async fn keep_saved(state_dir: String, mut desired: Receiver<Option<Protocol
 }
 
 fn remove_secrets(mut desired: ProtocolDesired) -> ProtocolDesired {
-    desired.tunnel_token = None;
     desired.relay = None;
     for workload in &mut desired.workloads {
         workload.environment.clear();

@@ -21,11 +21,9 @@ use crate::{
 };
 
 const NETWORK: &str = "folium-proxy";
-const TUNNEL_PROXY: &str = "folium-proxy";
 pub const PUBLIC_PROXY: &str = "folium-public";
 const PROXY_IMAGE: &str = "caddy:2.11.9-alpine";
-const TUNNEL: &str = "folium-tunnel";
-const TUNNEL_IMAGE: &str = "cloudflare/cloudflared:2026.12.2";
+const RETIRED: [&str; 2] = ["folium-tunnel", "folium-proxy"];
 const RELAY: &str = "folium-relay";
 const RELAY_LABEL: &str = "folium.relay";
 const RELAY_IMAGE: &str = "fatedier/frpc:v0.73.0";
@@ -51,24 +49,8 @@ impl Proxy {
         desired: &ProtocolDesired,
         reports: &UnboundedSender<Report>,
     ) -> Result<()> {
-        if let Some(token) = &desired.tunnel_token {
-            let routes = get_routes(desired, |workload| &workload.tunnel_domains);
-            let server = json!({
-                "listen": [":8080"],
-                "automatic_https": { "disable": true },
-                "trusted_proxies": {
-                    "source": "static",
-                    "ranges": PRIVATE_RANGES,
-                },
-                "routes": to_https(routes),
-            });
-            let config = json!({ "apps": { "http": { "servers": { "apps": server } } } });
-            self.serve(docker, desired, TUNNEL_PROXY, config).await?;
-            ensure_container(docker, TUNNEL, tunnel_container(token)).await?;
-        } else {
-            self.applied.remove(TUNNEL_PROXY);
-            remove_existing(docker, TUNNEL).await?;
-            remove_existing(docker, TUNNEL_PROXY).await?;
+        for name in RETIRED {
+            remove_existing(docker, name).await?;
         }
 
         let relayed = self.connect_relays(docker, desired).await;
@@ -80,9 +62,9 @@ impl Proxy {
             self.applied.remove(PUBLIC_PROXY);
             remove_existing(docker, PUBLIC_PROXY).await?;
         } else {
-            let routes = get_routes(desired, |workload| &workload.public_domains);
+            let routes = get_routes(desired);
             let config = public_config(routes, opens_ports(desired));
-            if let Err(error) = self.serve(docker, desired, PUBLIC_PROXY, config).await {
+            if let Err(error) = self.serve(docker, desired, config).await {
                 let reason = error.to_string();
                 let is_taken = reason.contains("already allocated") || reason.contains("in use");
                 if !is_taken {
@@ -190,28 +172,22 @@ impl Proxy {
         &mut self,
         docker: &Docker,
         desired: &ProtocolDesired,
-        name: &str,
         config: Value,
     ) -> Result<()> {
         ensure_network(docker, NETWORK).await?;
-        let is_new = ensure_container(
-            docker,
-            name,
-            proxy_container(name, name == PUBLIC_PROXY && opens_ports(desired)),
-        )
-        .await?;
+        let container = proxy_container(opens_ports(desired));
+        if ensure_container(docker, PUBLIC_PROXY, container).await? {
+            self.applied.remove(PUBLIC_PROXY);
+        }
         for workload in &desired.workloads {
-            if !workload.tunnel_domains.is_empty() || !workload.public_domains.is_empty() {
-                connect(docker, name, &get_network(workload)).await?;
+            if !workload.public_domains.is_empty() {
+                connect(docker, PUBLIC_PROXY, &get_network(workload)).await?;
             }
         }
-        if is_new {
-            self.applied.remove(name);
-        }
-        if self.applied.get(name) != Some(&config) {
+        if self.applied.get(PUBLIC_PROXY) != Some(&config) {
             let command = ["caddy", "reload", "--config", "-"];
-            load(docker, name, &command, &config).await?;
-            self.applied.insert(name.into(), config);
+            load(docker, PUBLIC_PROXY, &command, &config).await?;
+            self.applied.insert(PUBLIC_PROXY.into(), config);
         }
         Ok(())
     }
@@ -310,8 +286,8 @@ fn without_forwarding() -> Option<HashMap<String, String>> {
     Some(HashMap::from([("net.ipv4.ip_forward".into(), "0".into())]))
 }
 
-fn proxy_container(name: &str, opens_ports: bool) -> ContainerCreateBody {
-    let mut host = host_config(Some(vec![format!("{name}:/data")]));
+fn proxy_container(opens_ports: bool) -> ContainerCreateBody {
+    let mut host = host_config(Some(vec![format!("{PUBLIC_PROXY}:/data")]));
     host.sysctls = without_forwarding();
     if opens_ports {
         let publish = |container: &str, port: &str| {
@@ -332,20 +308,6 @@ fn proxy_container(name: &str, opens_ports: bool) -> ContainerCreateBody {
         cmd: Some(vec!["caddy".into(), "run".into(), "--resume".into()]),
         env: Some(vec!["XDG_CONFIG_HOME=/data/config".into()]),
         host_config: Some(host),
-        ..Default::default()
-    }
-}
-
-fn tunnel_container(token: &str) -> ContainerCreateBody {
-    ContainerCreateBody {
-        image: Some(TUNNEL_IMAGE.into()),
-        cmd: Some(vec![
-            "tunnel".into(),
-            "--no-autoupdate".into(),
-            "run".into(),
-        ]),
-        env: Some(vec![format!("TUNNEL_TOKEN={token}")]),
-        host_config: Some(host_config(None)),
         ..Default::default()
     }
 }
@@ -431,30 +393,14 @@ async fn find_address(docker: &Docker, name: &str, network: &str) -> String {
         .unwrap_or_default()
 }
 
-fn to_https(routes: Vec<Value>) -> Vec<Value> {
-    let redirect = json!({
-        "match": [{ "header": { "X-Forwarded-Proto": ["http"] } }],
-        "handle": [{
-            "handler": "static_response",
-            "status_code": 308,
-            "headers": { "Location": ["https://{http.request.host}{http.request.uri}"] },
-        }],
-        "terminal": true,
-    });
-    [redirect].into_iter().chain(routes).collect()
-}
-
-fn get_routes(
-    desired: &ProtocolDesired,
-    get_domains: impl Fn(&Workload) -> &Vec<String>,
-) -> Vec<Value> {
+fn get_routes(desired: &ProtocolDesired) -> Vec<Value> {
     let identify = json!({
         "match": [{ "path": ["/.well-known/folium"] }],
         "handle": [{ "handler": "static_response", "body": desired.server_id }],
         "terminal": true,
     });
     let apps = desired.workloads.iter().filter_map(|workload| {
-        let domains = get_domains(workload);
+        let domains = &workload.public_domains;
         let port = workload.port?;
         (!domains.is_empty()).then(|| {
             json!({

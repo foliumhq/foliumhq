@@ -4,14 +4,13 @@ import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { sql } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { buildImage } from "../builds/build-image";
+import { findDesired } from "../daemon/find-desired";
 import { handleReport } from "../daemon/handle-report";
 import { organizations } from "../db/auth-tables";
 import { Database } from "../db/database";
 import { deployments, servers } from "../db/deploy-tables";
-import { domains } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
-import { publishDomain } from "./publish-domain";
 
 const postgres = makeTestPostgres();
 
@@ -28,21 +27,19 @@ const Config = Layer.unwrap(
 				AUTH_SECRET: "test",
 				APPS_DOMAIN: "folium.run",
 				CLOUDFLARE_API_TOKEN: "test",
+				RELAY_ADDRESS: "203.0.113.1",
+				RELAY_SECRET: "test",
 			}),
 		),
 	),
 );
 
-const Server = Layer.mergeAll(
-	buildImage.toLayer({
+const Server = buildImage
+	.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
-	}),
-	publishDomain.toLayer({
-		run: () => Effect.never,
-		onFailure: () => Effect.void,
-	}),
-).pipe(Layer.provideMerge(Database), Layer.provideMerge(Config));
+	})
+	.pipe(Layer.provideMerge(Database), Layer.provideMerge(Config));
 
 const id = "shop";
 
@@ -99,19 +96,17 @@ const deployTo = Effect.fn(function* (
 	});
 });
 
-const report = Effect.fn(function* (
-	serverId: string,
-	step: "pulling" | "live",
-) {
-	const db = yield* Writer;
+const goLive = Effect.fn(function* (serverId: string) {
+	yield* deployTo(serverId);
 	yield* handleReport(serverId, {
 		_tag: "Progress",
 		deploymentId: serverId,
-		step,
+		step: "live",
 	});
-	const [domain] = yield* db.select().from(domains);
-	const scheduled = yield* db.execute(sql`select id from live_actions`);
-	return { serverId: domain?.serverId, published: scheduled.rowCount };
+	const desired = yield* Effect.forEach(["first", "second"], findDesired);
+	return desired.map((server) =>
+		server?.relay?.domains.map(({ name }) => name),
+	);
 });
 
 test(
@@ -121,35 +116,20 @@ test(
 			const live = yield* Live;
 			yield* live.mutation(saveApi);
 			yield* live.mutation(deployTo("first", "replaced"));
-			yield* live.mutation(deployTo("second"));
-			const unpublished = { serverId: undefined, published: 0 };
-			expect(yield* live.mutation(report("second", "pulling"))).toEqual(
-				unpublished,
-			);
-			expect(yield* live.mutation(report("second", "live"))).toEqual(
-				unpublished,
-			);
+			expect(yield* live.mutation(goLive("second"))).toEqual([[], []]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );
 
 test(
-	"a first deploy gets its address once, and a move keeps the old server until the new one is live",
+	"a first deploy gets an address through the relay, and a move takes it along",
 	() =>
 		Effect.gen(function* () {
 			const live = yield* Live;
+			const address = ["shop.folium.run"];
 			yield* live.mutation(saveApi);
-			yield* live.mutation(deployTo("first"));
-			const once = { serverId: "first", published: 1 };
-			expect(yield* live.mutation(report("first", "pulling"))).toEqual(once);
-			expect(yield* live.mutation(report("first", "live"))).toEqual(once);
-
-			yield* live.mutation(deployTo("second"));
-			expect(yield* live.mutation(report("second", "pulling"))).toEqual(once);
-			expect(yield* live.mutation(report("second", "live"))).toEqual({
-				serverId: "second",
-				published: 2,
-			});
+			expect(yield* live.mutation(goLive("first"))).toEqual([address, []]);
+			expect(yield* live.mutation(goLive("second"))).toEqual([[], address]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

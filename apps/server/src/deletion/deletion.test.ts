@@ -6,11 +6,6 @@ import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { eq, sql } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer, Schedule, Stream } from "effect";
-import {
-	HttpClient,
-	type HttpClientRequest,
-	HttpClientResponse,
-} from "effect/http";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
 import { buildImage } from "../builds/build-image";
@@ -22,11 +17,8 @@ import { registerServer } from "../daemon/register-server";
 import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
 import { deployments, installTokens, servers } from "../db/deploy-tables";
-import { domains, tunnels } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
-import { Cloudflare } from "../domains/cloudflare";
-import { publishDomain } from "../domains/publish-domain";
 import { ProjectsLive } from "../projects/projects-live";
 import { readRepo } from "../repos/read-repo";
 import { checkHostname } from "../servers/check-hostname";
@@ -46,44 +38,7 @@ const Config = Layer.unwrap(
 				DATABASE_URL: postgres.getUrl(),
 				PUBLIC_URL: "http://localhost:3002",
 				AUTH_SECRET: "test",
-				APPS_DOMAIN: "folium.run",
-				CLOUDFLARE_API_TOKEN: "test",
 			}),
-		),
-	),
-);
-
-const zone = { isDown: false, records: new Map<string, string>() };
-
-const answer = ({ method, url }: HttpClientRequest.HttpClientRequest) => {
-	const { pathname, searchParams } = new URL(url);
-	const recordId = pathname.split("/dns_records/")[1];
-	if (method === "DELETE" && recordId !== undefined) {
-		zone.records.delete(recordId);
-	}
-	if (pathname.endsWith("/zones")) {
-		return [{ id: "zone", account: { id: "account" } }];
-	}
-	if (!pathname.endsWith("/dns_records")) return [];
-	return [...zone.records]
-		.map(([id, content]) => ({ id, content }))
-		.filter(
-			({ id, content }) =>
-				id === searchParams.get("name") ||
-				content === searchParams.get("content"),
-		);
-};
-
-const Http = Layer.succeed(
-	HttpClient.HttpClient,
-	HttpClient.make((request) =>
-		Effect.succeed(
-			HttpClientResponse.fromWeb(
-				request,
-				zone.isDown
-					? new Response(null, { status: 400 })
-					: Response.json({ result: answer(request) }),
-			),
 		),
 	),
 );
@@ -107,21 +62,13 @@ const Workers = Layer.mergeAll(
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),
-	publishDomain.toLayer({
-		run: () => Effect.never,
-		onFailure: () => Effect.void,
-	}),
 	checkHostname.toLayer({
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	}),
 );
 
-const Server = Layer.mergeAll(
-	ProjectsLive,
-	ServersLive,
-	Cloudflare.layer.pipe(Layer.provide(Http)),
-).pipe(
+const Server = Layer.mergeAll(ProjectsLive, ServersLive).pipe(
 	Layer.provideMerge(Workers),
 	Layer.provideMerge(Database),
 	Layer.provideMerge(Config),
@@ -200,7 +147,7 @@ const signIn = Effect.fn(function* (id: string) {
 });
 
 test(
-	"a purge only removes what was deleted, and finishes after a failure",
+	"a purge only removes what was deleted",
 	() =>
 		Effect.gen(function* () {
 			const live = yield* Live;
@@ -213,26 +160,6 @@ test(
 				projectId,
 				engine: "postgres",
 			});
-			yield* live.mutation(
-				Effect.gen(function* () {
-					const db = yield* Writer;
-					yield* db
-						.insert(tunnels)
-						.values({ serverId, tunnelId: "ours", token: "token" });
-					for (const name of ["shop.folium.run", "theirs.folium.run"]) {
-						yield* db.insert(domains).values({
-							serviceId,
-							serverId,
-							name,
-							isFolium: true,
-							status: "live",
-						});
-					}
-				}),
-			);
-			zone.records.set("shop.folium.run", "ours.cfargotunnel.com");
-			zone.records.set("theirs.folium.run", "203.0.113.7");
-
 			yield* person.DeleteService({ serviceId });
 			yield* purgeDeleted();
 			expect(yield* readDesired).toMatchObject({
@@ -257,17 +184,11 @@ test(
 			expect(refused._tag).toBe("Unavailable");
 			yield* person.PurgeService({ serviceId });
 
-			zone.isDown = true;
-			yield* purgeDeleted();
-			expect(yield* readDesired).toMatchObject({ removedVolumes: [] });
-			zone.isDown = false;
-			yield* purgeDeleted();
 			yield* purgeDeleted();
 			expect(yield* readDesired).toMatchObject({
 				workloads: [{ serviceId: replacement.serviceId }],
 				removedVolumes: [serviceId],
 			});
-			expect([...zone.records.keys()]).toEqual(["theirs.folium.run"]);
 			expect(yield* listServices).toHaveLength(1);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,

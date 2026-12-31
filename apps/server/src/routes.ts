@@ -43,7 +43,6 @@ import { Cloudflare } from "./domains/cloudflare";
 import { DirectDomains } from "./domains/direct-domains";
 import { DomainChecks } from "./domains/domain-checks";
 import { DomainsLive } from "./domains/domains-live";
-import { PublishDomainLive } from "./domains/publish-domain";
 import { MovedDeployments } from "./domains/retire-moved";
 import { GitHubApp } from "./github/github-app";
 import { GitHubClient } from "./github/github-client";
@@ -93,7 +92,7 @@ const Http = HttpApiBuilder.layer(Api).pipe(
 );
 
 const DaemonActions = Layer.effectContext(
-	Effect.context<Handler<"BuildImage"> | Handler<"PublishDomain">>(),
+	Effect.context<Handler<"BuildImage">>(),
 );
 
 export const Routes = Layer.mergeAll(
@@ -118,7 +117,7 @@ export const Routes = Layer.mergeAll(
 	Previews,
 	Rpc,
 ).pipe(
-	Layer.provide([BuildImageLive, PublishDomainLive]),
+	Layer.provide(BuildImageLive),
 	Layer.provide([SaveCacheLive, RemoveCacheLive]),
 	Layer.provide([
 		GitHub.layer,
