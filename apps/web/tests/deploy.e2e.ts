@@ -231,7 +231,7 @@ test("a repo, a database and a pasted image join the open project", async ({
 	await add.tap();
 	await screen.getByRole("option", "Repo").tap();
 	await expect(
-		screen.getByRole("option", /^Deploy with the CLI/),
+		screen.getByRole("button", /^Deploy with the CLI/),
 	).toBeVisible();
 	await screen.getByRole("combobox", "Find a repo").fill("docs");
 	await screen.getByRole("option", "foliumhq/docs").tap();

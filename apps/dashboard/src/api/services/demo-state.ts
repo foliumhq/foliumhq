@@ -114,6 +114,7 @@ export const demoRepos = [
 	...repo,
 	pushedAt: DateTime.makeUnsafe(`2026-12-${day}T10:00:00Z`),
 	isPrivate: false,
+	isOwn: true,
 }));
 
 export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {

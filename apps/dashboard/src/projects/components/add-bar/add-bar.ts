@@ -6,13 +6,11 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
 import { Autocomplete } from "effect/ui/kit";
-import { ChevronLeft, ChevronRight, Search } from "lucide";
-import { CopyText } from "#components/copy-text";
-import { OpenUrl } from "#components/open-url";
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide";
 import { getReposError } from "#repos/queries/get-repos-error";
 import { SearchRepos } from "#repos/queries/search-repos";
-import { getSetupPrompt } from "../../get-setup-prompt";
 import { WatchDeletedServices } from "../../queries/watch-deleted-services";
+import { CliRow } from "../canvas/cli-row";
 import { DeletedServices } from "../canvas/deleted-services";
 import { AddKind, AddPick, getAddOptions } from "./get-add-options";
 
@@ -24,7 +22,6 @@ const AddBarMessage = UiSchema.TaggedEnum({
 	UpdatedText: { text: Schema.String },
 	ClickedBack: {},
 	PickedOption: { pick: AddPick },
-	CompletedCopy: { isCopied: Schema.Boolean },
 	ClickedRestore: { serviceId: Schema.String },
 	ClickedPurge: { service: DeletedService },
 });
@@ -49,7 +46,7 @@ const placeholders: Record<AddKind, string> = {
 	image: "Paste an image, like nginx",
 };
 
-const closed = { isOpen: false, kind: null, text: "", isCopied: false };
+const closed = { isOpen: false, kind: null, text: "" };
 
 const AddBarNoDeps = Html.component({
 	name: "AddBar",
@@ -58,7 +55,6 @@ const AddBarNoDeps = Html.component({
 		isOpen: Schema.Boolean,
 		kind: Schema.NullOr(AddKind),
 		text: Schema.String,
-		isCopied: Schema.Boolean,
 	}),
 	message: AddBarMessage,
 	events: AddBarEvents,
@@ -90,7 +86,6 @@ const AddBarNoDeps = Html.component({
 			RequestedClose: () => $.evolve(closed),
 			UpdatedText: ({ text }) => $.evolve({ text }),
 			ClickedBack: () => $.evolve({ ...closed, isOpen: true }),
-			CompletedCopy: ({ isCopied }) => $.evolve({ isCopied }),
 			PickedOption: ({ pick }) =>
 				AddPick.match(pick, {
 					Kind: ({ kind }) => $.evolve({ kind, text: "" }),
@@ -99,18 +94,6 @@ const AddBarNoDeps = Html.component({
 						close().emit(AddBarEvents.PickedDatabase({ engine })),
 					Image: ({ image }) =>
 						close().emit(AddBarEvents.PickedImage({ image })),
-					ConnectRepos: ({ url }) =>
-						$.run(OpenUrl.make({ url, target: "_self" }).pipe(Command.asNoop)),
-					Cli: () =>
-						$.run(
-							CopyText.make({
-								text: getSetupPrompt($.props.projectId),
-							}).pipe(
-								Command.map((isCopied) =>
-									AddBarMessage.CompletedCopy({ isCopied }),
-								),
-							),
-						),
 				}),
 			ClickedRestore: ({ serviceId }) =>
 				close().emit(AddBarEvents.RequestedRestore({ serviceId })),
@@ -130,18 +113,12 @@ const AddBarNoDeps = Html.component({
 				},
 			]),
 	],
-	view: (h, { isOpen, kind, text, isCopied }) => {
+	view: (h, { isOpen, kind, text }) => {
 		const { repos, deleted } = h.queries;
 		const found = AsyncResult.isSuccess(repos)
 			? repos.value
 			: { repos: [], connectUrl: null };
-		const options = getAddOptions(
-			kind,
-			text,
-			found.repos,
-			found.connectUrl,
-			repos.waiting,
-		);
+		const options = getAddOptions(kind, text, found.repos, repos.waiting);
 		const deletedServices =
 			AsyncResult.isSuccess(deleted) && kind === null && text === ""
 				? deleted.value
@@ -152,9 +129,9 @@ const AddBarNoDeps = Html.component({
 			options.length === 0 && text.trim() !== "" && !repos.waiting;
 		const notice = reposError ?? (isUnmatched ? "Nothing matches." : null);
 		const hasPopup =
+			kind === "repo" ||
 			options.length > 0 ||
 			deletedServices.length > 0 ||
-			isLoading ||
 			notice !== null;
 		const placeholder =
 			kind === null ? "Add a service or paste an image" : placeholders[kind];
@@ -221,6 +198,7 @@ const AddBarNoDeps = Html.component({
 								}),
 								isLoading &&
 									h.div
+										.key("loading")
 										.class("palette-rows")
 										.attr("aria-busy", "true")
 										.children(
@@ -233,11 +211,12 @@ const AddBarNoDeps = Html.component({
 										),
 								notice !== null &&
 									h.p
+										.key("notice")
 										.class("palette-empty")
 										.attr("role", "status")
 										.children(notice),
 								autocomplete
-									.list(h.div.class("palette-rows"))
+									.list(h.div.key("options").class("palette-rows"))
 									.attr("aria-label", "Things you can add")
 									.children(
 										options.map(({ id, label, icon, pick }) =>
@@ -249,10 +228,6 @@ const AddBarNoDeps = Html.component({
 												.children(
 													Icon(h, { icon }),
 													h.span.class("truncate").children(label),
-													pick._tag === "Cli" &&
-														h.small(
-															isCopied ? "Copied" : "Copy for your agent",
-														),
 													pick._tag === "Kind" &&
 														Icon(h, {
 															icon: ChevronRight,
@@ -261,6 +236,24 @@ const AddBarNoDeps = Html.component({
 												),
 										),
 									),
+								kind === "repo" &&
+									h.div
+										.key("actions")
+										.class("add-actions")
+										.children(
+											found.connectUrl !== null &&
+												h.a
+													.class("palette-row")
+													.attrs({ href: found.connectUrl, rel: "external" })
+													.children(
+														Icon(h, { icon: Plus }),
+														"Add repos from GitHub",
+													),
+											CliRow(h, {
+												key: "cli",
+												props: { projectId: h.props.projectId },
+											}),
+										),
 							),
 						),
 					),

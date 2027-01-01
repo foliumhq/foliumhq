@@ -890,6 +890,14 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 .add-popup .palette-rows:first-child {
 	border-top: 0;
 }
+.add-actions {
+	padding: 5px;
+	border-top: 1px solid var(--rule);
+}
+.add-popup .add-actions .palette-rows {
+	padding: 0;
+	border-top: 0;
+}
 .add-popup .palette-row {
 	height: 36px;
 	padding: 0 11px;
@@ -902,6 +910,9 @@ button.placement:is(:hover, [aria-expanded="true"]) {
 .add-popup .palette-row svg {
 	width: 15px;
 	height: 15px;
+}
+.add-popup [role="option"]:not([data-highlighted]) {
+	background: none;
 }
 .add-popup .palette-row[data-highlighted] {
 	background: var(--accent);

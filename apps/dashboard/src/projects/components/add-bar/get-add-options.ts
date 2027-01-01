@@ -5,7 +5,7 @@ import type { Repo } from "@foliumhq/api/repo";
 import type { IconNode } from "@foliumhq/ui/components/icon";
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Database, Plus, Terminal } from "lucide";
+import { Database } from "lucide";
 import { Docker, GitHub, Postgres, Redis } from "#components/brand-icons";
 
 export const AddKind = Schema.Literals(["repo", "database", "image"]);
@@ -16,12 +16,10 @@ export const AddPick = UiSchema.TaggedEnum({
 	Repo: { repo: Schema.String },
 	Database: { engine: DatabaseEngine },
 	Image: { image: Schema.String },
-	ConnectRepos: { url: Schema.String },
-	Cli: {},
 });
 export type AddPick = typeof AddPick.Type;
 
-const EXPLICIT = /[:@]|\.[^/]*\//;
+const EXPLICIT = /[/:@]/;
 
 export type AddOption = {
 	id: string;
@@ -66,47 +64,41 @@ const databases: ReadonlyArray<AddOption> = [
 	},
 ];
 
-const cli: AddOption = {
-	id: "cli",
-	label: "Deploy with the CLI",
-	icon: Terminal,
-	pick: { _tag: "Cli" },
-};
+const toRepoOption = (label: string, repo: string): AddOption => ({
+	id: `repo-${label}`,
+	label,
+	icon: GitHub,
+	pick: { _tag: "Repo", repo },
+});
 
-const getFoundRepos = (
+function getRepoOptions(
 	search: string,
 	repos: ReadonlyArray<Repo>,
-): ReadonlyArray<AddOption> =>
-	repos
-		.filter(({ fullName }) =>
-			fullName.toLowerCase().includes(search.toLowerCase()),
-		)
-		.map(({ fullName }) => ({
-			id: `repo-${fullName}`,
-			label: fullName,
-			icon: GitHub,
-			pick: { _tag: "Repo", repo: fullName },
-		}));
-
-function getTypedRepo(search: string): ReadonlyArray<AddOption> {
+): ReadonlyArray<AddOption> {
 	const typed = parseRepo(search);
-	if (typed === undefined) return [];
-	return [
-		{
-			id: "typed-repo",
-			label: `Deploy ${typed.repo}`,
-			icon: GitHub,
-			pick: { _tag: "Repo", repo: search },
-		},
-	];
+	const exact = typed?.repo.toLowerCase();
+	const found = repos
+		.map(({ fullName }) => fullName)
+		.filter((name) => name.toLowerCase().includes(search.toLowerCase()));
+	const exactOptions = found
+		.filter((name) => name.toLowerCase() === exact)
+		.map((name) => toRepoOption(name, name));
+	const typedOptions =
+		typed === undefined || exactOptions.length > 0
+			? []
+			: [toRepoOption(`Deploy ${typed.repo}`, search)];
+	const otherOptions = found
+		.filter((name) => name.toLowerCase() !== exact)
+		.map((name) => toRepoOption(name, name));
+	return [...typedOptions, ...exactOptions, ...otherOptions];
 }
 
-function getTypedImage(search: string): ReadonlyArray<AddOption> {
+function getImageOptions(search: string): ReadonlyArray<AddOption> {
 	const image = parseImage(search);
 	if (image === undefined) return [];
 	return [
 		{
-			id: "typed-image",
+			id: "image",
 			label: `Run ${getImagePath(image)}`,
 			icon: Docker,
 			pick: { _tag: "Image", image },
@@ -118,43 +110,23 @@ export function getAddOptions(
 	kind: AddKind | null,
 	text: string,
 	repos: ReadonlyArray<Repo>,
-	connectUrl: string | null,
 	isSearching: boolean,
 ): ReadonlyArray<AddOption> {
 	const search = text.trim();
-	if (kind === null && search === "") return kinds;
-
+	const images = getImageOptions(search);
 	const foundDatabases = databases.filter(({ label }) =>
 		label.toLowerCase().startsWith(search.toLowerCase()),
 	);
-	const isSettled = !isSearching || kind === "repo" || EXPLICIT.test(search);
-	const foundRepos = getFoundRepos(search, repos);
-	const typedRepo =
-		foundRepos.length === 0 && isSettled ? getTypedRepo(search) : [];
-	const typedImage = getTypedImage(search);
-	if (kind === null) {
-		return [
-			...foundDatabases,
-			...foundRepos,
-			...typedRepo,
-			...(isSettled ? typedImage : []),
-		];
-	}
+	if (kind === "repo") return getRepoOptions(search, repos);
+	if (kind === "database") return foundDatabases;
+	if (kind === "image") return images;
+	if (search === "") return kinds;
 
-	const connect: ReadonlyArray<AddOption> =
-		connectUrl === null
-			? []
-			: [
-					{
-						id: "connect-repos",
-						label: "Add repos from GitHub",
-						icon: Plus,
-						pick: { _tag: "ConnectRepos", url: connectUrl },
-					},
-				];
-	return {
-		repo: [...foundRepos, ...typedRepo, ...connect, cli],
-		database: foundDatabases,
-		image: typedImage,
-	}[kind];
+	const ownRepos = repos.filter(({ isOwn }) => isOwn);
+	const isSettled = !isSearching || EXPLICIT.test(search);
+	return [
+		...foundDatabases,
+		...getRepoOptions(search, ownRepos),
+		...(isSettled ? images : []),
+	];
 }
