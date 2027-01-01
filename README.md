@@ -1,4 +1,14 @@
-# foliumhq
+# Folium
+
+Deploy GitHub repos, Postgres, Redis and Docker images to servers you already own, from a canvas, a CLI or a coding agent. Your servers need no open ports.
+
+- [Quickstart](https://docs.foliumhq.com/quickstart): connect a server and deploy a repo on [hosted Folium](https://app.foliumhq.com). The first server is free
+- [Self-hosting](https://docs.foliumhq.com/self-hosting): run Folium yourself with Docker, for free
+- [Limits](https://docs.foliumhq.com/limits): what isn't supported yet
+
+![Deploy apps to your own servers](apps/dashboard/public/assets/folium-coast.jpg)
+
+## Working on it
 
 Bun + Turborepo, scaffolded with [Better T Stack](https://better-t-stack.dev). The backend is [Effect](https://effect.website).
 

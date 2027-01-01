@@ -6,6 +6,9 @@
 		"quickstart",
 		"fundamentals",
 		"agents",
+		"---Guides---",
+		"home-server",
+		"tanstack-start",
 		"---Deploy---",
 		"repos",
 		"builds",
@@ -26,6 +29,9 @@
 		"---Reference---",
 		"cli",
 		"errors",
-		"limits"
+		"limits",
+		"---Compare---",
+		"coolify-alternative",
+		"dokploy-alternative"
 	]
 }

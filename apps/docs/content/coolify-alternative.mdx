@@ -1,0 +1,40 @@
+---
+title: Folium and Coolify
+metaTitle: A Coolify alternative with no open ports
+description: How Folium and Coolify differ on open ports, backups, multiple servers and price, and when Coolify is the better choice.
+---
+
+Both deploy apps and databases to servers you own, both are open source, and both can be hosted for you or by you. The main difference is how they reach your server: Coolify connects in over SSH, and a Folium server connects out.
+
+We make Folium. Coolify's side comes from its docs, read on January 1, 2027. Something wrong? [Tell us](https://github.com/foliumhq/foliumhq/issues).
+
+|                       | Folium                                                                                                                 | Coolify                                                                                                                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open ports            | [None](/servers#requirements).                                                                                         | [SSH, plus 80 and 443 for public apps](https://coolify.io/docs/core/infrastructure/servers/firewall). You can set up a [Cloudflare Tunnel](https://coolify.io/docs/integrations/networking/cloudflare/tunnels) instead. |
+| Database backups      | [Not yet](/databases-and-images#storage-and-recovery).                                                                 | [Scheduled, with copies to S3](https://coolify.io/docs/databases/backups).                                                                                                                                              |
+| Databases             | Postgres and Redis.                                                                                                    | [Those, plus MySQL, MariaDB, MongoDB, ClickHouse and others](https://coolify.io/docs/databases/backups).                                                                                                                |
+| One app, many servers | [Not yet](/limits#not-supported-yet).                                                                                  | [Yes](https://coolify.io/docs/core/infrastructure/scaling/multi-server-deployments), with your own registry and load balancer.                                                                                          |
+| A server dies         | Apps not linked to another service [redeploy on another of your servers](/placement#offline-failover) after 5 minutes. | We found no automatic move in its docs.                                                                                                                                                                                 |
+| ARM servers           | No.                                                                                                                    | [Yes](https://coolify.io/docs/core/infrastructure/scaling/multi-server-deployments).                                                                                                                                    |
+| Coding agents         | [CLI and skill](/agents).                                                                                              | [MCP server](https://coolify.io/docs/mcp/what-is-mcp).                                                                                                                                                                  |
+| Hosted price          | [Free for 1 server, $5 a month for 3, $20 for 10](/organizations#plans).                                               | [$5 a month for 2 servers, then $3 each](https://coolify.io/pricing).                                                                                                                                                   |
+| Self-hosted           | Free. Building from GitHub needs a [Boat key](/self-hosting).                                                          | Free.                                                                                                                                                                                                                   |
+
+## Choose Coolify if
+
+- You want database backups done for you.
+- You need one app running on several servers at once, an ARM server, or a database other than Postgres and Redis.
+- You want to self-host without any outside service.
+
+## Choose Folium if
+
+- Your server is [at home or behind CGNAT](/home-server), or you don't want ports open to the internet.
+- You have a few servers and want services on them to [reach each other privately](/networking) with nothing to set up.
+- You want your app to come back on another server when its own goes offline, and it doesn't depend on a database there.
+
+## Moving an app over
+
+1. [Connect a server](/servers). Use a new one, so what runs on Coolify stays untouched until you're done.
+2. Deploy the same repo with `folium deploy`, then copy its variables with `folium env push <service> .env`.
+3. For Postgres, run `folium add postgres` and `folium connect <service> postgres`. Folium's databases have no public address, so restore your dump on the server itself.
+4. Check the app on its free address, then [add your domain](/domains#add-a-domain) and change its DNS records.

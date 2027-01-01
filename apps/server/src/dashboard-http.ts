@@ -19,6 +19,7 @@ const headers = {
 	"referrer-policy": "strict-origin-when-cross-origin",
 	"x-frame-options": "DENY",
 	"strict-transport-security": "max-age=31536000",
+	"x-robots-tag": "noindex",
 };
 
 export const DashboardHttp = HttpRouter.use((router) =>

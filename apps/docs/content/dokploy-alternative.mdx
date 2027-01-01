@@ -1,0 +1,40 @@
+---
+title: Folium and Dokploy
+metaTitle: A Dokploy alternative with no open ports
+description: How Folium and Dokploy differ on open ports, backups, high availability and price, and when Dokploy is the better choice.
+---
+
+Both deploy apps and databases to servers you own, and both can be hosted for you or by you. The main difference is how they reach your server: Dokploy connects in over SSH, and a Folium server connects out.
+
+We make Folium. Dokploy's side comes from its docs, read on January 1, 2027. Something wrong? [Tell us](https://github.com/foliumhq/foliumhq/issues).
+
+|                       | Folium                                                                                                                 | Dokploy                                                                                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who brings the server | You.                                                                                                                   | You, with Dokploy Connect. [Dokploy Cloud](https://docs.dokploy.com/docs/core/cloud) creates one for you.                                                                                      |
+| Open ports            | [None](/servers#requirements).                                                                                         | [SSH, 80 and 443](https://docs.dokploy.com/docs/core/guides/production-hardening). You can set up a [Cloudflare Tunnel](https://docs.dokploy.com/docs/core/guides/cloudflare-tunnels) instead. |
+| Database backups      | [Not yet](/databases-and-images#storage-and-recovery).                                                                 | [Scheduled, to S3](https://docs.dokploy.com/docs/core/databases/backups).                                                                                                                      |
+| A server dies         | Apps not linked to another service [redeploy on another of your servers](/placement#offline-failover) after 5 minutes. | With a [Docker Swarm cluster](https://docs.dokploy.com/docs/core/applications/high-availability), other copies of the app keep serving. Losing the manager isn't covered.                      |
+| One app, many servers | [Not yet](/limits#not-supported-yet).                                                                                  | [Yes](https://docs.dokploy.com/docs/core/cluster), with Swarm and a registry.                                                                                                                  |
+| Between servers       | [Encrypted private network](/networking), set up for you.                                                              | Swarm, with [its ports open](https://docs.dokploy.com/docs/core/cluster) between the servers.                                                                                                  |
+| Hosted, your server   | [Free for 1 server, $5 a month for 3, $20 for 10](/organizations#plans).                                               | [From $4.50 a month per server](https://docs.dokploy.com/docs/core/cloud).                                                                                                                     |
+| Self-hosted           | Free. Building from GitHub needs a [Boat key](/self-hosting).                                                          | [Free](https://dokploy.com/pricing).                                                                                                                                                           |
+
+## Choose Dokploy if
+
+- You want database backups done for you.
+- You need an app to keep serving through a server failure with no gap, and you're ready to run a Swarm cluster.
+- You deploy with Docker Compose, which Folium doesn't support.
+- You'd rather not bring a server at all.
+
+## Choose Folium if
+
+- Your server is [at home or behind CGNAT](/home-server), or you don't want ports open to the internet.
+- You want several servers to work together without running a cluster.
+- You want your app to come back on another server when its own goes offline, and a few minutes of downtime is fine.
+
+## Moving an app over
+
+1. [Connect a server](/servers). Use a new one, so what runs on Dokploy stays untouched until you're done.
+2. Deploy the same repo with `folium deploy`, then copy its variables with `folium env push <service> .env`.
+3. For Postgres, run `folium add postgres` and `folium connect <service> postgres`. Folium's databases have no public address, so restore your dump on the server itself.
+4. Check the app on its free address, then [add your domain](/domains#add-a-domain) and change its DNS records.

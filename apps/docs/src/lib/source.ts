@@ -4,7 +4,9 @@ import { defineDocs } from "fumadocs-mdx/macro";
 
 const docs = defineDocs({
 	dir: "content",
-	docs: { schema: pageSchema },
+	docs: {
+		schema: pageSchema.extend({ metaTitle: pageSchema.shape.title }),
+	},
 	meta: { schema: metaSchema },
 });
 

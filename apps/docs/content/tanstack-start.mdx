@@ -1,0 +1,122 @@
+---
+title: Deploy TanStack Start
+metaTitle: Deploy TanStack Start to a VPS with Postgres
+description: Deploy a TanStack Start app and a Postgres database to your own VPS, with HTTPS and a deploy on every push.
+---
+
+Folium detects TanStack Start, so there's no `Dockerfile` to write and no server to configure.
+
+You need an app in a GitHub repo and a [connected server](/servers). To start from scratch:
+
+```bash
+npx @tanstack/cli create my-app
+```
+
+## Deploy the app
+
+Push it to GitHub, then run this inside the repo:
+
+```bash
+folium deploy
+```
+
+Folium runs your `build` script and starts the result. Which command starts it depends on your `package.json`:
+
+| Your app                | Start command                                        |
+| ----------------------- | ---------------------------------------------------- |
+| Has a `start` script    | Your script.                                         |
+| Uses Nitro              | `node .output/server/index.mjs`                      |
+| Neither, like a new app | `npx srvx --prod -s ../client dist/server/server.js` |
+
+With a `bun.lock`, it uses Bun instead of Node. If you have your own `start` script, make sure it listens on `PORT`, which is `3000`.
+
+## Add Postgres
+
+Connect the database before you push code that needs it. Otherwise the page answers with a `500`, the [health check](/builds#start-command-and-health-check) fails, and the old version stays live.
+
+<Steps>
+<Step>
+
+### Create it and connect it
+
+```bash
+folium add postgres
+folium connect my-app postgres
+```
+
+This sets `DATABASE_URL` on your app. Postgres runs on the same server and has no public address.
+
+</Step>
+<Step>
+
+### Use it in a server function
+
+Install `pg` (and `@types/pg`), then read the variable on the server:
+
+```ts title="src/db.ts"
+import { Pool } from "pg";
+
+export const db = new Pool({ connectionString: process.env.DATABASE_URL });
+
+export const ready = db.query(
+	"create table if not exists visits (at timestamptz default now())",
+);
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { db, ready } from "../db";
+
+const addVisit = createServerFn({ method: "POST" }).handler(async () => {
+	await ready;
+	await db.query("insert into visits default values");
+	const { rows } = await db.query("select count(*)::int as count from visits");
+	return rows[0].count as number;
+});
+
+export const Route = createFileRoute("/")({
+	loader: () => addVisit(),
+	component: Home,
+});
+
+function Home() {
+	return <h1>Visit number {Route.useLoaderData()}</h1>;
+}
+```
+
+</Step>
+<Step>
+
+### Push
+
+```bash
+git add -A
+git commit -m "Count visits"
+git push
+```
+
+The push deploys by itself. Traffic moves to the new version once it's healthy.
+
+</Step>
+</Steps>
+
+Builds can't reach the database, so run migrations when the app starts, not in `build`.
+
+## Use your own domain
+
+The app already has a free HTTPS address. To add yours:
+
+```bash
+folium domains add my-app example.com
+```
+
+Add the records it prints at your DNS provider. The certificate is issued and renewed for you.
+
+## Before real users
+
+- **Back up Postgres.** Folium doesn't do it yet, and your server holds the only copy. Run `pg_dump` on a schedule and keep the files somewhere else.
+- **Keep uploads off the disk.** Apps have no persistent storage, so files they write are gone after the next deploy. Use object storage.
+- **Variables that start with `VITE_`** end up in the browser. Keep secrets out of them.
+
+We built this example on January 1, 2027 with `@tanstack/react-start` 1.170, the same build tool Folium uses, and Postgres 18.

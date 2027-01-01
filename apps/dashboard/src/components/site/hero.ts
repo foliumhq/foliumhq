@@ -21,7 +21,7 @@ export function Hero<M>(
 		.children(
 			h.div.class("scenery").children(
 				h.img.attrs({
-					src: "/assets/coast.webp",
+					src: "/assets/coast.avif",
 					alt: "",
 					width: "2022",
 					height: "778",
