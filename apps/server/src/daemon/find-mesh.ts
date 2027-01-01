@@ -38,10 +38,14 @@ const toPeer = (
 	const { meshKey, meshNumber, address, localAddress, meshEndpoint } = server;
 	const isBehindSameRouter =
 		self !== undefined && getPublicAddress(self) === getPublicAddress(server);
-	const publicAddress = getPublicAddress(server);
-	const open = publicAddress === null ? null : `${publicAddress}:${MESH_PORT}`;
-	const local = localAddress === null ? null : `${localAddress}:${MESH_PORT}`;
-	const endpoints = [isBehindSameRouter ? local : null, meshEndpoint, open];
+	const toOpen = (ip: string | null) =>
+		ip === null ? null : `${ip}:${MESH_PORT}`;
+	const endpoints = [
+		isBehindSameRouter ? toOpen(localAddress) : null,
+		meshEndpoint,
+		toOpen(getPublicAddress(server)),
+		toOpen(address),
+	];
 	return {
 		publicKey: meshKey,
 		address: toAddress(meshNumber),
