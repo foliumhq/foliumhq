@@ -209,14 +209,20 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.from(variableScans)
 			.where(eq(variableScans.serviceId, serviceId));
 		if (scan === undefined || source._tag !== "Repo") return [];
-		const { found, sha } = scan;
 		const saved = parseVariables(variables);
-		return found
+		return [
+			...scan.required.map((variable) => ({ ...variable, isRequired: true })),
+			...scan.found.map((variable) => ({
+				...variable,
+				isRequired: false,
+				secretLength: null,
+			})),
+		]
 			.filter(({ name }) => !Object.hasOwn(saved, name))
-			.map(({ name, path, line }) => ({
-				name,
+			.map(({ path, line, ...variable }) => ({
+				...variable,
 				place: `${path}:${line}`,
-				url: `https://github.com/${source.repo}/blob/${sha}/${encodeURI(path)}#L${line}`,
+				url: `https://github.com/${source.repo}/blob/${scan.sha}/${encodeURI(path)}#L${line}`,
 			}));
 	}),
 	ConnectDatabase: ({ serviceId, databaseId }) =>

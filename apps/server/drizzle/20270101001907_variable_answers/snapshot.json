@@ -1,0 +1,63 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "40f01211-d06c-472d-9fef-29a209724bba",
+	"prevIds": ["1411fef3-fcb8-41c5-a7f1-0aa1fa04a627"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "variable_scans", "required"],
+			"writes": [
+				"s|col|public.variable_scans.required",
+				"n|col|public.variable_scans.required",
+				"e|col|public.variable_scans.required"
+			],
+			"reads": ["n|tbl|public.variable_scans", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "variable_scans", "answer"],
+			"writes": [
+				"s|col|public.variable_scans.answer",
+				"n|col|public.variable_scans.answer",
+				"e|col|public.variable_scans.answer"
+			],
+			"reads": ["n|tbl|public.variable_scans", "n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "variable_scans",
+				"name": "required",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "'[]'",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "variable_scans",
+				"name": "answer",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		}
+	]
+}

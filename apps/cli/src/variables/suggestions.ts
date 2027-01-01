@@ -18,7 +18,13 @@ export const suggestions = Command.make(
 			{ suggestions },
 			suggestions.length === 0
 				? "Folium hasn’t found a variable without a value"
-				: formatTable(suggestions.map(({ name, place }) => [name, place])),
+				: formatTable(
+						suggestions.map(({ name, place, isRequired }) => [
+							name,
+							place,
+							isRequired ? "needed to run" : "",
+						]),
+					),
 		);
 	}),
 ).pipe(

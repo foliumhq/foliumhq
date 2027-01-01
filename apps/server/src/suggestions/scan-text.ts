@@ -8,10 +8,11 @@ export const Mention = Schema.Struct({
 export type Mention = typeof Mention.Type;
 
 export type Scan = {
+	readonly isCode: boolean;
 	readonly examples: ReadonlyArray<Mention & { readonly isOptional: boolean }>;
 	readonly reads: ReadonlyArray<Mention>;
 	readonly written: ReadonlyArray<Mention>;
-	readonly prefixes: ReadonlyArray<string>;
+	readonly prefixes: ReadonlyArray<Mention>;
 };
 
 const MAX_WRITTEN = 500;
@@ -53,9 +54,17 @@ const isRead = (before: string, after: string) => {
 	);
 };
 
+const isSideFile = (path: string, directory: string) => {
+	const ownPath = path.startsWith(`${directory}/`)
+		? path.slice(directory.length + 1)
+		: path;
+	return SIDE_FOLDER.test(ownPath) || SIDE_FILE.test(path);
+};
+
 const isPlatform = ({ name }: Mention) => PLATFORM_NAME.test(name);
 
 const scanExample = (path: string, lines: ReadonlyArray<string>): Scan => ({
+	isCode: false,
 	examples: lines
 		.flatMap((content, index) => {
 			const [, comment, name] = EXAMPLE.exec(content) ?? [];
@@ -78,15 +87,12 @@ export const scanText = (
 		.map((content) => (content.length > 1_000 ? "" : content));
 	if (EXAMPLE_FILE.test(path)) return scanExample(path, lines);
 
-	const ownPath = path.startsWith(`${directory}/`)
-		? path.slice(directory.length + 1)
-		: path;
-	const isCode = !SIDE_FOLDER.test(ownPath) && !SIDE_FILE.test(path);
+	const isCode = !isSideFile(path, directory);
 	const readsEnv = isCode && READS_ENV.test(text);
 	const hasSettings = isCode && text.includes("BaseSettings");
 	const reads: Array<Mention> = [];
 	const written = new Map<string, Mention>();
-	const prefixes = new Set<string>();
+	const prefixes: Array<Mention> = [];
 
 	let opened: Array<Mention> = [];
 	for (const [index, content] of lines.entries()) {
@@ -95,7 +101,8 @@ export const scanText = (
 				? (PREFIX_SETTING.exec(content) ?? [])
 				: [];
 		if (setting !== undefined) {
-			prefixes.add(`${setting.toUpperCase().replace(/_+$/, "")}_`);
+			const name = `${setting.toUpperCase().replace(/_+$/, "")}_`;
+			prefixes.push({ name, path, line: index + 1 });
 		}
 		if (content.includes("{")) opened = [];
 		for (const { 0: name, index: start } of content.matchAll(NAME)) {
@@ -107,7 +114,7 @@ export const scanText = (
 			const mention = { name, path, line: index + 1 };
 			if (name.endsWith("_")) {
 				const isLiteral = /["'`]$/.test(before) && /^(["'`]|\$\{)/.test(after);
-				if (readsEnv && isLiteral && name.length > 3) prefixes.add(name);
+				if (readsEnv && isLiteral && name.length > 3) prefixes.push(mention);
 				continue;
 			}
 			if (written.size < MAX_WRITTEN && name.includes("_")) {
@@ -124,9 +131,10 @@ export const scanText = (
 		if (isCode && TAKEN_APART.test(content)) reads.push(...opened);
 	}
 	return {
+		isCode,
 		examples: [],
 		reads: reads.filter((mention) => !isPlatform(mention)),
 		written: [...written.values()].filter((mention) => !isPlatform(mention)),
-		prefixes: [...prefixes],
+		prefixes,
 	};
 };

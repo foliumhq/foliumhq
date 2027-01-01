@@ -1,22 +1,17 @@
+import { isAbove, isInside } from "./folders";
 import type { Mention, Scan } from "./scan-text";
 
-const MAX_SUGGESTIONS = 50;
-
-const isInside = (path: string, folder: string) =>
-	folder === "" || path.startsWith(`${folder}/`);
-
-const isAbove = (path: string, folder: string) =>
-	isInside(`${folder}/`, path.replace(/\/?[^/]*$/, ""));
+export const MAX_SUGGESTIONS = 50;
 
 export const chooseSuggestions = (
 	scans: ReadonlyArray<Scan>,
 	directory: string,
 ): ReadonlyArray<Mention> => {
-	const prefixes = [...new Set(scans.flatMap(({ prefixes }) => prefixes))];
+	const prefixes = scans.flatMap(({ prefixes }) => prefixes);
 	const reads = scans.flatMap(({ reads, written }) => [
 		...reads,
 		...written.filter(({ name }) =>
-			prefixes.some((prefix) => name.startsWith(prefix)),
+			prefixes.some((prefix) => name.startsWith(prefix.name)),
 		),
 	]);
 	const examples = scans.flatMap(({ examples }) => examples);

@@ -15,6 +15,7 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { BuildPlan } from "../repos/app";
+import type { Answer, Required } from "../suggestions/apply-answer";
 import type { Mention } from "../suggestions/scan-text";
 import { organizations, users } from "./auth-tables";
 
@@ -80,6 +81,8 @@ export const variableScans = snakeCase.table("variable_scans", {
 		.references(() => services.id, { onDelete: "cascade" }),
 	sha: text().notNull(),
 	found: jsonb().$type<ReadonlyArray<Mention>>().notNull(),
+	required: jsonb().$type<ReadonlyArray<Required>>().notNull().default([]),
+	answer: jsonb().$type<Answer>(),
 });
 
 export const connections = snakeCase.table(

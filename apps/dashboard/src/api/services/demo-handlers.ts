@@ -10,6 +10,7 @@ import type {
 	Project,
 	ProjectStart,
 	Service,
+	Suggestion,
 } from "@foliumhq/api/project";
 import type { Server } from "@foliumhq/api/server";
 import { summarizeProject } from "@foliumhq/api/summarize-project";
@@ -46,10 +47,7 @@ export type DemoState = DemoOrganizations & {
 	pastDeployments: ReadonlyArray<Deployment>;
 	logs: ReadonlyMap<string, ReadonlyArray<LogLine>>;
 	variables: ReadonlyMap<string, string>;
-	suggestions: ReadonlyMap<
-		string,
-		ReadonlyArray<{ name: string; place: string }>
-	>;
+	suggestions: ReadonlyMap<string, ReadonlyArray<Omit<Suggestion, "url">>>;
 	deploymentCount: number;
 };
 

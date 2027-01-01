@@ -73,8 +73,10 @@ user pays or confirms: give them the link, and never confirm it for them.
 ## Variables
 
 `folium env suggestions` lists the variables a service's code reads that aren't
-set yet, and where. It's a guess from the code: some are optional. Check the
-place before you ask the user for a value.
+set yet, and where. `isRequired` marks the ones the app needs to run. It's a
+guess from the code: check the place before you ask the user for a value. When
+`secretLength` is a number, don't ask: any random value of that length works,
+like `folium env set api "SESSION_SECRET=$(openssl rand -hex 32)"`.
 
 `folium env list` shows names only. `folium env pull` writes the values to a
 file: don't print them. Changing a variable redeploys the commit that is live,
