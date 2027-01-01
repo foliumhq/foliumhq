@@ -70,6 +70,7 @@ const tabLabels: Record<DrawerTab, string> = {
 };
 
 const ServiceDrawerMessage = UiSchema.TaggedEnum({
+	ChangedSelection: {},
 	ClickedFold: {},
 	ClickedService: { serviceId: Schema.String },
 	SelectedTab: { tab: DrawerTab, serviceId: Schema.String },
@@ -90,10 +91,7 @@ function getShown(
 	services: ReadonlyArray<Service>,
 	selectedServiceId: string | null,
 ) {
-	return (
-		services.find(({ id }) => id === selectedServiceId) ??
-		services.find(isDeploying)
-	);
+	return services.find(({ id }) => id === selectedServiceId);
 }
 
 const databaseTabs: Record<DatabaseEngine, ReadonlyArray<DrawerTab>> = {
@@ -110,20 +108,11 @@ function getTabs({ source, port }: Service): ReadonlyArray<DrawerTab> {
 		: ["deployments", "logs", "variables", "domains", "ports", "settings"];
 }
 
-function getTab(
-	service: Service,
-	selectedServiceId: string | null,
-	tab: DrawerTab | null,
-) {
-	const isDatabaseReady =
-		service.source._tag === "Database" && !isDeploying(service);
-	const initial =
-		isDatabaseReady && service.isServing ? "connect" : "deployments";
-	return service.id === selectedServiceId &&
-		tab !== null &&
-		getTabs(service).includes(tab)
-		? tab
-		: initial;
+function getTab(service: Service, tab: DrawerTab | null) {
+	if (tab !== null && getTabs(service).includes(tab)) return tab;
+	return service.source._tag === "Database" && tab === null
+		? "connect"
+		: "deployments";
 }
 
 function getLoggedDeployment(
@@ -178,7 +167,7 @@ const ServiceDrawerNoDeps = Html.component({
 						? queries.deployments.value
 						: [],
 					shown.deployment,
-					getTab(shown, selectedServiceId, model.tab),
+					getTab(shown, model.tab),
 					model.deploymentId,
 				);
 				return { deploymentId: id };
@@ -192,7 +181,20 @@ const ServiceDrawerNoDeps = Html.component({
 		deploymentId: null,
 		isRawEditor: false,
 	}),
+	onPropsChange: ({ selectedServiceId }, previous) =>
+		selectedServiceId !== previous.selectedServiceId
+			? ServiceDrawerMessage.ChangedSelection()
+			: undefined,
 	update: {
+		ChangedSelection: ($) => {
+			const shown = getShown($.props.services, $.props.selectedServiceId);
+			if (shown === undefined) {
+				return $.evolve({ tab: null, deploymentId: null });
+			}
+			return $.model.tab === null && isDeploying(shown)
+				? $.evolve({ tab: "deployments" as const })
+				: $.model;
+		},
 		ClickedFold: ($) => $.evolve({ isFolded: (isFolded) => !isFolded }),
 		ClickedService: ($, { serviceId }) =>
 			$.emit(ServiceDrawerEvents.Selected({ serviceId })),
@@ -287,7 +289,7 @@ const ServiceDrawerNoDeps = Html.component({
 
 		const deployment = shown.deployment;
 		const tabs = getTabs(shown);
-		const tab = getTab(shown, selectedServiceId, model.tab);
+		const tab = getTab(shown, model.tab);
 		const deployments = AsyncResult.isSuccess(h.queries.deployments)
 			? h.queries.deployments.value
 			: [deployment];

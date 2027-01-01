@@ -36,6 +36,6 @@ Each command is one file next to the feature it belongs to, listed in `src/main.
 
 ## Releasing
 
-Change `version` in `package.json`, merge it into `main`, and push a tag on `main` with that version, like `cli-v0.2.0`. The [workflow](https://github.com/foliumhq/foliumhq/blob/main/.github/workflows/release-cli.yml) requires the tag's commit to be on `main` and publishes to npm and GitHub, where [`cli.sh`](https://github.com/foliumhq/foliumhq/blob/main/apps/dashboard/public/cli.sh) downloads from.
+Change `version` in `package.json`, merge it into `main`, and push a tag on `main` with that version, like `cli-v0.3.0`. The [workflow](https://github.com/foliumhq/foliumhq/blob/main/.github/workflows/release-cli.yml) requires the tag's commit to be on `main` and publishes to npm and GitHub, where [`cli.sh`](https://github.com/foliumhq/foliumhq/blob/main/apps/dashboard/public/cli.sh) downloads from.
 
 `cli.sh` takes the latest release of this repo. If something else here gets releases too, create them with `--latest=false`.
