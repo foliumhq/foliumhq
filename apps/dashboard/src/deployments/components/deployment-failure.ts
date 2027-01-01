@@ -7,6 +7,7 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Check, Copy } from "lucide";
 import { CopyText } from "#components/copy-text";
+import { quoteArgument } from "#components/quote-argument";
 import { getFixPrompt } from "../get-fix-prompt";
 
 const DeploymentFailureMessage = UiSchema.TaggedEnum({
@@ -41,7 +42,7 @@ export const DeploymentFailure = Html.component({
 	},
 	view: (h, { isCopied }) => {
 		const { service, deployment, isLatest, projectHandle } = h.props;
-		const logsCommand = `folium logs ${service.name} -p ${projectHandle}`;
+		const logsCommand = `folium logs ${quoteArgument(service.name)} -p ${projectHandle}`;
 		return h.div.class("deployment-failure").children(
 			h.p
 				.attr("role", "alert")

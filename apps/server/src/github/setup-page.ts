@@ -12,7 +12,12 @@ export const makeSetupPage = (
 		setup_url: `${origin}/api/github/installed`,
 		setup_on_update: true,
 		public: true,
-		default_permissions: { contents: "read", metadata: "read", emails: "read" },
+		default_permissions: {
+			contents: "read",
+			metadata: "read",
+			emails: "read",
+			checks: "write",
+		},
 		...(isPublic && {
 			hook_attributes: { url: `${origin}/api/github/webhook` },
 			default_events: ["push"],

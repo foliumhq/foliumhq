@@ -28,7 +28,7 @@ This installs `SKILL.md` into `~/.agents/skills/folium/SKILL.md` (and `~/.claude
 When stdout is not a terminal (or with `--json`):
 
 - Commands print single-line JSON and never prompt for input.
-- `folium logs` streams one JSON object per line (`{"phase","at","text"}`). If the deployment failed, the last line is `{"error"}`.
+- `folium logs` streams one JSON object per line (`{"phase","at","text"}`).
 - Errors exit with `1` and print `{"error":{"code","message","next"}}` to stderr. See [Error codes and API](/errors).
 
 Run `folium --help` for built-in agent hints, or `folium <command> --help` for exact flags.
@@ -83,6 +83,8 @@ On `deploy_failed`, check logs:
 ```bash
 folium logs <service>
 ```
+
+Without a Folium login, read the [check on the commit](/repos#checks-on-github): it says which phase failed and which `folium logs` command to run.
 
 On `no_server`, generate an install command for the user to run on their server:
 

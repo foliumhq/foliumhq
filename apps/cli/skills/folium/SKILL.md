@@ -18,8 +18,7 @@ The CLI describes itself, so this file lists no flags. Run `folium --help`, and
 
 ## How it answers you
 
-- stdout is one line of JSON. `folium logs` prints one object per line, and ends
-  with `{"error"}` if the deployment failed.
+- stdout is one line of JSON. `folium logs` prints one object per line.
 - A failure exits with 1 and prints `{"error":{"code","message","next"}}` to
   stderr. `next` has the commands that help. Run one only if it fits the task.
 - Nothing asks questions, and nothing asks for confirmation either. Check with
@@ -41,9 +40,17 @@ until they approve. Never approve it for them.
 3. It waits until the app is live or failed. A build can take minutes: use a
    long timeout, or `--no-wait` and then `folium list`.
 4. On `deploy_failed`, read `folium logs <service>`, fix the code, push, and
-   deploy again. `folium deployments <service>` lists the earlier ones.
+   deploy again. `folium deployments <service>` lists the earlier ones. The last
+   line of a failed deployment's logs says why it failed.
 5. On `no_server`, no server can run it. `folium servers add` prints a command
    the user runs as root on their machine.
+
+After a push, GitHub shows a `Folium / <service>` check on that commit, not on
+the pull request once it's merged:
+`gh api repos/<owner>/<repo>/commits/<sha>/check-runs`. When it fails, its
+`output.summary` has the `folium logs` command to run. No check can mean that
+the GitHub account that deployed the service can't write to the repo: use
+`folium list` then.
 
 For a private repo, `folium repos add` prints a page where the user picks which
 repos Folium can see.

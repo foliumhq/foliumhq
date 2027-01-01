@@ -19,10 +19,15 @@ const getImage = (source: Exclude<ServiceSource, { _tag: "Repo" }>) =>
 		? source.image
 		: `${source.engine}:${source.version}-alpine`;
 
+type Options = {
+	readonly live?: typeof deployments.$inferSelect | undefined;
+	readonly isPush?: boolean;
+};
+
 export const startDeployment = Effect.fn("startDeployment")(function* (
 	serviceId: string,
 	commit: Deployment["commit"] = null,
-	live?: typeof deployments.$inferSelect,
+	{ live, isPush = false }: Options = {},
 ) {
 	const db = yield* Writer;
 	yield* db
@@ -114,7 +119,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 				organizationId: project.organizationId,
 				repo,
 				branch,
-				commit,
+				commit: isPush ? null : commit,
 				plan,
 				repoId: service.repoId,
 				userId: Option.isNone(user) || isKnownCode ? deployerId : user.value.id,

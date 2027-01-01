@@ -1,8 +1,6 @@
 import type { Project } from "@foliumhq/api/project";
 import type { Session } from "@foliumhq/api/session";
-
-const quote = (name: string) =>
-	/^[\w.-]+$/.test(name) ? name : `'${name.replaceAll("'", String.raw`'\''`)}'`;
+import { quoteArgument } from "#components/quote-argument";
 
 export function getProjectHandle(
 	{ id, name }: Pick<Project, "id" | "name">,
@@ -11,5 +9,5 @@ export function getProjectHandle(
 	const sameName = organizations
 		.flatMap(({ projects }) => projects)
 		.filter((project) => project.name === name);
-	return sameName.length > 1 ? id : quote(name);
+	return sameName.length > 1 ? id : quoteArgument(name);
 }
