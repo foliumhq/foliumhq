@@ -14,14 +14,22 @@ const CONFIG_FILE =
 	/(^|[/._-])(\w*config|settings|options|env)([._-][^/]*|\/[^/]+)?$/i;
 const SETUP_FILE =
 	/(^|\/)(README\.md|Dockerfile|(docker-)?compose(\.prod\w*)?\.ya?ml)$/i;
-const REAL_ENV_FILE = /(^|\/)\.env(\.(?!example|sample|template|dist)\w+)?$/i;
+const ENV_FILE = /(^|\/)(\.env[^/]*|[^/]*\.env)$/i;
+const EXAMPLE_FILE = /(example|sample|template|dist)[^/]*$/i;
+const ENV_NAME = /^\s*(?:export )?([A-Z][A-Z0-9_]*)\s*=/;
 const SECRET = /(?<![\w/+-])(?=[\w/+-]*\d)(?=[\w/+-]*[a-z])[\w/+-]{24,}={0,2}/g;
 const URL_PASSWORD = /:\/\/[^\s/:@]*:[^\s/@]+@/g;
 
-const hideSecrets = (path: string, text: string) =>
-	REAL_ENV_FILE.test(path)
-		? text.replace(/=.*$/gm, "=")
-		: text.replace(URL_PASSWORD, "://[hidden]@").replace(SECRET, "[hidden]");
+const hideSecrets = (path: string, lines: ReadonlyArray<string>) => {
+	if (ENV_FILE.test(path) && !EXAMPLE_FILE.test(path)) {
+		return lines
+			.flatMap((line) => ENV_NAME.exec(line)?.[1] ?? [])
+			.map((name) => `${name}=`);
+	}
+	return lines.map((line) =>
+		line.replace(URL_PASSWORD, "://[hidden]@").replace(SECRET, "[hidden]"),
+	);
+};
 
 const keepNear = (
 	lines: ReadonlyArray<string>,
@@ -30,10 +38,7 @@ const keepNear = (
 	const near = new Set(
 		wanted.flatMap(({ line }) => [-3, -2, -1, 0, 1].map((step) => line + step)),
 	);
-	return lines
-		.map((line, index) => (near.has(index) ? line : ""))
-		.join("\n")
-		.replace(/\n{3,}/g, "\n…\n");
+	return lines.map((line, index) => (near.has(index) ? line : ""));
 };
 
 const getRank = (
@@ -61,22 +66,24 @@ export const getExcerpt = (
 	if (rank === undefined) return undefined;
 	const lines = text.split("\n").map((line) => line.slice(0, 300));
 	const { reads, written, prefixes } = scan;
-	const isWhole = rank < 2 && text.length <= MAX_LENGTH;
-	const kept =
-		isWhole || rank === 0
-			? lines.join("\n")
-			: keepNear(lines, rank < 4 ? [...reads, ...written, ...prefixes] : reads);
-	return { path, rank, text: hideSecrets(path, kept).slice(0, MAX_LENGTH) };
+	const isWhole = rank === 0 || (rank === 1 && text.length <= MAX_LENGTH);
+	const kept = isWhole
+		? lines
+		: keepNear(lines, rank < 4 ? [...reads, ...written, ...prefixes] : reads);
+	const safe = hideSecrets(path, kept)
+		.join("\n")
+		.replace(/\n{3,}/g, "\n…\n");
+	return { path, rank, text: safe.slice(0, MAX_LENGTH) };
 };
 
 export const joinExcerpts = (excerpts: ReadonlyArray<Excerpt>) => {
-	let length = 0;
-	return excerpts
-		.toSorted((a, b) => a.rank - b.rank || (a.path < b.path ? -1 : 1))
-		.map(({ path, text }) => `<file path="${path}">\n${text}\n</file>`)
-		.filter((file) => {
-			length += file.length;
-			return length <= MAX_TOTAL_LENGTH;
-		})
-		.join("\n\n");
+	const ranked = excerpts.toSorted(
+		(a, b) => a.rank - b.rank || (a.path < b.path ? -1 : 1),
+	);
+	let joined = "";
+	for (const { path, text } of ranked) {
+		const file = `<file path="${path}">\n${text}\n</file>\n\n`;
+		if (joined.length + file.length <= MAX_TOTAL_LENGTH) joined += file;
+	}
+	return joined;
 };

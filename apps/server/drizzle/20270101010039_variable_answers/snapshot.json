@@ -2,7 +2,7 @@
 	"type": "diff",
 	"version": "10",
 	"dialect": "postgres",
-	"id": "40f01211-d06c-472d-9fef-29a209724bba",
+	"id": "80e25c58-db8c-4269-b9ad-c6d5dec12359",
 	"prevIds": ["1411fef3-fcb8-41c5-a7f1-0aa1fa04a627"],
 	"footprints": [
 		{
@@ -22,6 +22,16 @@
 				"s|col|public.variable_scans.answer",
 				"n|col|public.variable_scans.answer",
 				"e|col|public.variable_scans.answer"
+			],
+			"reads": ["n|tbl|public.variable_scans", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "variable_scans", "is_finished"],
+			"writes": [
+				"s|col|public.variable_scans.is_finished",
+				"n|col|public.variable_scans.is_finished",
+				"e|col|public.variable_scans.is_finished"
 			],
 			"reads": ["n|tbl|public.variable_scans", "n|sch|public"]
 		}
@@ -54,6 +64,22 @@
 				"notNull": false,
 				"dimensions": 0,
 				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "variable_scans",
+				"name": "is_finished",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "false",
 				"generated": null,
 				"identity": null,
 				"entityType": "columns"

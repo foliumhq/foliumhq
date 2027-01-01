@@ -51,9 +51,9 @@ export const pickRequired = Effect.fn("pickRequired")(
 		).pipe(
 			HttpClientRequest.bearerToken(openRouterApiKey.value),
 			HttpClientRequest.bodyJsonUnsafe({
-				model: "z-ai/glm-5.3-flash",
+				model: "meta/muse-ember-1.1",
 				max_tokens: 8_000,
-				reasoning: { effort: "high" },
+				reasoning: { effort: "low" },
 				provider: { zdr: true, require_parameters: true },
 				response_format: {
 					type: "json_schema",

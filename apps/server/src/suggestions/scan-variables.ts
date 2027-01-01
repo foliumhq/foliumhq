@@ -1,8 +1,9 @@
 import * as Action from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Effect, Option, Schema, Stream } from "effect";
 import { Digest } from "effect/crypto";
+import { deployments } from "../db/deploy-tables";
 import { services, variableScans } from "../db/project-tables";
 import { GitHub } from "../repos/github";
 import { type Answer, applyAnswer } from "./apply-answer";
@@ -49,11 +50,13 @@ const saveScan = Effect.fn("saveScan")(function* (
 	scan: typeof variableScans.$inferInsert,
 ) {
 	const db = yield* Writer;
-	const [service] = yield* db
+	const [latest] = yield* db
 		.select()
-		.from(services)
-		.where(eq(services.id, scan.serviceId));
-	if (service === undefined) return;
+		.from(deployments)
+		.where(eq(deployments.serviceId, scan.serviceId))
+		.orderBy(desc(deployments.createdAt))
+		.limit(1);
+	if (latest?.commit?.sha !== scan.sha) return;
 	yield* db
 		.insert(variableScans)
 		.values(scan)
@@ -65,7 +68,8 @@ export const ScanVariablesLive = scanVariables.toLayer({
 		const live = yield* Live;
 		const gitHub = yield* GitHub;
 		const row = yield* live.read(findScanned(serviceId));
-		if (row === undefined || row.scan?.sha === sha) return;
+		if (row === undefined) return;
+		if (row.scan?.sha === sha && row.scan.isFinished) return;
 		const { repoId, userId, source } = row.service;
 		if (source._tag !== "Repo") return;
 		const { directory } = source;
@@ -82,23 +86,23 @@ export const ScanVariablesLive = scanVariables.toLayer({
 			);
 		const scans = files.map(({ scan }) => scan);
 		const suggestions = chooseSuggestions(scans, directory);
-		const save = (answer: Answer | null) =>
+		const save = (answer: Answer | null, isFinished: boolean) =>
 			live.mutation(
 				saveScan({
 					serviceId,
 					sha,
 					answer,
+					isFinished,
 					...applyAnswer(scans, suggestions, answer),
 				}),
 			);
 
 		const last = row.scan?.answer ?? null;
-		yield* save(last);
+		yield* save(last, false);
 		const excerpts = joinExcerpts(
 			files.flatMap(({ excerpt }) => excerpt ?? []),
 		);
-		const answer = yield* findAnswer(excerpts, last);
-		if (answer !== last) yield* save(answer);
+		yield* save(yield* findAnswer(excerpts, last), true);
 	}),
 	onFailure: () => Effect.void,
 });

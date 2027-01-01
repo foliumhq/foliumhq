@@ -27,9 +27,16 @@ test("secrets committed to a repo aren't sent to the model", () => {
 	const read = (path: string, text: string) =>
 		getExcerpt(path, text, scanText(path, text, ""), "")?.text;
 
-	expect(read(".env", "DB_PASSWORD=hunter2\nAPI_URL=x")).toBe(
-		"DB_PASSWORD=\nAPI_URL=",
-	);
+	const names = ["A_A", "B_B", "C_C", "D_D", "E_E", "F_F", "G_G"];
+	const env = [
+		...names.map((name) => `${name}=hunter2`),
+		'SIGNING_KEY="-----BEGIN KEY-----\nhunter2\n-----END KEY-----"',
+	].join("\n");
+	for (const path of [".env", "prod.env", ".env.production.local"]) {
+		expect(read(path, env)).toBe(
+			[...names, "SIGNING_KEY"].map((name) => `${name}=`).join("\n"),
+		);
+	}
 	expect(read(".env.example", "API_KEY=abc123def456abc123def456abc1")).toBe(
 		"API_KEY=[hidden]",
 	);

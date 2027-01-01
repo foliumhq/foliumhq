@@ -83,6 +83,7 @@ export const variableScans = snakeCase.table("variable_scans", {
 	found: jsonb().$type<ReadonlyArray<Mention>>().notNull(),
 	required: jsonb().$type<ReadonlyArray<Required>>().notNull().default([]),
 	answer: jsonb().$type<Answer>(),
+	isFinished: boolean().notNull().default(false),
 });
 
 export const connections = snakeCase.table(
