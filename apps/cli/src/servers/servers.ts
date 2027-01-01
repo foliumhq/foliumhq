@@ -1,4 +1,4 @@
-import type { Server } from "@foliumhq/api/server";
+import { CONNECTION_HELP_URL, type Server } from "@foliumhq/api/server";
 import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { Folium, readNow } from "../folium";
@@ -46,9 +46,11 @@ const list = Command.make(
 			...links.flatMap(({ problem }) => problem ?? []),
 			...refused.map(({ problem }) => problem),
 		];
+		const help =
+			problems.length === 0 ? [] : [`Learn more: ${CONNECTION_HELP_URL}`];
 		yield* output.print(
 			{ servers, links, refused },
-			[table, ...problems].join("\n"),
+			[table, ...problems, ...help].join("\n"),
 		);
 	}),
 ).pipe(

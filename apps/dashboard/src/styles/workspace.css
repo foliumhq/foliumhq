@@ -1494,6 +1494,9 @@ button.dialog-row:disabled {
 .dialog-status:not(:last-child) {
 	margin-bottom: 16px;
 }
+.dialog-status > a {
+	margin-left: auto;
+}
 .drawer-split {
 	display: grid;
 	grid-template: minmax(0, 1fr) / 360px minmax(0, 1fr);

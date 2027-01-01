@@ -1,5 +1,6 @@
-import type { Server } from "@foliumhq/api/server";
+import { CONNECTION_HELP_URL, type Server } from "@foliumhq/api/server";
 import { Button } from "@foliumhq/ui/components/button";
+import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Dialog } from "@foliumhq/ui/components/dialog";
 import { Icon } from "@foliumhq/ui/components/icon";
 import {
@@ -10,7 +11,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { Pencil, Server as ServerIcon, Trash2 } from "lucide";
+import { ArrowUpRight, Pencil, Server as ServerIcon, Trash2 } from "lucide";
 import { formatDay } from "#components/format-day";
 import { WatchPlan } from "#plans/queries/watch-plan";
 import { RestoreServer } from "../commands/restore-server";
@@ -258,7 +259,17 @@ const AddServerDialogNoDeps = Html.component({
 						.key(key)
 						.class("dialog-status")
 						.attr("role", "status")
-						.children(StatusDot(h, { status: "failed" }), h.span(problem)),
+						.children(
+							StatusDot(h, { status: "failed" }),
+							h.span(problem),
+							ButtonLink(h, {
+								href: CONNECTION_HELP_URL,
+								variant: "outline",
+								size: "sm",
+							})
+								.attrs({ target: "_blank", rel: "noreferrer" })
+								.children("Learn more", Icon(h, { icon: ArrowUpRight })),
+						),
 				),
 				deleted.length > 0 && h.h3.key("deleted").children("Deleted"),
 				deleted.length > 0 &&

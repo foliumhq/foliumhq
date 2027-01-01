@@ -7,7 +7,7 @@ description: Server requirements, connecting a Linux machine, and deleting or re
 
 - `x86_64` (`amd64`) Linux with `systemd`, `curl`, and root (`sudo`) access.
 - **No open inbound ports needed.** Only a self-hosted Folium [without a relay](/self-hosting#relay) needs ports `80` and `443` open, for [custom domains](/domains#your-own-domain).
-- **A network that lets your servers reach each other.** The install command checks this first, and changes nothing on the machine if it can't work. It stops when outgoing UDP is blocked, or when the router uses a new port for every destination. Cloud NAT gateways do that (AWS, Azure, and Google Cloud by default), so give a server behind one a public IP. Servers you already connected are never stopped.
+- **A network that lets your servers reach each other.** The install command checks this first, and changes nothing on the machine if it can't work. If it stops, see [Connection problems](/connection-problems). Servers you already connected are never stopped.
 - Cross-server [private networking](/networking) needs Linux 5.6+.
 
 ## Connecting a server

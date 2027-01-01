@@ -1,3 +1,4 @@
+import { CONNECTION_HELP_URL } from "@foliumhq/api/server";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
@@ -11,9 +12,9 @@ import { keepKnown } from "./save-router";
 
 const problems: Partial<Record<Router, string>> = {
 	"changing-port":
-		"This server isn’t supported yet. Its network changes ports for every connection, so your other servers can’t reach it. Give it a public IP, then run this command again",
+		"This server wasn’t added: it needs a public IP. Give it one, then run the install command again",
 	"blocks-udp":
-		"This server isn’t supported yet. Its network blocks outgoing UDP, so it can’t connect to your other servers. Allow outgoing UDP, then run this command again",
+		"This server wasn’t added: its network blocks UDP. Allow outgoing UDP, then run the install command again",
 };
 
 const findOwner = Effect.fn("findOwner")(function* ({
@@ -121,5 +122,10 @@ export const checkNetwork = Effect.fn("checkNetwork")(function* (
 			Effect.annotateLogs(fields),
 		);
 	}
-	return { problem };
+	return {
+		problem:
+			problem === null
+				? null
+				: `${problem}\nLearn more: ${CONNECTION_HELP_URL}`,
+	};
 });

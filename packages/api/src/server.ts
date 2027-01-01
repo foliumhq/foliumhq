@@ -27,6 +27,9 @@ export const Server = Schema.Struct({
 });
 export type Server = typeof Server.Type;
 
+export const CONNECTION_HELP_URL =
+	"https://docs.foliumhq.com/connection-problems";
+
 export const ServerLink = Schema.Struct({
 	serverIds: Schema.Array(Schema.String),
 	status: Schema.Literals(["connecting", "connected", "failed"]),

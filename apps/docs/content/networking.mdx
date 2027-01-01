@@ -32,15 +32,7 @@ Folium keeps them connected for an hour, or for as long as a project runs on bot
 
 ### When two servers can't connect
 
-Folium shows it in the **Servers** dialog and in `folium servers list`, with the reason. Direct connections work through home routers, cloud firewalls that block everything incoming, and two servers behind the same router. They don't work in these cases:
-
-| Network                                                                             | What to do                                                                              |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| One server's router uses a new port for every destination, like a cloud NAT gateway | Allow incoming UDP `51840` on the **other** server, or forward it there from its router |
-| Both servers are behind routers like that                                           | Give one of them a public IP                                                            |
-| A network blocks outgoing UDP                                                       | Allow it                                                                                |
-
-Opening the port on the server behind the NAT gateway changes nothing, because nothing from outside reaches it. New servers on a network like that [can't be installed yet](/servers#requirements).
+Folium shows it in the **Servers** dialog and in `folium servers list`, with what to do. Direct connections work through home routers, cloud firewalls that block everything incoming, and two servers behind the same router. For the rest, see [Connection problems](/connection-problems).
 
 ## Calls between your own services
 

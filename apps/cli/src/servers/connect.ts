@@ -1,4 +1,4 @@
-import type { ServerLink } from "@foliumhq/api/server";
+import { CONNECTION_HELP_URL, type ServerLink } from "@foliumhq/api/server";
 import { Effect, Option, Stream } from "effect";
 import { Argument, Command } from "effect/cli";
 import { CliFailure } from "../cli-failure";
@@ -50,11 +50,12 @@ export const connectServers = Command.make(
 		const names = `${first.name} and ${second.name}`;
 		if (Option.isNone(connected)) {
 			const link = (yield* readNow(links)).find(isPair);
+			const problem =
+				link?.problem ??
+				`${names} can’t connect. Check that both are online and up to date`;
 			return yield* new CliFailure({
 				code: "not_connected",
-				message:
-					link?.problem ??
-					`${names} can’t connect. Check that both are online and up to date`,
+				message: `${problem}. Learn more: ${CONNECTION_HELP_URL}`,
 				next: ["folium servers list"],
 			});
 		}
