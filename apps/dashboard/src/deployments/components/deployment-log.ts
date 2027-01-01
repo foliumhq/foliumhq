@@ -14,11 +14,12 @@ import { PhaseProgress } from "./phase-progress";
 
 const phaseLabels = { build: "Build", deploy: "Deploy", start: "Start" };
 
-export type DeploymentLogProps<Picker> = {
+export type DeploymentLogProps<Picker, Failure> = {
 	deployment: Deployment;
 	lines: ReadonlyArray<LogLine>;
 	serverWait: ServerWait;
 	picker: Picker;
+	failure: Failure;
 };
 
 function getStatus(
@@ -50,13 +51,20 @@ function getWhere(
 		: where;
 }
 
-export function DeploymentLog<M, Picker extends View.Children<M>>(
+export function DeploymentLog<
+	M,
+	Picker extends View.Children<M>,
+	Failure extends View.Children<M>,
+>(
 	h: Html.H<M>,
-	{ deployment, lines, serverWait, picker }: DeploymentLogProps<Picker>,
+	{
+		deployment,
+		lines,
+		serverWait,
+		picker,
+		failure,
+	}: DeploymentLogProps<Picker, Failure>,
 ) {
-	const failedAt = phaseNames
-		.map((name) => deployment[name].finishedAt)
-		.findLast((finishedAt) => finishedAt !== null);
 	return h.div
 		.key(deployment.id)
 		.class("deployment")
@@ -91,15 +99,10 @@ export function DeploymentLog<M, Picker extends View.Children<M>>(
 			h.div.class("deployment-split").children(
 				Log(h, {
 					lines,
-					error:
-						deployment.error === null
-							? null
-							: {
-									at: failedAt ?? deployment.createdAt,
-									text: deployment.error,
-								},
+					empty: deployment.status === "failed" ? "No logs" : "No logs yet",
 				}),
 				...picker,
 			),
+			...failure,
 		);
 }

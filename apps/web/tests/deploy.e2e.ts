@@ -90,6 +90,28 @@ test("everything in a service's panel can be reached", async ({
 	}
 });
 
+test("a failed deployment and an empty project can be copied for an agent", async ({
+	app,
+	screen,
+	browser,
+}) => {
+	await app.open("/p/analytics");
+	await screen.getByRole("button", /^ingest Failed/).tap();
+	await expect(screen.getByRole("alert")).toHaveText(
+		"It stopped before opening port 8080",
+	);
+	await expect.poll(() => getCutOff(browser)).toEqual([]);
+	await screen.getByRole("button", "Copy for your agent to fix").tap();
+	await expect(screen.getByRole("button", "Copied")).toBeVisible();
+
+	await app.open("/p/website");
+	await screen.getByRole("button", /^Deploy with the CLI/).tap();
+	await expect(
+		screen.getByRole("button", "Deploy with the CLI Copied"),
+	).toBeVisible();
+	await expect.poll(() => getCutOff(browser)).toEqual([]);
+});
+
 test("a public port opens at an address and closes again", async ({
 	app,
 	screen,
