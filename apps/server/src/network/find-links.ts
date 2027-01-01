@@ -45,12 +45,14 @@ export const findLinks = Effect.fn("findLinks")(function* (
 				ids.includes(row.serverId) && ids.includes(row.peerId);
 			const own = reports.filter(isBetween);
 			if (own.length === 0 && !requests.some(isBetween)) return [];
-			const status = getStatus(own.map(({ isConnected }) => isConnected));
 			const areOnline = first.status === "online" && second.status === "online";
-			const hasProblem = status === "failed" && areOnline;
-			const problem = hasProblem
-				? `${first.name} and ${second.name} can’t connect. ${explainLink(first, second)}`
-				: null;
+			const status = areOnline
+				? getStatus(own.map(({ isConnected }) => isConnected))
+				: "connecting";
+			const problem =
+				status === "failed"
+					? `${first.name} and ${second.name} can’t connect. ${explainLink(first, second)}`
+					: null;
 			return [{ serverIds: ids, status, problem }];
 		}),
 	);

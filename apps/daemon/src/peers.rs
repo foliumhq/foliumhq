@@ -19,7 +19,7 @@ use wireguard_control::{
 
 use crate::{
     Result,
-    link::{LINK, NAMESPACE},
+    link::{LINK, LISTEN_PORT, NAMESPACE},
     protocol::{Peer, ProtocolDesired, Report},
 };
 
@@ -76,7 +76,10 @@ impl Connection {
         if self.is_resting() {
             return None;
         }
-        let endpoints = peer.endpoints.as_ref()?;
+        let Some(endpoints) = &peer.endpoints else {
+            let address: IpAddr = peer.endpoint.as_ref()?.parse().ok()?;
+            return Some((address, LISTEN_PORT).into());
+        };
         let turn = self.checks / CHECKS_PER_ENDPOINT;
         let endpoint = endpoints.get(turn % endpoints.len().max(1))?;
         endpoint.parse().ok()
@@ -123,8 +126,11 @@ fn check(peers: &[Peer], mut connections: Connections) -> Result<Connections> {
         }
         let has_endpoint = known.is_some_and(|known| known.config.endpoint.is_some());
         if connection.is_resting() && has_endpoint {
-            update = update.remove_peer_by_key(&key);
-        } else if !connection.is_connected() {
+            DeviceUpdate::new()
+                .remove_peer_by_key(&key)
+                .apply(&link, Backend::Kernel)?;
+        }
+        if !connection.is_connected() {
             let config = PeerConfigBuilder::new(&key)
                 .replace_allowed_ips()
                 .add_allowed_ip(address, 32)
@@ -175,20 +181,22 @@ pub async fn keep_connected(
     let mut every = interval(CHECK_EVERY);
     loop {
         every.tick().await;
-        let peers = desired
+        let Some(mesh) = desired
             .borrow()
             .as_ref()
-            .map(|desired| desired.mesh.peers.clone());
-        let Some(peers) = peers else {
+            .map(|desired| desired.mesh.clone())
+        else {
             continue;
         };
+        let peers = mesh.peers;
         let previous = connections.clone();
         match spawn_blocking(move || check_in_namespace(peers, previous)).await {
             Ok(Ok(checked)) => connections = checked,
             Ok(Err(error)) => eprintln!("Couldn’t check the other servers: {error}"),
             Err(error) => eprintln!("Couldn’t check the other servers: {error}"),
         }
-        let report = Some(Report::Links {
+        let knows_links = mesh.discovery.is_some();
+        let report = knows_links.then(|| Report::Links {
             connected: list_keys(&connections, Connection::is_connected),
             failed: list_keys(&connections, Connection::has_failed),
         });
