@@ -49,8 +49,8 @@ After a push, GitHub shows a `Folium / <service>` check on that commit, not on
 the pull request once it's merged:
 `gh api repos/<owner>/<repo>/commits/<sha>/check-runs`. When it fails, its
 `output.summary` has the `folium logs` command to run. No check can mean that
-the GitHub account that deployed the service can't write to the repo, or that
-the GitHub App's owner hasn't approved checks: use `folium list` then.
+the GitHub account that deployed the service can't write to the repo: use
+`folium list` then.
 
 For a private repo, `folium repos add` prints a page where the user picks which
 repos Folium can see.

@@ -47,7 +47,6 @@ Each deploy shows up on its commit as a check named `Folium / <service>`: in pro
 Anyone who can see the repo can see its checks, so they never contain logs, variables, server names or your app's address. Only simple reasons are shown, like `Build exited with code 1`.
 
 - The person who last deployed the service needs write access to the repo. Otherwise no check is posted.
-- If you added Folium to GitHub before it had checks, approve its new **Checks** permission in your GitHub settings, under **Applications**. Deploys work without it.
 - Don't make it a required check: it runs on the branch Folium deploys, not on pull requests into it.
 
 ## Tracking another branch
