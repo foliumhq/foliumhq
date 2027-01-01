@@ -2,6 +2,7 @@ import type { Deployment, LogLine, Phase } from "@foliumhq/api/deployment";
 import type { Domain } from "@foliumhq/api/domain";
 import { FoliumRpc } from "@foliumhq/api/folium-rpc";
 import { NotFound } from "@foliumhq/api/not-found";
+import { pickFreeName } from "@foliumhq/api/pick-free-name";
 import type {
 	DatabaseEngine,
 	Project,
@@ -79,6 +80,12 @@ function getProjectName(start: ProjectStart) {
 			return start.name;
 	}
 }
+
+const getFreeName = ({ services }: Project, name: string) =>
+	pickFreeName(
+		name,
+		services.map((other) => other.name),
+	);
 
 function withProject(
 	state: DemoState,
@@ -274,7 +281,10 @@ function withRestoredServices(
 				...project.services,
 				...restored
 					.filter(({ projectId }) => projectId === project.id)
-					.map(({ service }) => service),
+					.map(({ service }) => ({
+						...service,
+						name: getFreeName(project, service.name),
+					})),
 			],
 		})),
 	};
@@ -501,6 +511,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							const slot = project.services.length + index;
 							return {
 								...service,
+								name: getFreeName(project, service.name),
 								importId: null,
 								position: { column: slot % 3, row: Math.floor(slot / 3) },
 								placement: { isAutomatic: true, serverIds: [] },
@@ -526,9 +537,8 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			repo: string,
 		) {
 			yield* Effect.sleep("1400 millis");
-			const { services } = yield* findProject(projectId);
-			const site = `${projectId}-site-${services.length}`;
-			const api = `${projectId}-api-${services.length}`;
+			const site = SecureRandom.uuidV4Unsafe();
+			const api = SecureRandom.uuidV4Unsafe();
 			yield* SubscriptionRef.update(state, (current) =>
 				withProject(current, projectId, (project) => ({
 					...project,
@@ -596,30 +606,26 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			return { importId: repo };
 		});
 
-		const addDatabase = Effect.fnUntraced(function* (
+		const addService = Effect.fnUntraced(function* (
 			projectId: string,
-			engine: DatabaseEngine,
+			service: Omit<NewService, "id">,
 		) {
-			const serviceId = `${projectId}-${engine}`;
-			yield* addServices(
-				projectId,
-				[
-					{
-						id: serviceId,
-						name: engine,
-						kind: "database",
-						source: {
-							_tag: "Database",
-							engine,
-							version: engine === "postgres" ? "17.2" : "7.4",
-						},
-						port: engine === "postgres" ? 5432 : 6379,
-					},
-				],
-				null,
-			);
+			const serviceId = SecureRandom.uuidV4Unsafe();
+			yield* addServices(projectId, [{ ...service, id: serviceId }], null);
 			return { serviceId };
 		});
+
+		const addDatabase = (projectId: string, engine: DatabaseEngine) =>
+			addService(projectId, {
+				name: engine,
+				kind: "database",
+				source: {
+					_tag: "Database",
+					engine,
+					version: engine === "postgres" ? "17.2" : "7.4",
+				},
+				port: engine === "postgres" ? 5432 : 6379,
+			});
 
 		const connectServer = Effect.fnUntraced(function* (serverId: string) {
 			for (const status of ["connecting", "online"] as const) {
@@ -773,19 +779,12 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			DeployRepo: ({ projectId, repo }) => deployRepo(projectId, repo),
 			AddDatabase: ({ projectId, engine }) => addDatabase(projectId, engine),
 			AddImage: ({ projectId, image }) =>
-				addServices(
-					projectId,
-					[
-						{
-							id: `${projectId}-${image}`,
-							name: image,
-							kind: "worker",
-							source: { _tag: "Image", image },
-							port: null,
-						},
-					],
-					null,
-				).pipe(Effect.as({ serviceId: `${projectId}-${image}` })),
+				addService(projectId, {
+					name: image,
+					kind: "worker",
+					source: { _tag: "Image", image },
+					port: null,
+				}),
 			SetPlacement: Effect.fnUntraced(function* ({ serviceId, placement }) {
 				yield* findService(serviceId);
 				yield* SubscriptionRef.update(state, (current) =>

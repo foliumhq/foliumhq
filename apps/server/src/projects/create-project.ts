@@ -1,10 +1,10 @@
 import { parseRepo } from "@foliumhq/api/parse-repo";
+import { pickFreeName } from "@foliumhq/api/pick-free-name";
 import type { ProjectStart } from "@foliumhq/api/project";
 import { Writer } from "@foliumhq/live/live";
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { projects } from "../db/project-tables";
-import { pickFreeName } from "../pick-free-name";
 import { addDatabase } from "./add-database";
 import { deployRepo } from "./deploy-repo";
 import { checkMember } from "./find-owned";

@@ -1,8 +1,8 @@
+import { pickFreeName } from "@foliumhq/api/pick-free-name";
 import { Reader } from "@foliumhq/live/live";
 import { and, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { services } from "../db/project-tables";
-import { pickFreeName } from "../pick-free-name";
 
 export const getFreeName = Effect.fn("getFreeName")(function* (
 	projectId: string,
