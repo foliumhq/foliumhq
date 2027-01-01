@@ -95,6 +95,10 @@ TCP or UDP gets a public address with `folium ports open <service> <port>`. It
 puts the app on the internet, so only open one when the user asks. Databases
 can't have one.
 
+Apps from a repo may also get a free address. `folium domains remove` takes it
+off for good: the app stays without it on later deploys, and nobody can use that
+address again.
+
 ## Delete and restore
 
 `folium delete` and `folium servers delete` can be undone for 7 days with
