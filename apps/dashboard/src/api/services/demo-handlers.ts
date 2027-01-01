@@ -1,3 +1,4 @@
+import type { DatabaseUser } from "@foliumhq/api/database";
 import type { Deployment, LogLine, Phase } from "@foliumhq/api/deployment";
 import type { Domain } from "@foliumhq/api/domain";
 import { FoliumRpc } from "@foliumhq/api/folium-rpc";
@@ -20,6 +21,7 @@ import {
 	SubscriptionRef,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
+import { makeDemoDatabases } from "./demo-databases";
 import { demoDeployments, phaseLogs } from "./demo-deployments";
 import {
 	type DemoOrganizations,
@@ -43,6 +45,8 @@ export type DemoState = DemoOrganizations & {
 	pastDeployments: ReadonlyArray<Deployment>;
 	logs: ReadonlyMap<string, ReadonlyArray<LogLine>>;
 	variables: ReadonlyMap<string, string>;
+	databaseUsers: ReadonlyMap<string, ReadonlyArray<DatabaseUser>>;
+	extensions: ReadonlyMap<string, ReadonlyArray<string>>;
 	deploymentCount: number;
 };
 
@@ -661,6 +665,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 
 		return FoliumRpc.of({
 			...makeDemoOrganizations(state),
+			...makeDemoDatabases(state),
 			Session: () =>
 				watch(({ projects, organizations, members }) => ({
 					user: demoUser,

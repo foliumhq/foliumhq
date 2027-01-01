@@ -1,5 +1,11 @@
 import type { DatabaseEngine } from "@foliumhq/api/project";
 
+export const getPostgresUrl = (
+	address: string,
+	password: string,
+	user = "postgres",
+) => `postgresql://${user}:${password}@${address}/postgres?sslmode=disable`;
+
 type Database = {
 	readonly version: string;
 	readonly port: number;
@@ -20,7 +26,7 @@ export const databases: Record<DatabaseEngine, Database> = {
 		passwordVariable: "POSTGRES_PASSWORD",
 		urlVariable: "DATABASE_URL",
 		getValues: (address, password) => ({
-			DATABASE_URL: `postgresql://postgres:${password}@${address}/postgres?sslmode=disable`,
+			DATABASE_URL: getPostgresUrl(address, password),
 			USER: "postgres",
 			PASSWORD: password,
 			DATABASE: "postgres",

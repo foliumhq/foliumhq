@@ -6,6 +6,7 @@ mod link;
 mod mesh;
 mod protocol;
 mod proxy;
+mod queries;
 mod register;
 
 use std::{env, error::Error, sync::Arc, time::Duration};

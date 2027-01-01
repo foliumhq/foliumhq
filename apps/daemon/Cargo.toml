@@ -17,6 +17,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tokio = { version = "1", features = ["rt", "net", "time", "macros", "sync"] }
+tokio-postgres = "0.7"
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 typify = "0.11"
 ureq = { version = "3", features = ["json"] }

@@ -109,7 +109,7 @@ const saveAddress = Effect.fn("saveAddress")(function* (
 
 export const handleReport = Effect.fn("handleReport")(function* (
 	serverId: string,
-	report: Exclude<Report, { _tag: "AppLogs" }>,
+	report: Exclude<Report, { _tag: "AppLogs" | "QueryDone" | "QueryFailed" }>,
 ) {
 	const db = yield* Writer;
 	const [active] = yield* db

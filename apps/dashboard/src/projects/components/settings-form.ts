@@ -109,22 +109,23 @@ const SettingsFormNoDeps = Html.component({
 			.class("drawer-pane")
 			.on("submit", SettingsFormMessage.SubmittedSettings())
 			.children(
-				internalAddress !== null && [
-					h.p.class("drawer-pane-label").children("Internal address"),
-					Button(h, {
-						variant: "ghost",
-						size: "none",
-						class: "internal-address",
-						onPress: SettingsFormMessage.ClickedCopy({
-							address: internalAddress,
-						}),
-					})
-						.attr("aria-label", `Copy ${internalAddress}`)
-						.children(
-							internalAddress,
-							Icon(h, { icon: isCopied ? Check : Copy }),
-						),
-				],
+				internalAddress !== null &&
+					source._tag !== "Database" && [
+						h.p.class("drawer-pane-label").children("Internal address"),
+						Button(h, {
+							variant: "ghost",
+							size: "none",
+							class: "internal-address",
+							onPress: SettingsFormMessage.ClickedCopy({
+								address: internalAddress,
+							}),
+						})
+							.attr("aria-label", `Copy ${internalAddress}`)
+							.children(
+								internalAddress,
+								Icon(h, { icon: isCopied ? Check : Copy }),
+							),
+					],
 				source._tag === "Repo" &&
 					h.label.children(
 						"Branch",

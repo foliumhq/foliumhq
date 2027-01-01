@@ -512,6 +512,7 @@ const ProjectCanvasNoDeps = Html.component({
 						ServiceDrawer(h, {
 							key: "drawer",
 							props: {
+								projectId: project.id,
 								services: project.services,
 								selectedServiceId: model.selectedServiceId,
 								isPreview,

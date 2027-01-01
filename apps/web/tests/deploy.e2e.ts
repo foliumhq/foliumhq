@@ -191,3 +191,36 @@ test("a typed reference to another service is completed", async ({
 	await screen.getByRole("button", "Save and redeploy").tap();
 	await expect(screen.getByRole("button", "REDIS_URL")).toBeVisible();
 });
+
+test("someone queries a database, opens it in full and gives it a user", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^postgres Live/).tap();
+	await screen.getByRole("tab", "Query").tap();
+	const editor = screen.getByRole("textbox", "Query");
+	const results = screen.getByRole("region", "Results");
+	await editor.fill("select email from orders limit 3");
+	await screen.getByRole("button", "Run").tap();
+	await expect(results).toContainText("ana@example.com");
+
+	await screen.getByRole("link", "Open full page").tap();
+	await expect(editor).toContainText("select email from orders limit 3");
+	await screen.getByRole("button", "products").tap();
+	await expect(results).toContainText("Enamel mug");
+	await expect(editor).toContainText("select * from products limit 100");
+
+	await screen.getByRole("button", "Extensions").tap();
+	await screen.getByRole("button", "Install citext").tap();
+	await expect(screen.getByRole("button", "Remove citext")).toBeVisible();
+
+	await screen.getByRole("button", "Users").tap();
+	await screen.getByRole("textbox", "Name").fill("reports");
+	await screen.getByRole("button", "Add user").tap();
+	await expect(
+		screen.getByRole("button", /^Copy postgresql:\/\/reports/),
+	).toBeVisible();
+	await screen.getByRole("button", "Remove").tap();
+	await expect(screen.getByRole("button", "Add user")).toBeVisible();
+});

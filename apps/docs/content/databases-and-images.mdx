@@ -63,6 +63,43 @@ folium connect api postgres
 
 Folium injects the connection URL with its generated password. See [Service references](/variables#service-references).
 
+### Query a database
+
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Open the database's **Query** tab, type SQL or a Redis command, and press **Run** (`Ctrl` or `⌘` + `Enter`). The button next to **Redeploy** opens it on a full page, where Postgres also lists its tables.
+
+</Tab>
+<Tab value="CLI">
+
+```bash
+folium query postgres
+folium query postgres "select count(*) from users"
+folium query redis "get session:42"
+folium query postgres < report.sql
+```
+
+</Tab>
+</Tabs>
+
+Queries run on your server, next to the database, so nothing is opened to the internet. The query and its results pass through Folium, which doesn't store them.
+
+- **It can change data**: queries run as the database's admin, for anyone in your [organization](/organizations#roles).
+- **Limits**: 1,000 rows, 4 MB and 30 seconds per query.
+- **Transactions**: run `begin` and `commit` together. One left open is undone.
+
+### Users and extensions
+
+Postgres has two more tabs:
+
+- **Users**: add a login that can only read, or read and write, but never change tables. Its URL works inside the project and is shown once.
+- **Extensions**: install or remove the ones that come with Postgres, like `pg_trgm` or `citext`.
+
+<Callout>
+	Says the server needs an update? Run its [install command](/servers) again.
+</Callout>
+
 ## Docker images
 
 Deploy any public Docker image from the CLI:

@@ -75,6 +75,10 @@ the project, like `API_URL=${{api.PRIVATE_URL}}`. `folium env references` lists
 them. Quote them with single quotes in a shell. `env pull` keeps references as
 written, so the file has no database password.
 
+`folium query <database> "<query>"` runs SQL on Postgres or commands on Redis. It
+runs as the database's admin and can't be undone: ask the user before you change
+or delete data. It returns up to 1,000 rows, so add a `limit`.
+
 Services in a project reach each other at `<service>.folium.internal`, or just
 `<service>`. `internalAddress` in `folium list --json` has the port too. It's null
 until the service is live, or if it has no port. It doesn't work during a build: run

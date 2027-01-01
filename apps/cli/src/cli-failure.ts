@@ -7,6 +7,7 @@ export class CliFailure extends Schema.TaggedError<
 	code: Schema.Literals([
 		"bad_usage",
 		"not_logged_in",
+		"query_failed",
 		"login_failed",
 		"unreachable",
 		"not_found",

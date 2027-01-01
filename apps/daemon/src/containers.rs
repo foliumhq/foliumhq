@@ -553,7 +553,10 @@ fn get_internal_port(workload: &Workload, container: &ContainerInspectResponse) 
     get_port(workload, container).filter(|_| is_named)
 }
 
-fn get_address(workload: &Workload, container: &ContainerInspectResponse) -> Option<SocketAddr> {
+pub fn get_address(
+    workload: &Workload,
+    container: &ContainerInspectResponse,
+) -> Option<SocketAddr> {
     let port = get_port(workload, container)?;
     let ip = get_endpoint(workload, container)?.ip_address.as_ref()?;
     format!("{ip}:{port}").parse().ok()
