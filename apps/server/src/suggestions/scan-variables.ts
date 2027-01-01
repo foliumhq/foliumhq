@@ -38,7 +38,7 @@ export const ScanVariablesLive = scanVariables.toLayer({
 			.readFiles({ repo: source.repo, repoId, userId, sha }, isWorthReading)
 			.pipe(
 				Stream.take(MAX_FILES),
-				Stream.map(({ path, text }) => scanText(path, text)),
+				Stream.map(({ path, text }) => scanText(path, text, source.directory)),
 				Stream.runCollect,
 				Effect.timeout("2 minutes"),
 			);

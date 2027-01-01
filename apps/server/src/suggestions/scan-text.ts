@@ -23,7 +23,7 @@ const IGNORED_FILE =
 const SIDE_FOLDER =
 	/(^|\/)(tests?|__\w+__|specs?|e2e|playwright|cypress|fixtures?|testdata|test-?utils|\w*tests|examples?\w*|scripts?|tools|bench\w*|docs?)\//i;
 const SIDE_FILE =
-	/[._-](test|spec|stories|config)\.\w+$|(^|\/)(test_\w+|conftest)\.py$|\.(mdx?|rst|adoc|txt|html?)$/i;
+	/[._-](test|spec|stories)\.\w+$|(playwright|cypress|vitest|jest)[\w.]*\.config\.\w+$|(^|\/)(test_\w+|conftest)\.py$|\.(mdx?|rst|adoc|txt|html?)$/i;
 const EXAMPLE_FILE =
 	/(^|\/)[\w.-]*env[\w-]*\.(example|sample|template|dist)[\w.-]*$|(^|\/)[\w-]*\.?(example|sample|template)\.env$|(^|\/)\.env(\.\w+)?$/i;
 
@@ -68,13 +68,20 @@ const scanExample = (path: string, lines: ReadonlyArray<string>): Scan => ({
 	prefixes: [],
 });
 
-export const scanText = (path: string, text: string): Scan => {
+export const scanText = (
+	path: string,
+	text: string,
+	directory: string,
+): Scan => {
 	const lines = text
 		.split("\n")
 		.map((content) => (content.length > 1_000 ? "" : content));
 	if (EXAMPLE_FILE.test(path)) return scanExample(path, lines);
 
-	const isCode = !SIDE_FOLDER.test(path) && !SIDE_FILE.test(path);
+	const ownPath = path.startsWith(`${directory}/`)
+		? path.slice(directory.length + 1)
+		: path;
+	const isCode = !SIDE_FOLDER.test(ownPath) && !SIDE_FILE.test(path);
 	const readsEnv = isCode && READS_ENV.test(text);
 	const hasSettings = isCode && text.includes("BaseSettings");
 	const reads: Array<Mention> = [];

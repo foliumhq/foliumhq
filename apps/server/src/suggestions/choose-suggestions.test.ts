@@ -4,7 +4,9 @@ import { scanText } from "./scan-text";
 
 const suggest = (files: Record<string, string>, directory = "") =>
 	chooseSuggestions(
-		Object.entries(files).map(([path, text]) => scanText(path, text)),
+		Object.entries(files).map(([path, text]) =>
+			scanText(path, text, directory),
+		),
 		directory,
 	).map(({ name }) => name);
 
@@ -64,4 +66,13 @@ test("an app's own example file comes first, and tests and other apps' files don
 		"PROXY_URL",
 		"DATABASE_URL",
 	]);
+});
+
+test("a service in a folder like docs or tools still counts as code", () => {
+	const files = {
+		"tools/api/src/config/database.config.ts": "process.env.DATABASE_HOST",
+		"tools/api/scripts/seed.ts": "process.env.SEED_COUNT",
+	};
+	expect(suggest(files, "tools/api")).toEqual(["DATABASE_HOST"]);
+	expect(suggest(files)).toEqual([]);
 });
