@@ -287,7 +287,7 @@ export const HomePage = Html.component({
 						AccordionItem(h, {
 							title: "How is it different from Coolify or Dokploy?",
 							children: [
-								"Folium needs no open ports, but it doesn’t back up databases yet. See how it compares with ",
+								"Hosted Folium needs no open ports, but it doesn’t back up databases yet. See how it compares with ",
 								h.a
 									.attr("href", "https://docs.foliumhq.com/coolify-alternative")
 									.children("Coolify"),
