@@ -265,7 +265,7 @@ export const HomePage = Html.component({
 						AccordionItem(h, {
 							title: "Do I need a public IP or open ports?",
 							children: [
-								"No. Your server connects out to Folium, so ",
+								"Not on hosted Folium. Your server connects out to it, so ",
 								h.a
 									.attr("href", "https://docs.foliumhq.com/home-server")
 									.children("a server at home"),
@@ -281,7 +281,7 @@ export const HomePage = Html.component({
 						AccordionItem(h, {
 							title: "What happens during a deploy?",
 							children: [
-								"The new version starts next to the old one, and gets traffic once it passes its health check. If it fails, the old version stays live.",
+								"The new version of your app starts next to the old one, and gets traffic once it passes its health check. If it fails, the old version stays live.",
 							],
 						}),
 						AccordionItem(h, {

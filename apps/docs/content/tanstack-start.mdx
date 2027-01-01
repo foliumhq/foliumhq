@@ -14,15 +14,18 @@ npx @tanstack/cli create my-app
 
 ## Deploy the app
 
-Push it to GitHub, then run this inside the repo:
+Push it to GitHub, then let Folium read the repo, so later pushes deploy by themselves:
 
 ```bash
 folium login
 folium repos add
-folium deploy
 ```
 
-`folium repos add` lets Folium read the repo, so later pushes deploy by themselves.
+Open the page it prints and pick the repo. Then run this inside the repo:
+
+```bash
+folium deploy
+```
 
 Folium runs your `build` script and starts the result. Which command starts it depends on your `package.json`:
 
