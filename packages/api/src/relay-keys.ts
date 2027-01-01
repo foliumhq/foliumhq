@@ -1,21 +1,13 @@
 import { Effect, Layer, Redacted } from "effect";
-import { Mac, SecureRandom, Signature } from "effect/crypto";
-import type { PortProtocol } from "./public-port";
-
-type Claims = {
-	readonly serverId: string;
-	readonly names: ReadonlyArray<{
-		readonly name: string;
-		readonly since: number;
-	}>;
-};
+import { Aead, Mac, SecureRandom, Signature } from "effect/crypto";
 
 const PUBLIC_KEY_PREFIX = "302a300506032b6570032100";
 
 const Crypto = Layer.mergeAll(
+	Aead.layerWebCrypto,
 	Mac.layerWebCrypto,
 	Signature.layerWebCrypto,
-).pipe(Layer.provide(SecureRandom.layerWebCrypto));
+).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto));
 
 const sign = Effect.fnUntraced(function* (
 	secret: Redacted.Redacted,
@@ -27,14 +19,25 @@ const sign = Effect.fnUntraced(function* (
 	return Buffer.from(yield* mac.sign(key, Buffer.from(text)));
 });
 
-export const getPortName = (protocol: PortProtocol, publicPort: number) =>
-	`${protocol}:${publicPort}`;
+export const signText = Effect.fn("signText")(
+	function* (secret: Redacted.Redacted, text: string) {
+		const signature = yield* sign(secret, text);
+		return signature.toString("hex");
+	},
+	Effect.provide(Crypto),
+	Effect.orDie,
+);
 
-export const signClaims = Effect.fn("signClaims")(
-	function* (secret: Redacted.Redacted, claims: Claims) {
-		const text = JSON.stringify(claims);
-		const signed = yield* sign(secret, text);
-		return `${signed.toString("hex")}.${text}`;
+export const sealRoutes = Effect.fn("sealRoutes")(
+	function* (secret: Redacted.Redacted, challenge: string, routes: string) {
+		const aead = yield* Aead.Aead;
+		const key = yield* Aead.key(Aead.aes256Gcm, yield* sign(secret, "routes"));
+		const nonce = SecureRandom.randomBytesUnsafe(12);
+		const sealed = yield* aead.encrypt(key, Buffer.from(routes), {
+			nonce,
+			aad: Buffer.from(challenge),
+		});
+		return Buffer.concat([nonce, sealed]);
 	},
 	Effect.provide(Crypto),
 	Effect.orDie,

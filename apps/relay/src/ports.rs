@@ -1,9 +1,14 @@
-use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    net::SocketAddr,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use tokio::{
-    io::{copy_bidirectional, split},
+    io::{DuplexStream, copy_bidirectional, split},
     net::{TcpListener, UdpSocket},
     sync::mpsc::{self, Receiver, Sender},
     time::{sleep, timeout},
@@ -15,6 +20,7 @@ use tokio_util::{
 
 use crate::{
     Failure, Relay, Result,
+    patient::Patient,
     sockets::{accept, listen, listen_udp},
     tunnel::Tunnel,
 };
@@ -23,28 +29,39 @@ const LONGEST_SILENCE: Duration = Duration::from_secs(60);
 const PACKETS_AHEAD: usize = 64;
 const LARGEST_PACKET: usize = 65_535;
 const VISITORS_PER_PORT: usize = 4096;
+const SHORTEST_SILENCE: Duration = Duration::from_secs(1);
+
+struct Visitor {
+    packets: Sender<Bytes>,
+    seen_at: Instant,
+}
 
 fn find_tunnel(relay: &Relay, name: &str) -> Option<Arc<Tunnel>> {
-    let tunnel = relay.registry.get(name)?;
-    relay.traffic.has_left(&tunnel.server_id).then_some(tunnel)
+    let tunnel = relay.routes.get(name)?;
+    let is_open = relay.traffic.has_left(&tunnel.server_id) && !relay.memory.is_full();
+    is_open.then_some(tunnel)
 }
 
 async fn serve_tcp(relay: Arc<Relay>, port: u16, listener: TcpListener) {
     loop {
-        let (mut visitor, _) = accept(&listener).await;
+        let (visitor, address) = accept(&listener).await;
         let Some(tunnel) = find_tunnel(&relay, &format!("tcp:{port}")) else {
             continue;
         };
-        let mut app = tunnel.open(format!("/ports/tcp/{port}"));
-        relay
-            .visits
-            .spawn(async move { copy_bidirectional(&mut visitor, &mut app).await });
+        let Some(guest) = relay.requests.enter(address.ip()) else {
+            continue;
+        };
+        let mut app = tunnel.open(&relay, format!("/ports/tcp/{port}"));
+        let mut visitor = Patient::new(relay.clone(), visitor);
+        relay.visits.spawn(async move {
+            let _guest = guest;
+            copy_bidirectional(&mut visitor, &mut app).await
+        });
     }
 }
 
 async fn exchange_packets(
-    tunnel: Arc<Tunnel>,
-    port: u16,
+    app: DuplexStream,
     socket: Arc<UdpSocket>,
     visitor: SocketAddr,
     mut packets: Receiver<Bytes>,
@@ -52,7 +69,7 @@ async fn exchange_packets(
     let codec = LengthDelimitedCodec::builder()
         .length_field_type::<u16>()
         .new_codec();
-    let (reader, writer) = split(tunnel.open(format!("/ports/udp/{port}")));
+    let (reader, writer) = split(app);
     let mut from_app = FramedRead::new(reader, codec.clone());
     let mut to_app = FramedWrite::new(writer, codec);
     loop {
@@ -70,9 +87,24 @@ async fn exchange_packets(
     }
 }
 
+fn make_room(visitors: &mut HashMap<SocketAddr, Visitor>) -> bool {
+    if visitors.len() < VISITORS_PER_PORT {
+        return true;
+    }
+    visitors.retain(|_, known| !known.packets.is_closed());
+    let quietest = visitors.iter().min_by_key(|(_, known)| known.seen_at);
+    let quietest = quietest.map(|(visitor, known)| (*visitor, known.seen_at.elapsed()));
+    match quietest {
+        Some((visitor, silence)) if visitors.len() >= VISITORS_PER_PORT => {
+            silence > SHORTEST_SILENCE && visitors.remove(&visitor).is_some()
+        }
+        _ => true,
+    }
+}
+
 async fn serve_udp(relay: Arc<Relay>, port: u16, socket: UdpSocket) {
     let socket = Arc::new(socket);
-    let mut visitors: HashMap<SocketAddr, Sender<Bytes>> = HashMap::new();
+    let mut visitors: HashMap<SocketAddr, Visitor> = HashMap::new();
     let mut buffer = vec![0; LARGEST_PACKET];
     loop {
         let Ok((length, visitor)) = socket.recv_from(&mut buffer).await else {
@@ -80,25 +112,38 @@ async fn serve_udp(relay: Arc<Relay>, port: u16, socket: UdpSocket) {
         };
         let is_open = visitors
             .get(&visitor)
-            .is_some_and(|packets| !packets.is_closed());
+            .is_some_and(|known| !known.packets.is_closed());
         if !is_open {
-            visitors.retain(|_, packets| !packets.is_closed());
-            let tunnel = find_tunnel(&relay, &format!("udp:{port}"));
-            let Some(tunnel) = tunnel.filter(|_| visitors.len() < VISITORS_PER_PORT) else {
+            let Some(tunnel) = find_tunnel(&relay, &format!("udp:{port}")) else {
                 continue;
             };
+            let Some(guest) = relay.requests.enter(visitor.ip()) else {
+                continue;
+            };
+            if !make_room(&mut visitors) {
+                continue;
+            }
             let (sender, packets) = mpsc::channel(PACKETS_AHEAD);
-            tokio::spawn(exchange_packets(
-                tunnel,
-                port,
-                socket.clone(),
+            let app = tunnel.open(&relay, format!("/ports/udp/{port}"));
+            let exchanging = exchange_packets(app, socket.clone(), visitor, packets);
+            tokio::spawn(async move {
+                let _guest = guest;
+                exchanging.await
+            });
+            let seen_at = Instant::now();
+            visitors.insert(
                 visitor,
-                packets,
-            ));
-            visitors.insert(visitor, sender);
+                Visitor {
+                    packets: sender,
+                    seen_at,
+                },
+            );
         }
-        if let Some(packets) = visitors.get(&visitor) {
-            let _ = packets.try_send(Bytes::copy_from_slice(&buffer[..length]));
+        if let Some(known) = visitors.get_mut(&visitor) {
+            known.seen_at = Instant::now();
+            let _ = known
+                .packets
+                .try_send(Bytes::copy_from_slice(&buffer[..length]));
         }
     }
 }
@@ -116,12 +161,11 @@ fn open(relay: &Arc<Relay>, name: &str) -> Result<AbortOnDropHandle<()>> {
 }
 
 pub async fn keep_open(relay: Arc<Relay>) {
-    let mut changes = relay.registry.watch();
+    let mut changes = relay.routes.watch();
     let mut opened = HashMap::new();
     while !relay.draining.is_cancelled() {
         changes.mark_unchanged();
-        let mut wanted = relay.registry.list_connected();
-        wanted.retain(|name| name.contains(':'));
+        let wanted = relay.routes.list_ports();
         opened.retain(|name, _| wanted.contains(name));
         for name in wanted {
             if opened.contains_key(&name) {

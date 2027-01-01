@@ -52,11 +52,11 @@ pub struct Served {
     certificates: PathBuf,
 }
 
-fn find_claims(desired: &ProtocolDesired) -> Option<(String, Vec<String>)> {
+fn identify(desired: &ProtocolDesired) -> Option<(String, Vec<String>)> {
     let relay = desired.relay.as_ref()?;
     let live = desired.workloads.iter().filter(|workload| workload.is_live);
     let live = live.map(|workload| workload.deployment_id.clone());
-    Some((relay.claims.clone(), live.collect()))
+    Some((relay.token.clone(), live.collect()))
 }
 
 fn to_body(content: impl Into<Bytes>) -> Body {
@@ -125,7 +125,7 @@ impl Served {
         let path = request.uri().path().to_string();
         let parts: Vec<&str> = path.split('/').skip(1).collect();
         let answered = match (request.method(), parts.as_slice()) {
-            (&Method::GET, ["claims"]) => Ok(self.send_claims()),
+            (&Method::GET, ["identity"]) => Ok(self.send_identity()),
             (&Method::POST, ["leave"]) => {
                 leaving.cancel();
                 Ok(Response::new(to_body("")))
@@ -145,14 +145,14 @@ impl Served {
         }))
     }
 
-    fn send_claims(&self) -> Response<Body> {
+    fn send_identity(&self) -> Response<Body> {
         let start = (self.desired.clone(), None);
         let lines = stream::unfold(start, |(mut desired, sent)| async move {
             loop {
-                let latest = desired.borrow_and_update().as_ref().and_then(find_claims);
+                let latest = desired.borrow_and_update().as_ref().and_then(identify);
                 if latest.is_some() && latest != sent {
-                    let claims = latest.as_ref().map(|(claims, _)| format!("{claims}\n"));
-                    let line = Frame::data(claims.unwrap_or_default().into());
+                    let token = latest.as_ref().map(|(token, _)| format!("{token}\n"));
+                    let line = Frame::data(token.unwrap_or_default().into());
                     return Some((Ok(line), (desired, latest)));
                 }
                 desired.changed().await.ok()?;

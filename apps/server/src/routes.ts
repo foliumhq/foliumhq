@@ -44,6 +44,7 @@ import { DirectDomains } from "./domains/direct-domains";
 import { DomainChecks } from "./domains/domain-checks";
 import { DomainsLive } from "./domains/domains-live";
 import { MovedDeployments } from "./domains/retire-moved";
+import { RelayRoutes } from "./domains/send-routes";
 import { GitHubApp } from "./github/github-app";
 import { GitHubClient } from "./github/github-client";
 import { GitHubHttp } from "./github/github-http";
@@ -114,6 +115,7 @@ export const Routes = Layer.mergeAll(
 	StuckDeployments,
 	DomainChecks,
 	DirectDomains,
+	RelayRoutes,
 	PurgeDeleted,
 	PreviewHttp,
 	Previews,

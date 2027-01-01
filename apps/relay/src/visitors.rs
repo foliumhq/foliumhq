@@ -2,15 +2,15 @@ use std::{io::Cursor, net::SocketAddr, sync::Arc, time::Duration};
 
 use rustls::server::Acceptor;
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWrite, join},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, join, split},
     net::{TcpListener, TcpStream},
     time::timeout,
 };
 use tokio_rustls::TlsAcceptor;
 
 use crate::{
-    Relay, Result, requests, sockets::accept_until, streams::AnyStream, tls::TUNNEL_PROTOCOL,
-    tunnel,
+    Relay, Result, patient::Patient, requests, sockets::accept_until, streams::AnyStream,
+    tls::TUNNEL_PROTOCOL, tunnel,
 };
 
 const HANDSHAKE_TIME: Duration = Duration::from_secs(10);
@@ -64,22 +64,28 @@ async fn welcome_visitor(
     visitor: SocketAddr,
     domain: String,
 ) -> Result<()> {
-    let tunnel = relay.registry.find(&domain).await;
-    if !relay.registry.is_claimed(&domain) {
-        return Err("No server claims that domain".into());
+    let tunnel = relay.routes.find(&domain).await;
+    if !relay.routes.has(&domain) {
+        return Err("No server serves that domain".into());
     }
     relay.certificates.prepare(&domain, tunnel).await?;
+    let stream = Patient::new(relay.clone(), stream);
     let stream = accept_tls(&relay.visitor_tls, replay(hello, stream)).await?;
     requests::serve(relay, stream, domain, visitor.ip()).await;
     Ok(())
 }
 
-fn replay(hello: Vec<u8>, stream: TcpStream) -> impl AsyncRead + AsyncWrite + Send + Unpin {
-    let (reader, writer) = stream.into_split();
+fn replay<S: AsyncRead + AsyncWrite + Send + Unpin + 'static>(
+    hello: Vec<u8>,
+    stream: S,
+) -> impl AsyncRead + AsyncWrite + Send + Unpin {
+    let (reader, writer) = split(stream);
     join(Cursor::new(hello).chain(reader), writer)
 }
 
 async fn welcome(relay: Arc<Relay>, mut stream: TcpStream, visitor: SocketAddr) -> Result<()> {
+    let guest = relay.connections.enter(visitor.ip());
+    let _guest = guest.ok_or("It has too many connections")?;
     let (hello, caller) = timeout(HANDSHAKE_TIME, read_hello(&mut stream)).await??;
     match caller {
         Caller::Tunnel => {

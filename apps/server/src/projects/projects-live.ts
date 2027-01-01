@@ -15,6 +15,7 @@ import { deleteServices } from "../deletion/delete-services";
 import { restoreService } from "../deletion/restore-service";
 import { placeDeployments } from "../deployments/place-deployments";
 import { redeployCurrent } from "../deployments/redeploy-current";
+import { holdAddresses } from "../domains/hold-addresses";
 import { addDatabase } from "./add-database";
 import { addService } from "./add-service";
 import { checkChange } from "./check-change";
@@ -83,6 +84,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.select({ serviceId: services.id })
 			.from(services)
 			.where(eq(services.projectId, projectId));
+		yield* holdAddresses(eq(projects.id, projectId));
 		yield* db.delete(projects).where(eq(projects.id, projectId));
 		yield* Effect.forEach(removed, removeCache.schedule, { discard: true });
 	}),

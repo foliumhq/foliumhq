@@ -40,14 +40,13 @@ fn get_month() -> String {
 }
 
 impl Traffic {
-    pub async fn load(monthly_gb: Option<f64>) -> Result<Self> {
-        fs::create_dir_all("data").await?;
+    pub async fn load(monthly_gb: Option<f64>) -> Self {
         let saved = fs::read(PATH).await.ok();
         let totals = saved.and_then(|totals| serde_json::from_slice(&totals).ok());
-        Ok(Self {
+        Self {
             totals: Mutex::new(totals.unwrap_or_default()),
             monthly_gb,
-        })
+        }
     }
 
     pub fn add(&self, server_id: &str, bytes: u64) {

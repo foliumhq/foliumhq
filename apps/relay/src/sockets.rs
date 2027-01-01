@@ -1,6 +1,6 @@
-use std::{net::SocketAddr, pin::pin, time::Duration};
+use std::{io, net::SocketAddr, pin::pin, time::Duration};
 
-use socket2::{Domain, Protocol, Socket, Type};
+use socket2::{Domain, Protocol, SockRef, Socket, TcpKeepalive, Type};
 use tokio::{
     net::{TcpListener, TcpStream, UdpSocket},
     time::sleep,
@@ -10,6 +10,8 @@ use tokio_util::sync::CancellationToken;
 use crate::Result;
 
 const BACKLOG: i32 = 4096;
+const MOST_UNSENT: u32 = 128 * 1024;
+const LONGEST_STALL: Duration = Duration::from_secs(60);
 pub const CLOSE_TIME: Duration = Duration::from_millis(50);
 
 fn bind(port: u16, kind: Type, protocol: Protocol) -> Result<Socket> {
@@ -51,11 +53,19 @@ pub async fn accept_until(
     }
 }
 
+fn prepare(stream: &TcpStream) -> io::Result<()> {
+    stream.set_nodelay(true)?;
+    let socket = SockRef::from(stream);
+    socket.set_tcp_notsent_lowat(MOST_UNSENT)?;
+    socket.set_tcp_user_timeout(Some(LONGEST_STALL))?;
+    socket.set_tcp_keepalive(&TcpKeepalive::new().with_time(LONGEST_STALL))
+}
+
 pub async fn accept(listener: &TcpListener) -> (TcpStream, SocketAddr) {
     loop {
         match listener.accept().await {
             Ok((stream, visitor)) => {
-                let _ = stream.set_nodelay(true);
+                let _ = prepare(&stream);
                 return (stream, visitor);
             }
             Err(error) => {

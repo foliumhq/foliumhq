@@ -255,8 +255,8 @@ const DomainsNoDeps = Html.component({
 											.class("dialog-text")
 											.children(
 												isPublicElsewhere
-													? "You can’t get this address back."
-													: `${serviceName} goes private, and you can’t get this address back.`,
+													? "For 30 days, only you can add this address back."
+													: `${serviceName} goes private. For 30 days, only you can add this address back.`,
 											),
 									],
 								}),

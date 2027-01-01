@@ -3,7 +3,9 @@ import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { removeCache } from "../builds/remove-cache";
 import { servers, volumeRemovals } from "../db/deploy-tables";
+import { removedAddresses } from "../db/domain-tables";
 import { services } from "../db/project-tables";
+import { holdAddresses } from "../domains/hold-addresses";
 import { repeatEvery } from "../repeat-every";
 
 const findDue = Effect.fn("findDue")(function* () {
@@ -21,10 +23,9 @@ const findDue = Effect.fn("findDue")(function* () {
 
 const removeService = Effect.fn("removeService")(function* (id: string) {
 	const db = yield* Writer;
-	const removed = yield* db
-		.delete(services)
-		.where(and(eq(services.id, id), lte(services.purgeAt, sql`now()`)))
-		.returning();
+	const isDue = and(eq(services.id, id), lte(services.purgeAt, sql`now()`));
+	yield* holdAddresses(isDue);
+	const removed = yield* db.delete(services).where(isDue).returning();
 	for (const { id: serviceId, volumePath, serverIds } of removed) {
 		yield* removeCache.schedule({ serviceId });
 		if (volumePath === null) continue;
@@ -45,6 +46,13 @@ const removeServer = Effect.fn("removeServer")(function* (id: string) {
 		.where(and(eq(servers.id, id), lte(servers.purgeAt, sql`now()`)));
 });
 
+const releaseAddresses = Effect.fn("releaseAddresses")(function* () {
+	const db = yield* Writer;
+	yield* db
+		.delete(removedAddresses)
+		.where(lte(removedAddresses.releaseAt, sql`now()`));
+});
+
 const attempt = <A, E, R>(name: string, purge: Effect.Effect<A, E, R>) =>
 	purge.pipe(
 		Effect.tapCause((cause) =>
@@ -63,6 +71,7 @@ export const purgeDeleted = Effect.fn("purgeDeleted")(function* () {
 	for (const { id } of dueServers) {
 		yield* attempt(`server ${id}`, live.mutation(removeServer(id)));
 	}
+	yield* attempt("old addresses", live.mutation(releaseAddresses()));
 });
 
 export const PurgeDeleted = repeatEvery(

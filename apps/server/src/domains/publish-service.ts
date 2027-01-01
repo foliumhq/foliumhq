@@ -1,20 +1,32 @@
 import { Writer } from "@foliumhq/live/live";
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+	and,
+	eq,
+	getTableColumns,
+	inArray,
+	isNull,
+	ne,
+	or,
+	sql,
+} from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { RelayConfig, ServerConfig } from "../config";
 import { deployments } from "../db/deploy-tables";
 import { domains, removedAddresses } from "../db/domain-tables";
-import { services } from "../db/project-tables";
+import { projects, services } from "../db/project-tables";
+import { takeBackAddress } from "./hold-addresses";
 import { toSubdomain } from "./to-subdomain";
 
 const getFreeAddress = Effect.fn("getFreeAddress")(function* (
 	repo: string,
 	appsDomain: string,
+	organizationId: string,
 ) {
 	const db = yield* Writer;
 	const { subdomain, isReserved } = toSubdomain(repo);
 	const address = `${subdomain}.${appsDomain}`;
+	if (yield* takeBackAddress(address, organizationId)) return address;
 	const taken = yield* db
 		.select()
 		.from(domains)
@@ -37,8 +49,12 @@ const addFoliumAddress = Effect.fn("addFoliumAddress")(function* (
 	const relay = yield* RelayConfig.pipe(Effect.orDie);
 	if (Option.isNone(apps) || Option.isNone(relay)) return;
 	const [service] = yield* db
-		.select()
+		.select({
+			...getTableColumns(services),
+			organizationId: projects.organizationId,
+		})
 		.from(services)
+		.innerJoin(projects, eq(projects.id, services.projectId))
 		.where(eq(services.id, serviceId));
 	if (service?.source._tag !== "Repo") return;
 	const existing = yield* db
@@ -62,7 +78,11 @@ const addFoliumAddress = Effect.fn("addFoliumAddress")(function* (
 	const label = sharesRepo ? `${source.repo}-${name}` : source.repo;
 	yield* db.insert(domains).values({
 		serviceId,
-		name: yield* getFreeAddress(label, apps.value.domain),
+		name: yield* getFreeAddress(
+			label,
+			apps.value.domain,
+			service.organizationId,
+		),
 		isFolium: true,
 		isDirect: false,
 		status: "issuing",

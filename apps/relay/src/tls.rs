@@ -11,7 +11,7 @@ use rustls::{
 };
 use tokio_rustls::TlsAcceptor;
 
-use crate::{Result, claims::Secret};
+use crate::{Result, secret::Secret};
 
 pub const TUNNEL_PROTOCOL: &[u8] = b"folium-tunnel";
 const PRIVATE_KEY_PREFIX: &[u8] =
@@ -53,15 +53,14 @@ pub fn accept_visitors(certificates: Arc<dyn ResolvesServerCert>) -> Result<TlsA
 #[cfg(test)]
 mod tests {
     use super::get_identity;
-    use crate::claims::Secret;
+    use crate::secret::{Secret, to_hex};
 
     #[test]
     fn servers_expect_the_key_this_relay_has() {
         let key = get_identity(&Secret::new("test")).map(|(_, public_key)| public_key);
         let key = key.unwrap_or_default();
-        let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
         assert_eq!(
-            hex,
+            to_hex(&key),
             "302a300506032b6570032100b150395dc23c62e6cc00c9d289f61278e587673aaec291490ddbdb4f423c43ff"
         );
     }

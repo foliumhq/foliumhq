@@ -14,6 +14,7 @@ import { domains } from "../db/domain-tables";
 import { publicPorts } from "../db/port-tables";
 import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
+import { findRoutes } from "../domains/find-routes";
 import { PublicPortsLive } from "../ports/public-ports-live";
 import { readProjects } from "../projects/read-projects";
 import { findDesired } from "./find-desired";
@@ -137,15 +138,7 @@ test(
 			expect(yield* findPorts("old")).toEqual([]);
 			expect(yield* findPorts("new")).toEqual([29_999]);
 
-			const findSince = Effect.gen(function* () {
-				const desired = yield* live.read(findDesired("new"));
-				const claims = desired?.relay?.claims ?? "";
-				return Number(/"since":(\d+)/.exec(claims)?.[1]);
-			});
-			const deployedAt = yield* findSince;
-			yield* ana.client.ClosePort({ portId });
-			yield* ana.open;
-			expect(yield* findSince).toBeGreaterThan(deployedAt);
+			expect(yield* live.read(findRoutes())).toBe('{"tcp:29999":"new"}');
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

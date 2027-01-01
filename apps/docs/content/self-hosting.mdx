@@ -98,6 +98,8 @@ docker run -d --name folium-relay --restart unless-stopped --network host \
 
 Then start Folium with `RELAY_ADDRESS` set to that machine's IP and the same `RELAY_SECRET`, and run the install command again on each server.
 
+Folium tells the relay which server each domain and port goes to, over port `80`. The relay remembers it, so your apps stay up when Folium is down. Each relay works with one Folium.
+
 The relay gets certificates from Let's Encrypt and handles HTTPS, so whoever runs it can read the traffic. Certificates are stored on your servers, locked with `RELAY_SECRET`, so a new relay picks them up.
 
 Servers far apart? Run more relays with the same `RELAY_SECRET`, and list every IP in `RELAY_ADDRESS`, separated by commas. Every server connects to all of them, so a domain works through any relay, and Folium shows the IP of the one closest to its server.
