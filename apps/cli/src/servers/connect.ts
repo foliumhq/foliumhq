@@ -1,3 +1,4 @@
+import type { ServerLink } from "@foliumhq/api/server";
 import { Effect, Option, Stream } from "effect";
 import { Argument, Command } from "effect/cli";
 import { CliFailure } from "../cli-failure";
@@ -36,21 +37,19 @@ export const connectServers = Command.make(
 		const second = yield* findServer(servers, other);
 		yield* folium.ConnectServers({ serverId: first.id, otherId: second.id });
 
-		const settled = yield* folium.ServerLinks({ organizationId }).pipe(
+		const links = folium.ServerLinks({ organizationId });
+		const isPair = ({ serverIds }: ServerLink) =>
+			serverIds.includes(first.id) && serverIds.includes(second.id);
+		const connected = yield* links.pipe(
 			Stream.flattenIterable,
-			Stream.filter(
-				({ serverIds, status }) =>
-					serverIds.includes(first.id) &&
-					serverIds.includes(second.id) &&
-					status !== "connecting",
-			),
+			Stream.filter((link) => isPair(link) && link.status === "connected"),
 			Stream.runHead,
 			Effect.timeoutOption("2 minutes"),
 			Effect.map(Option.flatten),
 		);
 		const names = `${first.name} and ${second.name}`;
-		const link = Option.getOrUndefined(settled);
-		if (link?.status !== "connected") {
+		if (Option.isNone(connected)) {
+			const link = (yield* readNow(links)).find(isPair);
 			return yield* new CliFailure({
 				code: "not_connected",
 				message:

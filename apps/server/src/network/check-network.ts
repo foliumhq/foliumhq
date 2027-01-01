@@ -7,6 +7,7 @@ import type { NetworkCheck } from "../daemon/protocol";
 import { installTokens, networkChecks, servers } from "../db/deploy-tables";
 import { findRouter, type Router } from "./find-router";
 import { hasDiscovery } from "./has-discovery";
+import { keepKnown } from "./save-router";
 
 const problems: Partial<Record<Router, string>> = {
 	"changing-port":
@@ -35,6 +36,7 @@ const findOwner = Effect.fn("findOwner")(function* ({
 		.where(
 			and(
 				eq(servers.credentialHash, previousCredentialHash),
+				invited && eq(servers.organizationId, invited.organizationId),
 				or(isNull(servers.purgeAt), gt(servers.purgeAt, sql`now()`)),
 			),
 		);
@@ -89,10 +91,9 @@ export const checkNetwork = Effect.fn("checkNetwork")(function* (
 				answers,
 			});
 			if (serverId === null) return;
-			const known = router === "unknown" ? undefined : router;
 			yield* db
 				.update(servers)
-				.set({ vendor, router: known })
+				.set({ vendor, router: keepKnown(router) })
 				.where(eq(servers.id, serverId));
 		}),
 	);

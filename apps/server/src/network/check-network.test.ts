@@ -31,24 +31,31 @@ const Config = Layer.unwrap(
 
 const save = Effect.gen(function* () {
 	const db = yield* Writer;
-	yield* db.insert(organizations).values({
-		id: "ana",
-		name: "ana",
-		slug: "ana",
-		createdAt: sql`now()`,
-	});
+	yield* db.insert(organizations).values(
+		["ana", "ben"].map((id) => ({
+			id,
+			name: id,
+			slug: id,
+			createdAt: sql`now()`,
+		})),
+	);
 	yield* db.insert(installTokens).values({
 		tokenHash: hashToken("token"),
 		organizationId: "ana",
 		expiresAt: sql`now() + interval '1 day'`,
 	});
-	yield* db.insert(servers).values({
-		id: "home",
-		organizationId: "ana",
-		name: "home",
-		status: "online",
-		credentialHash: "home",
-	});
+	yield* db.insert(servers).values(
+		[
+			{ id: "home", organizationId: "ana" },
+			{ id: "office", organizationId: "ben" },
+		].map(({ id, organizationId }) => ({
+			id,
+			organizationId,
+			name: id,
+			status: "online" as const,
+			credentialHash: id,
+		})),
+	);
 });
 
 const changing = { a: "203.0.113.7:1024", b: "203.0.113.7:31877" };
@@ -77,6 +84,8 @@ test(
 			expect(yield* check(changing)).toBe(true);
 			expect(yield* countRefused).toBe(1);
 			expect(yield* check(changing, "home")).toBe(false);
+			expect(yield* check({ a: null, b: null }, "home")).toBe(false);
+			expect(yield* check(changing, "office")).toBe(true);
 			expect(yield* check({ a: null, b: null })).toBe(false);
 			expect(yield* check(stable)).toBe(false);
 			expect(yield* countRefused).toBe(0);
