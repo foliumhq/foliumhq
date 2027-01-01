@@ -6,7 +6,7 @@ import * as LiveHandlers from "@foliumhq/live/live-handlers";
 import { and, eq, getTableColumns, isNull } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { RelayConfig, ServerConfig } from "../config";
-import { domains } from "../db/domain-tables";
+import { domains, removedAddresses } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { findProjectServers, findService } from "../projects/find-owned";
 import { parseDomain } from "./parse-domain";
@@ -87,9 +87,7 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 		if (domain === undefined) return yield* notFound;
 		yield* findService(domain.serviceId).pipe(Effect.mapError(() => notFound));
 		if (domain.isFolium) {
-			return yield* new Unavailable({
-				message: "The free address stays with the app",
-			});
+			yield* db.insert(removedAddresses).values({ name: domain.name });
 		}
 		yield* db.delete(domains).where(eq(domains.id, id));
 	}),

@@ -11,6 +11,7 @@ import { Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ArrowUpRight, Check, Copy, Plus } from "lucide";
+import { ConfirmDialog } from "#components/confirm-dialog";
 import { CopyText } from "#components/copy-text";
 import { OpenUrl } from "#components/open-url";
 import { AddDomain } from "../commands/add-domain";
@@ -51,6 +52,8 @@ const DomainsMessage = UiSchema.TaggedEnum({
 	ClickedConnect: { domainId: Schema.String },
 	SucceededConnectDnsHost: { authorizeUrl: Schema.NullOr(Schema.String) },
 	ClickedRemove: { domainId: Schema.String },
+	ClickedRemoveAddress: { domainId: Schema.String },
+	RequestedCloseRemove: {},
 	ClickedCopy: { text: Schema.String },
 	CompletedCopy: { copied: Schema.NullOr(Schema.String) },
 });
@@ -60,6 +63,7 @@ const DomainsNoDeps = Html.component({
 	props: Schema.Struct({ service: Service }),
 	model: Schema.Struct({
 		selected: Schema.NullOr(Schema.String),
+		removing: Schema.NullOr(Schema.String),
 		name: Schema.String,
 		copied: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
@@ -69,6 +73,7 @@ const DomainsNoDeps = Html.component({
 	init: ({ props }) => ({
 		selected:
 			props.service.domains.find(({ status }) => status !== "live")?.id ?? null,
+		removing: null,
 		name: "",
 		copied: null,
 		error: null,
@@ -126,6 +131,9 @@ const DomainsNoDeps = Html.component({
 					}),
 				),
 			),
+		ClickedRemoveAddress: ($, { domainId }) =>
+			$.evolve({ removing: domainId, error: null }),
+		RequestedCloseRemove: ($) => $.evolve({ removing: null, error: null }),
 		ClickedCopy: ($, { text }) =>
 			$.run(
 				CopyText.make({ text }).pipe(
@@ -136,9 +144,17 @@ const DomainsNoDeps = Html.component({
 			),
 		CompletedCopy: ($, { copied }) => $.evolve({ copied }),
 	},
-	view: (h, { selected, name, copied, error }) => {
-		const { domains, isServing } = h.props.service;
+	view: (h, { selected, removing, name, copied, error }) => {
+		const {
+			name: serviceName,
+			domains,
+			publicPorts,
+			isServing,
+		} = h.props.service;
 		const domain = domains.find(({ id }) => id === selected);
+		const isPublicElsewhere =
+			publicPorts.length > 0 ||
+			domains.some(({ id, status }) => id !== selected && status === "live");
 		const alert =
 			error !== null &&
 			h.p.class("form-error").attr("role", "alert").children(error);
@@ -211,20 +227,42 @@ const DomainsNoDeps = Html.component({
 										StatusDot(h, { status: domainDots[domain.status] }),
 										domainStatuses[domain.status],
 									),
-								!domain.isFolium &&
-									Button(h, {
-										variant: "ghost",
-										size: "sm",
-										class: "ml-auto",
-										disabled: h.isRunning(RemoveDomain),
-										onPress: DomainsMessage.ClickedRemove({
-											domainId: domain.id,
-										}),
-									}).children("Remove"),
+								Button(h, {
+									variant: "ghost",
+									size: "sm",
+									class: "ml-auto",
+									disabled: h.isRunning(RemoveDomain),
+									onPress: domain.isFolium
+										? DomainsMessage.ClickedRemoveAddress({
+												domainId: domain.id,
+											})
+										: DomainsMessage.ClickedRemove({ domainId: domain.id }),
+								}).children("Remove"),
 							),
+							removing === domain.id &&
+								ConfirmDialog(h, {
+									key: "remove-address",
+									title: `Remove ${domain.name}?`,
+									action: "Remove",
+									error,
+									isRunning: h.isRunning(RemoveDomain),
+									onConfirm: DomainsMessage.ClickedRemove({
+										domainId: domain.id,
+									}),
+									onRequestClose: DomainsMessage.RequestedCloseRemove(),
+									children: [
+										h.p
+											.class("dialog-text")
+											.children(
+												isPublicElsewhere
+													? "You can’t get this address back."
+													: `${serviceName} goes private, and you can’t get this address back.`,
+											),
+									],
+								}),
 							domain.error !== null &&
 								h.p.class("form-error").children(domain.error),
-							alert,
+							removing !== domain.id && alert,
 							isServing &&
 								domain.status === "live" &&
 								ButtonLink(h, {

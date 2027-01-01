@@ -38,6 +38,10 @@ export const domains = snakeCase.table(
 	(table) => [index().on(table.serviceId), index().on(table.name)],
 );
 
+export const removedAddresses = snakeCase.table("removed_addresses", {
+	name: text().primaryKey(),
+});
+
 export const tunnels = snakeCase.table("tunnels", {
 	serverId: text()
 		.primaryKey()

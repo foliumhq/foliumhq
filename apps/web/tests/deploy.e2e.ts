@@ -22,6 +22,27 @@ test("a first deploy goes from a repo to a live site with its own domain", async
 	).toBeVisible({ timeout: 20_000 });
 });
 
+test("an app goes private when its free address is removed", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/app");
+	await screen.getByRole("button", /foliumhq\/foliumhq/).tap();
+	await screen.getByRole("button", /Vultr/).tap();
+	await expect(
+		screen.getByRole("button", /^site Live website\.folium\.run/),
+	).toBeVisible({ timeout: 30_000 });
+
+	await screen.getByRole("tab", "Domains").tap();
+	await screen.getByRole("button", /^website\.folium\.run/).tap();
+	await screen.getByRole("button", "Remove").tap();
+	await screen
+		.getByRole("dialog", "Remove website.folium.run?")
+		.getByRole("button", "Remove")
+		.tap();
+	await expect(screen.getByRole("button", /^site Live Private/)).toBeVisible();
+});
+
 test("a visitor opens the workspace, redeploys a service and goes back", async ({
 	app,
 	screen,
