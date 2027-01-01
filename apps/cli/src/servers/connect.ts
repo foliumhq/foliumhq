@@ -1,0 +1,73 @@
+import { Effect, Option, Stream } from "effect";
+import { Argument, Command } from "effect/cli";
+import { CliFailure } from "../cli-failure";
+import { Folium, readNow } from "../folium";
+import {
+	findOrganizationId,
+	organizationFlag,
+} from "../organizations/find-organization";
+import { Output } from "../output";
+import { projectFlag } from "../projects/open-project";
+import { findServer } from "./find-server";
+
+export const connectServers = Command.make(
+	"connect",
+	{
+		server: Argument.String("server").pipe(
+			Argument.withDescription("Server name or id"),
+		),
+		other: Argument.String("other").pipe(
+			Argument.withDescription("The server it should reach"),
+		),
+		project: projectFlag,
+		organization: organizationFlag,
+	},
+	Effect.fn("servers.connect")(function* ({
+		server,
+		other,
+		project,
+		organization,
+	}) {
+		const folium = yield* Folium;
+		const output = yield* Output;
+		const organizationId = yield* findOrganizationId(organization, project);
+		const servers = yield* readNow(folium.Servers({ organizationId }));
+		const first = yield* findServer(servers, server);
+		const second = yield* findServer(servers, other);
+		yield* folium.ConnectServers({ serverId: first.id, otherId: second.id });
+
+		const settled = yield* folium.ServerLinks({ organizationId }).pipe(
+			Stream.flattenIterable,
+			Stream.filter(
+				({ serverIds, status }) =>
+					serverIds.includes(first.id) &&
+					serverIds.includes(second.id) &&
+					status !== "connecting",
+			),
+			Stream.runHead,
+			Effect.timeoutOption("2 minutes"),
+			Effect.map(Option.flatten),
+		);
+		const names = `${first.name} and ${second.name}`;
+		const link = Option.getOrUndefined(settled);
+		if (link?.status !== "connected") {
+			return yield* new CliFailure({
+				code: "not_connected",
+				message:
+					link?.problem ??
+					`${names} can’t connect. Check that both are online and up to date`,
+				next: ["folium servers list"],
+			});
+		}
+		yield* output.print(
+			{ status: "connected", servers: [first.name, second.name] },
+			`${names} are connected`,
+		);
+	}),
+).pipe(
+	Command.withDescription(
+		"Connect two servers directly, before anything runs on both",
+	),
+	Command.withExamples([{ command: "folium servers connect tokyo-1 home" }]),
+	Command.provide(Folium.layer),
+);

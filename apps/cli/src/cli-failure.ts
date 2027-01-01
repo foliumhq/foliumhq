@@ -12,6 +12,7 @@ export class CliFailure extends Schema.TaggedError<
 		"not_found",
 		"unavailable",
 		"deploy_failed",
+		"not_connected",
 		"no_server",
 		"file_exists",
 		"has_services",

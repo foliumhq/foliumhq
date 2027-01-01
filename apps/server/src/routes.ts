@@ -50,6 +50,7 @@ import { GitHubHttp } from "./github/github-http";
 import { GitHubChecks } from "./github/report-checks";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
+import { ExpiredLinks } from "./network/connect-servers";
 import { OrganizationsLive } from "./organizations/organizations-live";
 import { PublicPortsLive } from "./ports/public-ports-live";
 import { PreviewHttp } from "./previews/preview-http";
@@ -109,6 +110,7 @@ export const Routes = Layer.mergeAll(
 	ImageCleanup,
 	ImageBucketCleanup,
 	OfflineServers,
+	ExpiredLinks,
 	MovedDeployments,
 	StrandedDeployments,
 	StuckDeployments,

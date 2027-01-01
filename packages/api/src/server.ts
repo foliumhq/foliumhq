@@ -27,6 +27,19 @@ export const Server = Schema.Struct({
 });
 export type Server = typeof Server.Type;
 
+export const ServerLink = Schema.Struct({
+	serverIds: Schema.Array(Schema.String),
+	status: Schema.Literals(["connecting", "connected", "failed"]),
+	problem: Schema.NullOr(Schema.String),
+});
+export type ServerLink = typeof ServerLink.Type;
+
+export const RefusedServer = Schema.Struct({
+	id: Schema.String,
+	problem: Schema.String,
+});
+export type RefusedServer = typeof RefusedServer.Type;
+
 export const DeletedServer = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
@@ -79,6 +92,20 @@ export class ServersRpc extends RpcGroup.make(
 	LiveRpc.query("ServerServices", {
 		payload: { serverId: Schema.String },
 		success: Schema.Array(ServerService),
+		error: NotFound,
+	}),
+	LiveRpc.query("ServerLinks", {
+		payload: { organizationId: Schema.String },
+		success: Schema.Array(ServerLink),
+		error: NotFound,
+	}),
+	Rpc.make("ConnectServers", {
+		payload: { serverId: Schema.String, otherId: Schema.String },
+		error: Schema.Union([NotFound, Unavailable]),
+	}),
+	LiveRpc.query("RefusedServers", {
+		payload: { organizationId: Schema.String },
+		success: Schema.Array(RefusedServer),
 		error: NotFound,
 	}),
 	LiveRpc.query("DeletedServers", {

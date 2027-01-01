@@ -43,7 +43,7 @@ export const registerServer = Effect.fn("registerServer")(function* ({
 	const specs = `${cpus} vCPU · ${Math.round(memoryMegabytes / 1024)} GB`;
 	const [known] = yield* db
 		.update(servers)
-		.set({ specs, status: "connecting", credentialHash })
+		.set({ specs, vendor, status: "connecting", credentialHash })
 		.where(
 			and(
 				eq(servers.organizationId, organizationId),
@@ -86,6 +86,7 @@ export const registerServer = Effect.fn("registerServer")(function* ({
 			organizationId,
 			name,
 			provider,
+			vendor,
 			specs,
 			status: "connecting",
 			credentialHash,

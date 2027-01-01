@@ -16,10 +16,31 @@ If a service was running before internal addresses were added, re-run the instal
 
 ## Private network between servers
 
-When a project spans multiple servers, Folium connects them automatically over an encrypted peer-to-peer link. Nothing to configure—traffic goes straight between your servers and never through Folium.
+When a project spans multiple servers, Folium connects them automatically over an encrypted peer-to-peer link (WireGuard). Nothing to configure, and no ports to open: traffic goes straight between your servers and never through Folium.
 
-- Inbound ports can stay closed as long as servers have a public IP, share a local network, or allow outbound UDP `51840`.
-- Two servers both behind strict routers can't connect yet. See [Server requirements](/servers#requirements).
+Each server asks two public STUN servers which address and port its router gave it, and Folium passes that to your other servers. Both sides then send at the same time, which opens the way through their routers and firewalls. If an address changes or a router restarts, they find each other again by themselves, usually within a minute.
+
+### Connect two servers early
+
+Servers connect once a project runs on both. To connect them before that, for example to check that they can reach each other:
+
+```bash
+folium servers connect tokyo-1 home
+```
+
+Folium keeps them connected for an hour, or for as long as a project runs on both.
+
+### When two servers can't connect
+
+Folium shows it in the **Servers** dialog and in `folium servers list`, with the reason. Direct connections work through home routers, cloud firewalls that block everything incoming, and two servers behind the same router. They don't work in these cases:
+
+| Network                                                                             | What to do                                                                              |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| One server's router uses a new port for every destination, like a cloud NAT gateway | Allow incoming UDP `51840` on the **other** server, or forward it there from its router |
+| Both servers are behind routers like that                                           | Give one of them a public IP                                                            |
+| A network blocks outgoing UDP                                                       | Allow it                                                                                |
+
+Opening the port on the server behind the NAT gateway changes nothing, because nothing from outside reaches it. New servers on a network like that [can't be installed yet](/servers#requirements).
 
 ## Calls between your own services
 

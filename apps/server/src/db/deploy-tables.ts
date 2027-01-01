@@ -4,6 +4,7 @@ import type { Server } from "@foliumhq/api/server";
 import { sql } from "drizzle-orm";
 import {
 	bigint,
+	boolean,
 	index,
 	integer,
 	jsonb,
@@ -12,6 +13,8 @@ import {
 	text,
 	timestamp,
 } from "drizzle-orm/pg-core";
+import type { Answers } from "../daemon/protocol";
+import type { Router } from "../network/find-router";
 import { organizations } from "./auth-tables";
 import { projects, services } from "./project-tables";
 
@@ -46,6 +49,9 @@ export const servers = snakeCase.table(
 		localAddress: text(),
 		closestRelay: text(),
 		meshKey: text(),
+		meshEndpoint: text(),
+		router: text().$type<Router>(),
+		vendor: text(),
 		meshNumber: integer().notNull().generatedAlwaysAsIdentity(),
 		credentialHash: text().notNull().unique(),
 		purgeAt: timestamp({ withTimezone: true }),
@@ -60,6 +66,59 @@ export const serverHeartbeats = snakeCase.table("server_heartbeats", {
 		.references(() => servers.id, { onDelete: "cascade" }),
 	seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+const pair = {
+	serverId: text()
+		.notNull()
+		.references(() => servers.id, { onDelete: "cascade" }),
+	peerId: text()
+		.notNull()
+		.references(() => servers.id, { onDelete: "cascade" }),
+};
+
+export const serverLinks = snakeCase.table(
+	"server_links",
+	{
+		...pair,
+		isConnected: boolean().notNull(),
+		changedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.serverId, table.peerId] }),
+		index().on(table.peerId),
+	],
+);
+
+export const linkRequests = snakeCase.table(
+	"link_requests",
+	{ ...pair, expiresAt: timestamp({ withTimezone: true }).notNull() },
+	(table) => [
+		primaryKey({ columns: [table.serverId, table.peerId] }),
+		index().on(table.peerId),
+	],
+);
+
+export const networkChecks = snakeCase.table(
+	"network_checks",
+	{
+		id,
+		organizationId: text()
+			.notNull()
+			.references(() => organizations.id, { onDelete: "cascade" }),
+		tokenHash: text().notNull(),
+		hostname: text().notNull(),
+		vendor: text(),
+		address: text(),
+		router: text().$type<Router>().notNull(),
+		problem: text(),
+		answers: jsonb().$type<Answers>().notNull(),
+		createdAt,
+	},
+	(table) => [
+		index().on(table.organizationId),
+		index().on(table.tokenHash, table.createdAt),
+	],
+);
 
 export const volumeRemovals = snakeCase.table(
 	"volume_removals",

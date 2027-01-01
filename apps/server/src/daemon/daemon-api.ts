@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
-import { Registration } from "./protocol";
+import { NetworkCheck, NetworkVerdict, Registration } from "./protocol";
 
 export class TokenExpired extends Schema.TaggedError<
 	TokenExpired,
@@ -13,6 +13,11 @@ export class ServerLimitReached extends Schema.TaggedError<
 >()("ServerLimitReached", {}, { httpApiStatus: 402 }) {}
 
 export class DaemonApi extends HttpApiGroup.make("daemon").add(
+	HttpApiEndpoint.post("check", "/api/daemon/check", {
+		payload: NetworkCheck,
+		success: NetworkVerdict,
+		error: TokenExpired,
+	}),
 	HttpApiEndpoint.post("register", "/api/daemon/register", {
 		payload: Registration,
 		error: [TokenExpired, ServerLimitReached],

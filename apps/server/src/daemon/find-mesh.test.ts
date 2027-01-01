@@ -110,7 +110,7 @@ test(
 			for (const id of ["home", "cloud", "idle"]) {
 				yield* live.mutation(
 					saveMesh(id, {
-						meshKey: `${id}-key`,
+						publicKey: `${id}-key`,
 						localAddress: "192.168.0.2",
 					}),
 				);

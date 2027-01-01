@@ -15,6 +15,8 @@ import { formatDay } from "#components/format-day";
 import { WatchPlan } from "#plans/queries/watch-plan";
 import { RestoreServer } from "../commands/restore-server";
 import { WatchDeletedServers } from "../queries/watch-deleted-servers";
+import { WatchRefusedServers } from "../queries/watch-refused-servers";
+import { WatchServerLinks } from "../queries/watch-server-links";
 import { WatchServers } from "../queries/watch-servers";
 import { serverStatuses } from "../server-statuses";
 import { DeleteServerDialog, ServerDeletion } from "./delete-server-dialog";
@@ -72,6 +74,14 @@ const AddServerDialogNoDeps = Html.component({
 	queries: {
 		servers: {
 			query: WatchServers,
+			args: ({ props }) => ({ organizationId: props.organizationId }),
+		},
+		links: {
+			query: WatchServerLinks,
+			args: ({ props }) => ({ organizationId: props.organizationId }),
+		},
+		refused: {
+			query: WatchRefusedServers,
 			args: ({ props }) => ({ organizationId: props.organizationId }),
 		},
 		deleted: {
@@ -138,6 +148,18 @@ const AddServerDialogNoDeps = Html.component({
 		const deleted = AsyncResult.isSuccess(h.queries.deleted)
 			? h.queries.deleted.value
 			: [];
+		const links = AsyncResult.isSuccess(h.queries.links)
+			? h.queries.links.value
+			: [];
+		const refused = AsyncResult.isSuccess(h.queries.refused)
+			? h.queries.refused.value
+			: [];
+		const problems = [
+			...links.flatMap(({ serverIds, problem }) =>
+				problem === null ? [] : [{ key: serverIds.join("-"), problem }],
+			),
+			...refused.map(({ id, problem }) => ({ key: id, problem })),
+		];
 		const plan = AsyncResult.isSuccess(h.queries.plan)
 			? h.queries.plan.value
 			: null;
@@ -231,6 +253,13 @@ const AddServerDialogNoDeps = Html.component({
 								),
 						),
 					),
+				...problems.map(({ key, problem }) =>
+					h.p
+						.key(key)
+						.class("dialog-status")
+						.attr("role", "status")
+						.children(StatusDot(h, { status: "failed" }), h.span(problem)),
+				),
 				deleted.length > 0 && h.h3.key("deleted").children("Deleted"),
 				deleted.length > 0 &&
 					h.ul
@@ -292,6 +321,8 @@ const AddServerDialogNoDeps = Html.component({
 export const AddServerDialog = AddServerDialogNoDeps.pipe(
 	Component.provide([
 		WatchServers.layer,
+		WatchServerLinks.layer,
+		WatchRefusedServers.layer,
 		WatchDeletedServers.layer,
 		WatchPlan.layer,
 		RestoreServer.layer,

@@ -1,7 +1,7 @@
 {
 	"title": "Protocol",
 	"type": "object",
-	"required": ["registration", "desired", "report"],
+	"required": ["registration", "check", "verdict", "desired", "report"],
 	"properties": {
 		"registration": {
 			"$schema": "http://json-schema.org/draft-07/schema#",
@@ -32,6 +32,36 @@
 				"cpus",
 				"memoryMegabytes"
 			],
+			"additionalProperties": true
+		},
+		"check": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"token": { "type": "string" },
+				"hostname": { "type": "string" },
+				"vendor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"previousCredentialHash": {
+					"anyOf": [{ "type": "string" }, { "type": "null" }]
+				},
+				"address": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"answers": {
+					"type": "object",
+					"additionalProperties": {
+						"anyOf": [{ "type": "string" }, { "type": "null" }]
+					}
+				}
+			},
+			"required": ["token", "hostname", "answers"],
+			"additionalProperties": true
+		},
+		"verdict": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"problem": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+			},
+			"required": ["problem"],
 			"additionalProperties": true
 		},
 		"desired": {
@@ -133,6 +163,12 @@
 					"type": "object",
 					"properties": {
 						"address": { "type": "string" },
+						"discovery": {
+							"anyOf": [
+								{ "type": "array", "items": { "type": "string" } },
+								{ "type": "null" }
+							]
+						},
 						"peers": {
 							"type": "array",
 							"items": {
@@ -142,6 +178,12 @@
 									"address": { "type": "string" },
 									"endpoint": {
 										"anyOf": [{ "type": "string" }, { "type": "null" }]
+									},
+									"endpoints": {
+										"anyOf": [
+											{ "type": "array", "items": { "type": "string" } },
+											{ "type": "null" }
+										]
 									}
 								},
 								"required": ["publicKey", "address", "endpoint"],
@@ -313,9 +355,30 @@
 					"properties": {
 						"_tag": { "type": "string", "enum": ["Mesh"] },
 						"publicKey": { "type": "string" },
-						"localAddress": { "type": "string" }
+						"localAddress": { "type": "string" },
+						"answers": {
+							"oneOf": [
+								{
+									"type": "object",
+									"additionalProperties": {
+										"oneOf": [{ "type": "string" }, { "type": "null" }]
+									}
+								},
+								{ "type": "null" }
+							]
+						}
 					},
 					"required": ["_tag", "publicKey", "localAddress"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Links"] },
+						"connected": { "type": "array", "items": { "type": "string" } },
+						"failed": { "type": "array", "items": { "type": "string" } }
+					},
+					"required": ["_tag", "connected", "failed"],
 					"additionalProperties": false
 				},
 				{

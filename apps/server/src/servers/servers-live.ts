@@ -29,6 +29,9 @@ import { checkPerson } from "../deletion/check-person";
 import { deleteServer } from "../deletion/delete-server";
 import { isOnServer } from "../deletion/is-on-server";
 import { restoreServer } from "../deletion/restore-server";
+import { connectServers } from "../network/connect-servers";
+import { findLinks } from "../network/find-links";
+import { findRefused } from "../network/find-refused";
 import { checkMember } from "../projects/find-owned";
 import { findProjectServices } from "../projects/prepare-service";
 import { resolveVariables } from "../projects/resolve-variables";
@@ -159,6 +162,34 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 				} as const;
 			}),
 		);
+	}),
+	ServerLinks: Effect.fn("ServerLinks")(function* ({ organizationId }) {
+		yield* checkMember(organizationId);
+		return yield* findLinks(organizationId);
+	}),
+	ConnectServers: Effect.fn("ConnectServers")(function* ({
+		serverId,
+		otherId,
+	}) {
+		const server = yield* findServer(serverId, isActive);
+		const other = yield* findServer(otherId, isActive);
+		if (server.organizationId !== other.organizationId) {
+			return yield* new NotFound({ entity: "server", id: otherId });
+		}
+		if (serverId === otherId) {
+			return yield* new Unavailable({ message: "Pick two different servers" });
+		}
+		const outdated = [server, other].find(({ router }) => router === null);
+		if (outdated !== undefined) {
+			return yield* new Unavailable({
+				message: `Update ${outdated.name} first: run the install command on it again`,
+			});
+		}
+		yield* connectServers(serverId, otherId);
+	}),
+	RefusedServers: Effect.fn("RefusedServers")(function* ({ organizationId }) {
+		yield* checkMember(organizationId);
+		return yield* findRefused(organizationId);
 	}),
 	DeletedServers: Effect.fn("DeletedServers")(function* ({ organizationId }) {
 		const db = yield* Reader;
