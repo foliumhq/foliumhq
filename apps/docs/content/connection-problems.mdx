@@ -11,7 +11,7 @@ The server can reach the internet, but your other servers have no way to reach i
 
 Give the server its own public IP, then run the install command again. You can keep every incoming port closed.
 
-- **AWS**: the server must be in a **public subnet**, one that routes to an internet gateway. Adding an Elastic IP in a private subnet isn't enough. The default network already works.
+- **AWS**: the server must be in a **public subnet**, one that routes to an internet gateway. Adding an Elastic IP in a private subnet isn't enough, and AWS can't move a server to another subnet, so create it again in a public one. The default network already works.
 - **Google Cloud**: edit the VM and set its **External IPv4 address** to **Ephemeral**, or to an address you reserved.
 - **Azure**: add a public IP, and use a subnet **without** a NAT gateway. Otherwise the gateway keeps handling its traffic.
 - **At home or in an office**: ask your internet provider for a public IP. Some share one between many customers. If your router runs pfSense or OPNsense, turn on **static port** for the server's outgoing UDP instead.
