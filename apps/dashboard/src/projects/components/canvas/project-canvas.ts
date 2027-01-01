@@ -14,6 +14,7 @@ import { getServerWait } from "#servers/get-server-wait";
 import { WatchServers } from "#servers/queries/watch-servers";
 import { WatchSession } from "#session/queries/watch-session";
 import { AddDatabase } from "../../commands/add-database";
+import { AddImage } from "../../commands/add-image";
 import { DeployRepo } from "../../commands/deploy-repo";
 import { MoveService } from "../../commands/move-service";
 import { RemoveImport } from "../../commands/remove-import";
@@ -22,6 +23,7 @@ import { SetPlacement } from "../../commands/set-placement";
 import { getProjectHandle } from "../../get-project-handle";
 import { WatchDeletedServices } from "../../queries/watch-deleted-services";
 import { WatchProject } from "../../queries/watch-project";
+import { AddBar } from "../add-bar/add-bar";
 import { DeleteServiceDialog, ServiceDeletion } from "../delete-service-dialog";
 import { ProjectMenu } from "../project-menu";
 import { ServiceDrawer } from "../service-drawer";
@@ -31,6 +33,7 @@ import {
 	CanvasCard,
 	getCanvasPosition,
 	getCards,
+	getImportCards,
 	getScreen,
 	Screen,
 } from "./canvas-layout";
@@ -48,7 +51,7 @@ const ProjectCanvasMessage = UiSchema.TaggedEnum({
 	SubmittedSearch: {},
 	ClickedRepo: { repo: Schema.String },
 	ClickedDatabase: { engine: DatabaseEngine },
-	ClickedAdd: {},
+	PickedImage: { image: Schema.String },
 	ClickedServiceCard: { serviceId: Schema.String },
 	ClickedServers: { serviceId: Schema.String },
 	ClickedAutomatic: {},
@@ -124,7 +127,6 @@ const ProjectCanvasNoDeps = Html.component({
 	}),
 	model: Schema.Struct({
 		search: Schema.String,
-		isPaletteOpen: Schema.Boolean,
 		selectedServiceId: Schema.NullOr(Schema.String),
 		deployingIds: Schema.Array(Schema.String),
 		menuServiceId: Schema.NullOr(Schema.String),
@@ -159,18 +161,16 @@ const ProjectCanvasNoDeps = Html.component({
 			query: SearchRepos,
 			debounce: "200 millis",
 			args: ({ model, queries }) =>
-				model.isPaletteOpen ||
-				(AsyncResult.isSuccess(queries.project) &&
-					queries.project.value.services.length === 0)
+				AsyncResult.isSuccess(queries.project) &&
+				queries.project.value.services.length === 0
 					? { search: model.search }
 					: undefined,
 		},
 		deleted: {
 			query: WatchDeletedServices,
-			args: ({ model, props, queries }) =>
-				model.isPaletteOpen ||
-				(AsyncResult.isSuccess(queries.project) &&
-					queries.project.value.services.length === 0)
+			args: ({ props, queries }) =>
+				AsyncResult.isSuccess(queries.project) &&
+				queries.project.value.services.length === 0
 					? { projectId: props.projectId }
 					: undefined,
 		},
@@ -178,7 +178,6 @@ const ProjectCanvasNoDeps = Html.component({
 }).make({
 	init: () => ({
 		search: "",
-		isPaletteOpen: false,
 		selectedServiceId: null,
 		deployingIds: [],
 		menuServiceId: null,
@@ -213,7 +212,7 @@ const ProjectCanvasNoDeps = Html.component({
 		const requestCollapse = () =>
 			$.run(focusExpand).emit(ProjectCanvasEvents.RequestedCollapse());
 		const deployRepo = (repo: string) =>
-			$.evolve({ isPaletteOpen: false, search: "", error: null }).run(
+			$.evolve({ search: "", error: null }).run(
 				DeployRepo.make({ projectId, repo }).pipe(reportUnavailable),
 			);
 		const redeploy = (serviceId: string) =>
@@ -237,14 +236,13 @@ const ProjectCanvasNoDeps = Html.component({
 				model.search.trim() === "" ? model : deployRepo(model.search.trim()),
 			ClickedRepo: ({ repo }) => deployRepo(repo),
 			ClickedDatabase: ({ engine }) =>
-				$.evolve({ isPaletteOpen: false, search: "", error: null }).run(
+				$.evolve({ search: "", error: null }).run(
 					AddDatabase.make({ projectId, engine }).pipe(reportFailure),
 				),
-			ClickedAdd: () =>
-				$.evolve({
-					isPaletteOpen: (isOpen) => !isOpen,
-					menuServiceId: null,
-				}),
+			PickedImage: ({ image }) =>
+				$.evolve({ error: null }).run(
+					AddImage.make({ projectId, image }).pipe(reportFailure),
+				),
 			ClickedServiceCard: ({ serviceId }) =>
 				$.evolve({
 					selectedServiceId:
@@ -304,7 +302,7 @@ const ProjectCanvasNoDeps = Html.component({
 				$.evolve({ deletion: { id, name, kind, isForGood: true } }),
 			RequestedCloseDelete: () => $.evolve({ deletion: null }),
 			ClickedRestore: ({ serviceId }) =>
-				$.evolve({ isPaletteOpen: false, search: "", error: null }).run(
+				$.evolve({ search: "", error: null }).run(
 					RestoreService.make({ serviceId }).pipe(reportUnavailable),
 				),
 			ChangedProjectMenu: ({ isActive }) =>
@@ -322,7 +320,6 @@ const ProjectCanvasNoDeps = Html.component({
 				if (model.menuServiceId !== null) {
 					return $.evolve({ menuServiceId: null });
 				}
-				if (model.isPaletteOpen) return $.evolve({ isPaletteOpen: false });
 				if (model.selectedServiceId !== null) {
 					return $.evolve({ selectedServiceId: null });
 				}
@@ -411,13 +408,16 @@ const ProjectCanvasNoDeps = Html.component({
 				const organization = organizations.find(
 					({ id }) => id === project.organizationId,
 				);
-				const reading = project.imports.find(
+				const isReading = project.imports.some(
 					({ status }) => status === "reading",
 				);
 				const failed = project.imports.find(
 					({ status }) => status === "failed",
 				);
 				const isEmpty = project.services.length === 0;
+				const hasCards = !isEmpty || isReading;
+				const canAdd = hasCards && !isPreview;
+				const screen = model.screen ?? "desktop";
 				const loadedServers = AsyncResult.isSuccess(h.queries.servers)
 					? servers
 					: null;
@@ -450,10 +450,8 @@ const ProjectCanvasNoDeps = Html.component({
 								],
 						serverCount: servers.length,
 						isServerNeeded: [...serverWaits.values()].includes("needed"),
-						canAdd: !isEmpty && !isPreview,
 						isExpanded: !isPreview,
 						canToggleExpanded: isPreview || h.props.canCollapse,
-						onPressAdd: ProjectCanvasMessage.ClickedAdd(),
 						onPressServers: ProjectCanvasMessage.ClickedAddServer(),
 						onToggleExpanded: ProjectCanvasMessage.ClickedExpand(),
 					}),
@@ -466,7 +464,7 @@ const ProjectCanvasNoDeps = Html.component({
 									notice,
 									onDismiss: ProjectCanvasMessage.ClickedDismissNotice(),
 								}),
-							isEmpty || model.isPaletteOpen
+							!hasCards
 								? RepoPalette(h, {
 										search: model.search,
 										repos: AsyncResult.isSuccess(h.queries.repos)
@@ -476,7 +474,6 @@ const ProjectCanvasNoDeps = Html.component({
 											? h.queries.repos.value.connectUrl
 											: null,
 										reposError: getReposError(h.queries.repos),
-										reading: reading === undefined ? null : reading.repo,
 										onUpdateSearch: (search) =>
 											ProjectCanvasMessage.UpdatedSearch({ search }),
 										onSubmitSearch: ProjectCanvasMessage.SubmittedSearch(),
@@ -508,9 +505,11 @@ const ProjectCanvasNoDeps = Html.component({
 										serverWaits,
 										cards: getCards(
 											project.services,
-											model.screen ?? "desktop",
+											screen,
 											model.draggedCard,
 										),
+										importCards: getImportCards(project, screen),
+										bottomInset: canAdd ? 70 : 0,
 										screen: model.screen,
 										interaction: getInteraction(stage, model.isPointerCoarse),
 										selectedServiceId: model.selectedServiceId,
@@ -534,6 +533,23 @@ const ProjectCanvasNoDeps = Html.component({
 										onZoomOut: ProjectCanvasMessage.ClickedZoomOut(),
 										onFit: ProjectCanvasMessage.ClickedFit(),
 									}),
+							canAdd &&
+								AddBar(h, {
+									key: "add-bar",
+									props: { projectId: project.id },
+									onEmit: {
+										PickedRepo: ({ repo }) =>
+											ProjectCanvasMessage.ClickedRepo({ repo }),
+										PickedDatabase: ({ engine }) =>
+											ProjectCanvasMessage.ClickedDatabase({ engine }),
+										PickedImage: ({ image }) =>
+											ProjectCanvasMessage.PickedImage({ image }),
+										RequestedRestore: ({ serviceId }) =>
+											ProjectCanvasMessage.ClickedRestore({ serviceId }),
+										RequestedPurge: ({ service }) =>
+											ProjectCanvasMessage.ClickedPurge({ service }),
+									},
+								}),
 						),
 					!isEmpty &&
 						ServiceDrawer(h, {
@@ -598,6 +614,7 @@ export const ProjectCanvas = ProjectCanvasNoDeps.pipe(
 			SearchRepos.layer,
 			DeployRepo.layer,
 			AddDatabase.layer,
+			AddImage.layer,
 			SetPlacement.layer,
 			MoveService.layer,
 			RemoveImport.layer,

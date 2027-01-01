@@ -22,6 +22,7 @@ export const FlowArgs = Schema.Struct({
 	layout: Schema.String,
 	interaction: Schema.Literals(["locked", "drag", "full"]),
 	isDraggable: Schema.Boolean,
+	bottomInset: Schema.Finite,
 });
 export type FlowArgs = typeof FlowArgs.Type;
 
@@ -99,7 +100,10 @@ export class Flow {
 		const bounds = getInternalNodesBounds(this.nodeLookup);
 		const isOutgrown =
 			this.isFollowingFit && !Equal.equals(bounds, previousBounds);
-		if (isLocking || isOutgrown || args.layout !== previous.layout) {
+		const hasNewRoom =
+			args.layout !== previous.layout ||
+			args.bottomInset !== previous.bottomInset;
+		if (isLocking || isOutgrown || hasNewRoom) {
 			this.fit(FIT_DURATION_IN_MS);
 		}
 	}
@@ -111,7 +115,7 @@ export class Flow {
 			getViewportForBounds(
 				getInternalNodesBounds(this.nodeLookup),
 				this.size.width,
-				this.size.height,
+				this.size.height - this.args.bottomInset,
 				MIN_ZOOM,
 				MAX_FIT_ZOOM,
 				"4%",

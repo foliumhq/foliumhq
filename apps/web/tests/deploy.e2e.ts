@@ -194,7 +194,7 @@ test("a deleted database and a deleted server come back", async ({
 		.tap();
 	await expect(screen.getByRole("button", /^redis/)).toBeHidden();
 
-	await screen.getByRole("button", "Add").tap();
+	await screen.getByRole("combobox", "Add a service or paste an image").tap();
 	await screen.getByRole("button", "Restore redis").tap();
 	await expect(screen.getByRole("button", /^redis Live/)).toBeVisible({
 		timeout: 30_000,
@@ -211,6 +211,35 @@ test("a deleted database and a deleted server come back", async ({
 	await expect(screen.getByRole("button", /^postgres Live/)).toBeVisible({
 		timeout: 30_000,
 	});
+});
+
+test("a repo, a database and a pasted image join the open project", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/blog");
+	const add = screen.getByRole("combobox", "Add a service or paste an image");
+	await add.tap();
+	await screen.getByRole("option", "Database").tap();
+	await screen.getByRole("option", "Redis").tap();
+	await expect(screen.getByRole("button", /^redis/)).toBeVisible();
+
+	await add.fill("ghcr.io/acme/worker:2");
+	await add.press("Enter");
+	await expect(screen.getByRole("button", /^worker/)).toBeVisible();
+
+	await add.tap();
+	await screen.getByRole("option", "Repo").tap();
+	await expect(
+		screen.getByRole("option", /^Deploy with the CLI/),
+	).toBeVisible();
+	await screen.getByRole("combobox", "Find a repo").fill("docs");
+	await screen.getByRole("option", "foliumhq/docs").tap();
+	await expect(screen.getByRole("status")).toContainText(
+		"Reading foliumhq/docs",
+	);
+	await expect(screen.getByRole("button", /^site/)).toBeVisible();
+	await expect(screen.getByRole("button", "Blog")).toBeVisible();
 });
 
 test("a typed reference to another service is completed", async ({

@@ -141,7 +141,6 @@ const NewProjectPageNoDeps = Html.component({
 										? h.queries.repos.value.connectUrl
 										: null,
 									reposError: getReposError(h.queries.repos),
-									reading: null,
 									onUpdateSearch: (search) =>
 										NewProjectPageMessage.UpdatedSearch({ search }),
 									onSubmitSearch: NewProjectPageMessage.SubmittedSearch(),

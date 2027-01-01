@@ -77,8 +77,9 @@ test("a second Redis keeps its panel open once it is live", () =>
 		});
 
 		yield* TestClock.adjust("1 second");
-		yield* play.click(button(/^Add$/));
-		yield* play.click(button(/^Redis/));
+		yield* play.click(HtmlLocator.role("combobox"));
+		yield* play.type(HtmlLocator.role("combobox"), "redis");
+		yield* play.click(HtmlLocator.role("option", { name: "Redis" }));
 		yield* TestClock.adjust("20 seconds");
 		yield* play.expect(button(/^redis-2.*Live/)).toExist();
 		yield* play

@@ -1,4 +1,5 @@
 import { NotFound } from "@foliumhq/api/not-found";
+import { getImageName } from "@foliumhq/api/parse-image";
 import { ProjectsRpc } from "@foliumhq/api/project";
 import { summarizeProject } from "@foliumhq/api/summarize-project";
 import { Unavailable } from "@foliumhq/api/unavailable";
@@ -101,16 +102,14 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		yield* db.delete(imports).where(eq(imports.id, id));
 	}),
 	AddDatabase: ({ projectId, engine }) => addDatabase(projectId, engine),
-	AddImage: Effect.fn("AddImage")(function* ({ projectId, image }) {
-		const [name = image] = image.split("/").slice(-1).join().split(/[:@]/);
-		return yield* addService({
+	AddImage: ({ projectId, image }) =>
+		addService({
 			projectId,
-			name,
+			name: getImageName(image),
 			kind: "api",
 			source: { _tag: "Image", image },
 			port: null,
-		});
-	}),
+		}),
 	SetPlacement: Effect.fn("SetPlacement")(function* ({
 		serviceId,
 		placement: { isAutomatic, serverIds },

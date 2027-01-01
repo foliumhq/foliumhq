@@ -1,7 +1,9 @@
 import type { Deployment, LogLine, Phase } from "@foliumhq/api/deployment";
 import type { Domain } from "@foliumhq/api/domain";
 import { FoliumRpc } from "@foliumhq/api/folium-rpc";
+import { getFreeColumn } from "@foliumhq/api/get-free-column";
 import { NotFound } from "@foliumhq/api/not-found";
+import { getImageName } from "@foliumhq/api/parse-image";
 import { pickFreeName } from "@foliumhq/api/pick-free-name";
 import type {
 	DatabaseEngine,
@@ -508,25 +510,28 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					...project,
 					services: [
 						...project.services,
-						...services.map((service, index) => {
-							const slot = project.services.length + index;
-							return {
-								...service,
-								name: getFreeName(project, service.name),
-								importId: null,
-								position: { column: slot % 3, row: Math.floor(slot / 3) },
-								placement: { isAutomatic: true, serverIds: [] },
-								settings: { startCommand: null, healthPath: null },
-								deploysOnPush: true,
-								domains: [],
-								publicPorts: [],
-								internalAddress: null,
-								deployment: null,
-								isServing: false,
-								isServerOffline: false,
-								previewUrl: null,
-							};
-						}),
+						...services.map((service, index) => ({
+							...service,
+							name: getFreeName(project, service.name),
+							importId: null,
+							position: {
+								column:
+									getFreeColumn(
+										project.services.map(({ position }) => position.column),
+									) + index,
+								row: 0,
+							},
+							placement: { isAutomatic: true, serverIds: [] },
+							settings: { startCommand: null, healthPath: null },
+							deploysOnPush: true,
+							domains: [],
+							publicPorts: [],
+							internalAddress: null,
+							deployment: null,
+							isServing: false,
+							isServerOffline: false,
+							previewUrl: null,
+						})),
 					],
 				})),
 			);
@@ -781,8 +786,8 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			AddDatabase: ({ projectId, engine }) => addDatabase(projectId, engine),
 			AddImage: ({ projectId, image }) =>
 				addService(projectId, {
-					name: image,
-					kind: "worker",
+					name: getImageName(image),
+					kind: "api",
 					source: { _tag: "Image", image },
 					port: null,
 				}),
