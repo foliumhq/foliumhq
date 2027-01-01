@@ -13,7 +13,7 @@ import {
 	type XYDragInstance,
 	XYPanZoom,
 } from "@xyflow/system";
-import { Effect, Queue, Schema, Stream } from "effect";
+import { Effect, Equal, Queue, Schema, Stream } from "effect";
 import { Mount, UiSchema } from "effect/ui";
 import { FlowNode } from "./flow-node";
 
@@ -89,13 +89,17 @@ export class Flow {
 
 	update(args: FlowArgs) {
 		const previous = this.args;
+		const previousBounds = getInternalNodesBounds(this.nodeLookup);
 		this.args = args;
 		this.adoptNodes();
 		this.syncDrags();
 		const hasNewInteraction = args.interaction !== previous.interaction;
 		const isLocking = hasNewInteraction && args.interaction === "locked";
 		if (hasNewInteraction) this.listen();
-		if (isLocking || args.layout !== previous.layout) {
+		const bounds = getInternalNodesBounds(this.nodeLookup);
+		const isOutgrown =
+			this.isFollowingFit && !Equal.equals(bounds, previousBounds);
+		if (isLocking || isOutgrown || args.layout !== previous.layout) {
 			this.fit(FIT_DURATION_IN_MS);
 		}
 	}

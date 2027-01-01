@@ -13,7 +13,6 @@ test("a first deploy goes from a repo to a live site with its own domain", async
 		screen.getByRole("button", /^site Live website\.folium\.run/),
 	).toBeVisible({ timeout: 30_000 });
 
-	await screen.getByRole("button", /^site Live/).tap();
 	await screen.getByRole("tab", "Domains").tap();
 	await screen.getByRole("textbox", "Domain").fill("example.com");
 	await screen.getByRole("button", "Add domain").tap();

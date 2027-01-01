@@ -1,4 +1,5 @@
 import { DatabaseEngine, DeletedService } from "@foliumhq/api/project";
+import { isDeploying } from "@foliumhq/api/service-status";
 import { FitFlow, ZoomFlow } from "@foliumhq/ui/flow/flow-commands";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -42,6 +43,7 @@ import { Stage } from "./stage";
 const ZOOM_STEP = 1.25;
 
 const ProjectCanvasMessage = UiSchema.TaggedEnum({
+	ChangedProject: {},
 	UpdatedSearch: { search: Schema.String },
 	SubmittedSearch: {},
 	ClickedRepo: { repo: Schema.String },
@@ -124,6 +126,7 @@ const ProjectCanvasNoDeps = Html.component({
 		search: Schema.String,
 		isPaletteOpen: Schema.Boolean,
 		selectedServiceId: Schema.NullOr(Schema.String),
+		deployingIds: Schema.Array(Schema.String),
 		menuServiceId: Schema.NullOr(Schema.String),
 		isServerDialogOpen: Schema.Boolean,
 		deletion: Schema.NullOr(ServiceDeletion),
@@ -140,6 +143,10 @@ const ProjectCanvasNoDeps = Html.component({
 		project: {
 			query: WatchProject,
 			args: ({ props }) => ({ projectId: props.projectId }),
+			onChange: (project) =>
+				AsyncResult.isSuccess(project)
+					? ProjectCanvasMessage.ChangedProject()
+					: undefined,
 		},
 		servers: {
 			query: WatchServers,
@@ -173,6 +180,7 @@ const ProjectCanvasNoDeps = Html.component({
 		search: "",
 		isPaletteOpen: false,
 		selectedServiceId: null,
+		deployingIds: [],
 		menuServiceId: null,
 		isServerDialogOpen: false,
 		deletion: null,
@@ -214,6 +222,16 @@ const ProjectCanvasNoDeps = Html.component({
 			);
 
 		return ProjectCanvasMessage.match(message, {
+			ChangedProject: () => {
+				const deployingIds = services.filter(isDeploying).map(({ id }) => id);
+				if (services.some(({ id }) => id === model.selectedServiceId)) {
+					return $.evolve({ deployingIds });
+				}
+				const startedId = deployingIds.find(
+					(id) => !model.deployingIds.includes(id),
+				);
+				return $.evolve({ deployingIds, selectedServiceId: startedId ?? null });
+			},
 			UpdatedSearch: ({ search }) => $.evolve({ search }),
 			SubmittedSearch: () =>
 				model.search.trim() === "" ? model : deployRepo(model.search.trim()),
