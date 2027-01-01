@@ -1,0 +1,60 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "dd248a83-683c-45f2-a0c4-df44bd939493",
+	"prevIds": ["3408d0a9-cf5c-428e-a0b4-12ad4ed55598"],
+	"footprints": [
+		{
+			"statementType": "create_table",
+			"statementTarget": ["table", "public", "removed_addresses"],
+			"writes": [
+				"s|tbl|public.removed_addresses",
+				"n|tbl|public.removed_addresses",
+				"e|tbl|public.removed_addresses",
+				"n|rel|public.removed_addresses",
+				"n|type|public.removed_addresses",
+				"n|rel|public.removed_addresses_pkey"
+			],
+			"reads": ["n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"name": "removed_addresses",
+				"isRlsEnabled": false,
+				"entityType": "tables"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "removed_addresses",
+				"name": "name",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "removed_addresses",
+				"name": "removed_addresses_pkey",
+				"columns": ["name"],
+				"nameExplicit": false,
+				"entityType": "pks"
+			}
+		}
+	]
+}

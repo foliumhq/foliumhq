@@ -1,16 +1,21 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { Auth, CurrentUser } from "@foliumhq/api/auth";
+import { DomainsRpc } from "@foliumhq/api/domain";
 import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { sql } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer } from "effect";
+import { RpcTest } from "effect/rpc";
 import { buildImage } from "../builds/build-image";
 import { findDesired } from "../daemon/find-desired";
 import { handleReport } from "../daemon/handle-report";
-import { organizations } from "../db/auth-tables";
+import { members, organizations, users } from "../db/auth-tables";
 import { Database } from "../db/database";
 import { deployments, servers } from "../db/deploy-tables";
+import { domains } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
+import { DomainsLive } from "./domains-live";
 
 const postgres = makeTestPostgres();
 
@@ -39,7 +44,11 @@ const Server = buildImage
 		run: () => Effect.never,
 		onFailure: () => Effect.void,
 	})
-	.pipe(Layer.provideMerge(Database), Layer.provideMerge(Config));
+	.pipe(
+		Layer.merge(DomainsLive),
+		Layer.provideMerge(Database),
+		Layer.provideMerge(Config),
+	);
 
 const id = "shop";
 
@@ -130,6 +139,50 @@ test(
 			yield* live.mutation(saveApi);
 			expect(yield* live.mutation(goLive("first"))).toEqual([address, []]);
 			expect(yield* live.mutation(goLive("second"))).toEqual([[], address]);
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+const removeAddress = Effect.gen(function* () {
+	const live = yield* Live;
+	const [address] = yield* live.mutation(
+		Effect.gen(function* () {
+			const db = yield* Writer;
+			yield* db
+				.insert(users)
+				.values({ id, name: id, email: id, emailVerified: true });
+			yield* db.insert(members).values({
+				id,
+				organizationId: id,
+				userId: id,
+				role: "owner",
+				createdAt: sql`now()`,
+			});
+			return yield* db.select().from(domains);
+		}),
+	);
+	if (address === undefined) return yield* Effect.die("No address to remove");
+	const client = yield* RpcTest.makeClient(DomainsRpc).pipe(
+		Effect.provideService(Auth, (effect) =>
+			Effect.provideService(effect, CurrentUser, { id, isAgent: false }),
+		),
+	);
+	yield* client.RemoveDomain({ domainId: address.id });
+});
+
+test(
+	"a removed address never goes to another app, because its old server can still claim it",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			yield* live.mutation(saveApi);
+			yield* live.mutation(goLive("first"));
+			yield* removeAddress;
+			yield* live.mutation(saveApi);
+			expect(yield* live.mutation(goLive("first"))).toEqual([
+				[expect.stringMatching(/^shop-[0-9a-f]{6}\.folium\.run$/)],
+				[],
+			]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

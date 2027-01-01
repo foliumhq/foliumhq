@@ -152,7 +152,9 @@ const DomainsNoDeps = Html.component({
 			isServing,
 		} = h.props.service;
 		const domain = domains.find(({ id }) => id === selected);
-		const isPublicElsewhere = domains.length > 1 || publicPorts.length > 0;
+		const isPublicElsewhere =
+			publicPorts.length > 0 ||
+			domains.some(({ id, status }) => id !== selected && status === "live");
 		const alert =
 			error !== null &&
 			h.p.class("form-error").attr("role", "alert").children(error);
@@ -260,7 +262,7 @@ const DomainsNoDeps = Html.component({
 								}),
 							domain.error !== null &&
 								h.p.class("form-error").children(domain.error),
-							alert,
+							removing !== domain.id && alert,
 							isServing &&
 								domain.status === "live" &&
 								ButtonLink(h, {

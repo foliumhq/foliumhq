@@ -22,7 +22,7 @@ test("a first deploy goes from a repo to a live site with its own domain", async
 	).toBeVisible({ timeout: 20_000 });
 });
 
-test("an app without its free address stays private when it's redeployed", async ({
+test("an app goes private when its free address is removed", async ({
 	app,
 	screen,
 }) => {
@@ -40,15 +40,7 @@ test("an app without its free address stays private when it's redeployed", async
 		.getByRole("dialog", "Remove website.folium.run?")
 		.getByRole("button", "Remove")
 		.tap();
-	await expect(screen.getByRole("button", "Add domain")).toBeVisible();
-
-	await screen.getByRole("tab", "Deployments").tap();
-	await screen.getByRole("button", "Redeploy").tap();
-	await expect(screen.getByRole("button", /^site Building/)).toBeVisible();
-	await expect(screen.getByRole("button", /^site Live/)).toBeVisible({
-		timeout: 30_000,
-	});
-	await expect(screen.getByRole("button", /website\.folium\.run/)).toBeHidden();
+	await expect(screen.getByRole("button", /^site Live Private/)).toBeVisible();
 });
 
 test("a visitor opens the workspace, redeploys a service and goes back", async ({
