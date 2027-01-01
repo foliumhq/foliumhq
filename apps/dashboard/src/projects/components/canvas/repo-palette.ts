@@ -1,7 +1,6 @@
 import type { DatabaseEngine } from "@foliumhq/api/project";
 import type { Repo } from "@foliumhq/api/repo";
 import { Icon } from "@foliumhq/ui/components/icon";
-import { StatusDot } from "@foliumhq/ui/components/status-dot";
 import { DateTime } from "effect";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
@@ -26,7 +25,6 @@ export type RepoPaletteProps<M, Children, Footer> = {
 	repos: ReadonlyArray<Repo> | null;
 	connectUrl: string | null;
 	reposError: string | null;
-	reading: string | null;
 	onUpdateSearch: (search: string) => M;
 	onSubmitSearch: M;
 	onPressRepo: (repo: string) => M;
@@ -46,7 +44,6 @@ export function RepoPalette<
 		repos,
 		connectUrl,
 		reposError,
-		reading,
 		onUpdateSearch,
 		onSubmitSearch,
 		onPressRepo,
@@ -55,20 +52,6 @@ export function RepoPalette<
 		footer,
 	}: RepoPaletteProps<M, Children, Footer>,
 ) {
-	if (reading !== null) {
-		return h.section
-			.key("palette")
-			.class("palette")
-			.attr("aria-labelledby", "palette-title")
-			.children(
-				h.h1.id("palette-title").children("Deploy a repo"),
-				h.p
-					.class("palette-box palette-reading")
-					.attr("role", "status")
-					.children(StatusDot(h, { status: "pending" }), `Reading ${reading}`),
-			);
-	}
-
 	return h.section
 		.key("palette")
 		.class("palette")

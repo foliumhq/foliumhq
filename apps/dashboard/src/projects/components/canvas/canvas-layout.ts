@@ -1,4 +1,5 @@
-import type { CanvasPosition, Service } from "@foliumhq/api/project";
+import { getFreeColumn } from "@foliumhq/api/get-free-column";
+import type { CanvasPosition, Project, Service } from "@foliumhq/api/project";
 import type { FlowNode } from "@foliumhq/ui/flow/flow-node";
 import { Schema } from "effect";
 
@@ -53,33 +54,57 @@ function getGrid(services: ReadonlyArray<Service>, screen: Screen) {
 	};
 }
 
+function getPlace(
+	{ column, row }: CanvasPosition,
+	{ columnWidth, rowHeight }: Pick<CardGrid, "columnWidth" | "rowHeight">,
+	screen: Screen,
+) {
+	return screen === "phone"
+		? { x: row * rowHeight, y: column * columnWidth }
+		: { x: column * columnWidth, y: row * rowHeight };
+}
+
 export function getCards(
 	services: ReadonlyArray<Service>,
 	screen: Screen,
 	draggedCard: CanvasCard | null,
 ): ReadonlyMap<string, FlowNode> {
-	const { card, columnWidth, rowHeight, previewHeight } = getGrid(
-		services,
-		screen,
+	const grid = getGrid(services, screen);
+	const { card, previewHeight } = grid;
+	return new Map(
+		services.map(({ id, position, previewUrl }) => [
+			id,
+			{
+				id,
+				width: card.width,
+				height: card.height + (previewUrl === null ? 0 : previewHeight),
+				...(draggedCard?.id === id
+					? draggedCard
+					: getPlace(position, grid, screen)),
+			},
+		]),
+	);
+}
+
+export function getImportCards(
+	{ services, imports }: Project,
+	screen: Screen,
+): ReadonlyMap<string, FlowNode> {
+	const grid = getGrid(services, screen);
+	const firstColumn = getFreeColumn(
+		services.map(({ position }) => position.column),
 	);
 	return new Map(
-		services.map(({ id, position, previewUrl }) => {
-			const alongColumns = position.column * columnWidth;
-			const alongRows = position.row * rowHeight;
-			const placed = {
-				x: screen === "phone" ? alongRows : alongColumns,
-				y: screen === "phone" ? alongColumns : alongRows,
-			};
-			return [
+		imports
+			.filter(({ status }) => status === "reading")
+			.map(({ id }, index) => [
 				id,
 				{
 					id,
-					width: card.width,
-					height: card.height + (previewUrl === null ? 0 : previewHeight),
-					...(draggedCard?.id === id ? draggedCard : placed),
+					...grid.card,
+					...getPlace({ column: firstColumn + index, row: 0 }, grid, screen),
 				},
-			];
-		}),
+			]),
 	);
 }
 

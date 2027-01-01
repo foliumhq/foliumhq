@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
 
@@ -7,6 +7,9 @@ export const Repo = Schema.Struct({
 	language: Schema.NullOr(Schema.String),
 	pushedAt: Schema.DateTimeUtcFromMillis,
 	isPrivate: Schema.Boolean,
+	isOwn: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 });
 export type Repo = typeof Repo.Type;
 
