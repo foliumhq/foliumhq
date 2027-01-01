@@ -10,6 +10,7 @@ mod register;
 mod relay_key;
 mod served;
 mod tunnel;
+mod visitor_ips;
 
 use std::{env, error::Error, sync::Arc, time::Duration};
 

@@ -30,10 +30,11 @@ fn get_tunnel(number: i64) -> String {
     format!("folium-{number}-vx")
 }
 
-fn run(program: &str, arguments: &str) -> Result<String> {
+pub fn run(program: &str, arguments: &str) -> Result<String> {
     let output = Command::new(program)
         .args(arguments.split_whitespace())
-        .output()?;
+        .output()
+        .map_err(|error| format!("{program}: {error}"))?;
     if !output.status.success() {
         let reason = String::from_utf8_lossy(&output.stderr);
         return Err(format!("{program} {arguments}: {}", reason.trim()).into());

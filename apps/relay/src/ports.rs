@@ -31,14 +31,14 @@ fn find_tunnel(relay: &Relay, name: &str) -> Option<Arc<Tunnel>> {
 
 async fn serve_tcp(relay: Arc<Relay>, port: u16, listener: TcpListener) {
     loop {
-        let (mut visitor, _) = accept(&listener).await;
+        let (mut stream, visitor) = accept(&listener).await;
         let Some(tunnel) = find_tunnel(&relay, &format!("tcp:{port}")) else {
             continue;
         };
-        let mut app = tunnel.open(format!("/ports/tcp/{port}"));
+        let mut app = tunnel.open(format!("/ports/tcp/{port}?visitor={}", visitor.ip()));
         relay
             .visits
-            .spawn(async move { copy_bidirectional(&mut visitor, &mut app).await });
+            .spawn(async move { copy_bidirectional(&mut stream, &mut app).await });
     }
 }
 
@@ -52,7 +52,8 @@ async fn exchange_packets(
     let codec = LengthDelimitedCodec::builder()
         .length_field_type::<u16>()
         .new_codec();
-    let (reader, writer) = split(tunnel.open(format!("/ports/udp/{port}")));
+    let path = format!("/ports/udp/{port}?visitor={}", visitor.ip());
+    let (reader, writer) = split(tunnel.open(path));
     let mut from_app = FramedRead::new(reader, codec.clone());
     let mut to_app = FramedWrite::new(writer, codec);
     loop {

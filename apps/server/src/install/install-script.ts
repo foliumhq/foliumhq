@@ -19,6 +19,14 @@ if ! command -v tc >/dev/null && command -v dnf >/dev/null; then
 	echo "Installing tc, for the network between your servers"
 	dnf install -y iproute-tc || true
 fi
+if ! command -v nft >/dev/null; then
+	echo "Installing nftables, so apps on public ports see who's visiting"
+	if command -v dnf >/dev/null; then
+		dnf install -y nftables || true
+	else
+		apt-get install -y nftables || true
+	fi
+fi
 
 echo "Installing Folium"
 curl -fsSL "${url}/install/foliumd" -o /usr/local/bin/foliumd.new
