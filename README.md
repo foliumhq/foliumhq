@@ -1,6 +1,6 @@
 # Folium
 
-Deploy GitHub repos, Postgres, Redis and Docker images to servers you already own, from a canvas, a CLI or a coding agent. Your servers need no open ports.
+Deploy GitHub repos, Postgres, Redis and Docker images to servers you already own, from a canvas, a CLI or a coding agent. On hosted Folium, your servers need no open ports.
 
 - [Quickstart](https://docs.foliumhq.com/quickstart): connect a server and deploy a repo on [hosted Folium](https://app.foliumhq.com). The first server is free
 - [Self-hosting](https://docs.foliumhq.com/self-hosting): run Folium yourself with Docker, for free

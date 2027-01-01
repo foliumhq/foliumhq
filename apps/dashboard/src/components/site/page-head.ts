@@ -52,10 +52,7 @@ export function pageHead({ title, description, path }: PageHeadProps) {
 					name: "Folium",
 					url: `${SITE_URL}/`,
 					logo: `${SITE_URL}/assets/folium-logo.png`,
-					sameAs: [
-						"https://github.com/foliumhq",
-						"https://www.npmjs.com/package/@foliumhq/cli",
-					],
+					sameAs: ["https://github.com/foliumhq"],
 				},
 				{
 					"@type": "WebPage",

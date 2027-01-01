@@ -6,7 +6,7 @@ description: Deploy a TanStack Start app and a Postgres database to your own VPS
 
 Folium detects TanStack Start, so there's no `Dockerfile` to write and no server to configure.
 
-You need an app in a GitHub repo and a [connected server](/servers). To start from scratch:
+You need an app in a GitHub repo, a [connected server](/servers), and the [CLI](/cli). To start an app from scratch:
 
 ```bash
 npx @tanstack/cli create my-app
@@ -17,8 +17,12 @@ npx @tanstack/cli create my-app
 Push it to GitHub, then run this inside the repo:
 
 ```bash
+folium login
+folium repos add
 folium deploy
 ```
+
+`folium repos add` lets Folium read the repo, so later pushes deploy by themselves.
 
 Folium runs your `build` script and starts the result. Which command starts it depends on your `package.json`:
 
@@ -58,32 +62,30 @@ import { Pool } from "pg";
 
 export const db = new Pool({ connectionString: process.env.DATABASE_URL });
 
-export const ready = db.query(
-	"create table if not exists visits (at timestamptz default now())",
-);
+db.on("error", console.error);
 ```
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { db, ready } from "../db";
+import { db } from "../db";
 
-const addVisit = createServerFn({ method: "POST" }).handler(async () => {
-	await ready;
-	await db.query("insert into visits default values");
-	const { rows } = await db.query("select count(*)::int as count from visits");
-	return rows[0].count as number;
+const getVersion = createServerFn().handler(async () => {
+	const { rows } = await db.query<{ version: string }>("select version()");
+	return rows[0].version;
 });
 
 export const Route = createFileRoute("/")({
-	loader: () => addVisit(),
+	loader: () => getVersion(),
 	component: Home,
 });
 
 function Home() {
-	return <h1>Visit number {Route.useLoaderData()}</h1>;
+	return <h1>{Route.useLoaderData()}</h1>;
 }
 ```
+
+The `error` listener keeps the app running when Postgres restarts.
 
 </Step>
 <Step>
@@ -92,11 +94,11 @@ function Home() {
 
 ```bash
 git add -A
-git commit -m "Count visits"
+git commit -m "Read from Postgres"
 git push
 ```
 
-The push deploys by itself. Traffic moves to the new version once it's healthy.
+Traffic moves to the new version once it's healthy, and the page shows your Postgres version.
 
 </Step>
 </Steps>

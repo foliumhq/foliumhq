@@ -30,7 +30,7 @@ const questions = [
 	{
 		title: "Is there a traffic limit?",
 		answer:
-			"Each server gets 100 GB of public traffic a month through each relay, in and out together. Over that, its public addresses stop until the next month. Traffic between your own servers doesn't count.",
+			"Each server gets 100 GB of public traffic a month through each relay, in and out together. Over that, its public addresses stop on that relay until the next month. Private traffic between your servers doesn't count.",
 	},
 	{
 		title: "Does self-hosting cost anything?",
