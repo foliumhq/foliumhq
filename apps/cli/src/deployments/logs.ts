@@ -1,3 +1,4 @@
+import { getPhaseStatus, phaseNames } from "@foliumhq/api/service-status";
 import { Effect, Option, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { CliFailure } from "../cli-failure";
@@ -67,10 +68,21 @@ export const logs = Command.make(
 					output.print({ phase, at, text }, text),
 				),
 			);
+		const ended = yield* readNow(folium.Deployments({ serviceId }));
+		const failed = ended.find(({ id }) => id === deploymentId);
+		if (failed === undefined || failed.error === null) return;
+		const phase =
+			phaseNames.find((name) => getPhaseStatus(failed, name) === "failed") ??
+			"build";
+		const { finishedAt } = failed[phase];
+		yield* output.print(
+			{ phase, at: finishedAt ?? failed.createdAt, text: failed.error },
+			failed.error,
+		);
 	}),
 ).pipe(
 	Command.withDescription(
-		"Print the logs of a service’s latest deployment, one JSON object per line. Follows it until it’s live or failed, then prints the app’s recent lines",
+		"Print the logs of a service’s latest deployment, one JSON object per line. Follows it until it’s live or failed, then prints the app’s recent lines, or why it failed",
 	),
 	Command.withShortDescription("Print the logs of the latest deployment"),
 	Command.provide(Folium.layer),

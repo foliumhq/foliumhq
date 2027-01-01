@@ -47,6 +47,7 @@ import { MovedDeployments } from "./domains/retire-moved";
 import { GitHubApp } from "./github/github-app";
 import { GitHubClient } from "./github/github-client";
 import { GitHubHttp } from "./github/github-http";
+import { GitHubChecks } from "./github/report-checks";
 import { HealthHttp } from "./health/health-http";
 import { InstallHttp } from "./install/install-http";
 import { OrganizationsLive } from "./organizations/organizations-live";
@@ -103,6 +104,7 @@ export const Routes = Layer.mergeAll(
 	DashboardHttp,
 	DaemonSocket.pipe(HttpRouter.provideRequest(DaemonActions)),
 	GitHubHttp,
+	GitHubChecks,
 	ImageHttp,
 	ImageCleanup,
 	ImageBucketCleanup,

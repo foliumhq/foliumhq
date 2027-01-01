@@ -24,9 +24,15 @@ export type Token = Option.Option<Redacted.Redacted>;
 
 const Installation = Schema.Struct({ id: Schema.Int });
 
+const Check = Schema.Struct({ id: Schema.Int });
+
 const RepoToken = Schema.Struct({
 	token: Schema.RedactedFromValue(Schema.String),
 });
+
+const isRateLimited = ({ response }: HttpClientError.HttpClientError) =>
+	response?.headers["retry-after"] !== undefined ||
+	response?.headers["x-ratelimit-remaining"] === "0";
 
 const catchStatus =
 	(statuses: ReadonlyArray<number>) =>
@@ -36,12 +42,13 @@ const catchStatus =
 			Effect.catchIf(
 				(error) =>
 					HttpClientError.isHttpClientError(error) &&
+					!(error.response?.status === 403 && isRateLimited(error)) &&
 					statuses.includes(error.response?.status ?? 0),
 				() => Effect.succeedNone,
 			),
 		);
 export const noneIfMissing = catchStatus([404, 422]);
-export const noneIfRefused = catchStatus([401, 403, 404]);
+export const noneIfRefused = catchStatus([401, 403, 404, 422]);
 
 const findAccount = Effect.fn("findGitHubAccount")(function* (userId: string) {
 	const db = yield* Reader;
@@ -109,8 +116,9 @@ const make = Effect.gen(function* () {
 
 	const getUserToken = (userId: string) => Cache.get(userTokens, userId);
 
-	const getRepoToken = Effect.fn("GitHubClient.getRepoToken")(function* (
+	const makeToken = Effect.fn("GitHubClient.makeToken")(function* (
 		repoId: number,
+		permissions: Record<string, "read" | "write">,
 	) {
 		if (Option.isNone(yield* gitHubApp.keys)) return Option.none();
 		const jwt = Option.some(yield* gitHubApp.makeJwt);
@@ -126,7 +134,7 @@ const make = Effect.gen(function* () {
 			).pipe(
 				HttpClientRequest.bodyJsonUnsafe({
 					repository_ids: [repoId],
-					permissions: { contents: "read", metadata: "read" },
+					permissions,
 				}),
 			),
 			RepoToken,
@@ -151,14 +159,20 @@ const make = Effect.gen(function* () {
 		);
 	});
 
-	const canRead = Effect.fn("GitHubClient.canRead")(function* (
+	const getRepoToken = (repoId: number) =>
+		makeToken(repoId, { contents: "read", metadata: "read" });
+
+	const getCheckToken = (repoId: number) =>
+		makeToken(repoId, { checks: "write", metadata: "read" });
+
+	const findPermission = Effect.fn("GitHubClient.findPermission")(function* (
 		userId: string | null,
 		repoId: number,
 		repoToken: Token,
 	) {
-		if (userId === null) return false;
+		if (userId === null) return "none";
 		const account = yield* live.read(findAccount(userId));
-		if (account === undefined) return false;
+		if (account === undefined) return "none";
 		const { login } = yield* get(
 			`/user/${account.gitHubId}`,
 			Schema.Struct({ login: Schema.String }),
@@ -169,7 +183,38 @@ const make = Effect.gen(function* () {
 			Schema.Struct({ permission: Schema.String }),
 			repoToken,
 		);
-		return permission !== "none";
+		return permission;
+	});
+
+	const canRead = (userId: string | null, repoId: number, repoToken: Token) =>
+		Effect.map(
+			findPermission(userId, repoId, repoToken),
+			(permission) => permission !== "none",
+		);
+
+	const canWrite = (userId: string | null, repoId: number, repoToken: Token) =>
+		Effect.map(
+			findPermission(userId, repoId, repoToken),
+			(permission) => permission === "admin" || permission === "write",
+		);
+
+	const saveCheck = Effect.fn("GitHubClient.saveCheck")(function* (
+		repoId: number,
+		checkId: number | null,
+		check: object,
+		token: Token,
+	) {
+		const url = `https://api.github.com/repositories/${repoId}/check-runs`;
+		const request =
+			checkId === null
+				? HttpClientRequest.post(url)
+				: HttpClientRequest.patch(`${url}/${checkId}`);
+		const { id } = yield* send(
+			HttpClientRequest.bodyJsonUnsafe(request, check),
+			Check,
+			token,
+		);
+		return id;
 	});
 
 	const isConnected = Effect.fn("GitHubClient.isConnected")(function* (
@@ -198,7 +243,10 @@ const make = Effect.gen(function* () {
 		get,
 		getUserToken,
 		getRepoToken,
+		getCheckToken,
 		canRead,
+		canWrite,
+		saveCheck,
 		isConnected,
 		getInstallPage,
 	};

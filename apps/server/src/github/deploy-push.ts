@@ -9,6 +9,8 @@ const Files = Schema.Array(Schema.String);
 
 export const Push = Schema.Struct({
 	ref: Schema.String,
+	after: Schema.String,
+	head_commit: Schema.NullOr(Schema.Struct({ message: Schema.String })),
 	created: Schema.Boolean,
 	deleted: Schema.Boolean,
 	forced: Schema.Boolean,
@@ -63,6 +65,9 @@ export const deployPush = Effect.fn("deployPush")(function* (
 			: [],
 	);
 	const files = getChangedFiles(push);
+	const [message = ""] = push.head_commit?.message.split("\n") ?? [];
+	const branch = push.ref.replace("refs/heads/", "");
+	const commit = { sha: push.after, message, branch };
 
 	for (const { id, projectId, folder } of apps) {
 		const otherFolders = apps
@@ -77,6 +82,6 @@ export const deployPush = Effect.fn("deployPush")(function* (
 					isInside(file, folder) ||
 					!otherFolders.some((other) => isInside(file, other)),
 			);
-		if (isAffected) yield* startDeployment(id);
+		if (isAffected) yield* startDeployment(id, commit, { isPush: true });
 	}
 });

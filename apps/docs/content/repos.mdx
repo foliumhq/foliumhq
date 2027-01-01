@@ -30,7 +30,7 @@ You can pass `owner/name`, a GitHub URL, `git@github.com:owner/name.git`, or a b
 
 ## Private repos
 
-Click **Add repos from GitHub** or run `folium repos add` to choose which repos Folium can read (read-only access, never writes).
+Click **Add repos from GitHub** or run `folium repos add` to choose which repos Folium can read (Folium reads code and posts [checks](#checks-on-github), and can't change code).
 
 Deploying new code from a private repo requires GitHub read access for the person triggering it. Rebuilds of the live commit (variable changes, moves) and deploys on push use the last deployer's access until someone else redeploys. See [Organizations](/organizations#roles).
 
@@ -39,6 +39,15 @@ Deploying new code from a private repo requires GitHub read access for the perso
 Pushing to the tracked branch deploys automatically for repos added from GitHub. A public repo added by pasting its URL needs a manual redeploy (you can connect it from **Settings**).
 
 In a monorepo, a push skips an app when all changed files are inside another app's folder. Root or shared-file changes deploy all apps.
+
+## Checks on GitHub
+
+Each deploy shows up on its commit as a check named `Folium / <service>`: in progress, deployed, failed or cancelled. When it fails, the check has the `folium logs` command that prints why. **Re-run** deploys that commit again, if nothing newer was deployed.
+
+Anyone who can see the repo can see its checks, so they never contain logs, variables, server names or your app's address. Only simple reasons are shown, like `Build exited with code 1`.
+
+- The person who last deployed the service needs write access to the repo. Otherwise no check is posted.
+- Don't make it a required check: it runs on the branch Folium deploys, not on pull requests into it.
 
 ## Tracking another branch
 
