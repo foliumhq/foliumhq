@@ -4,7 +4,7 @@ import { Effect, Option } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { RelayConfig, ServerConfig } from "../config";
 import { deployments } from "../db/deploy-tables";
-import { domains } from "../db/domain-tables";
+import { domains, removedAddresses } from "../db/domain-tables";
 import { services } from "../db/project-tables";
 import { toSubdomain } from "./to-subdomain";
 
@@ -19,7 +19,12 @@ const getFreeAddress = Effect.fn("getFreeAddress")(function* (
 		.select()
 		.from(domains)
 		.where(eq(domains.name, address));
-	if (taken.length === 0 && !isReserved) return address;
+	const removed = yield* db
+		.select()
+		.from(removedAddresses)
+		.where(eq(removedAddresses.name, address));
+	const isFree = taken.length === 0 && removed.length === 0;
+	if (isFree && !isReserved) return address;
 	return `${subdomain}-${SecureRandom.randomHexUnsafe(3)}.${appsDomain}`;
 });
 

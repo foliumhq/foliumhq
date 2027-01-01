@@ -141,7 +141,6 @@ const NewProjectPageNoDeps = Html.component({
 										? h.queries.repos.value.connectUrl
 										: null,
 									reposError: getReposError(h.queries.repos),
-									reading: null,
 									onUpdateSearch: (search) =>
 										NewProjectPageMessage.UpdatedSearch({ search }),
 									onSubmitSearch: NewProjectPageMessage.SubmittedSearch(),
@@ -154,6 +153,7 @@ const NewProjectPageNoDeps = Html.component({
 											start: { _tag: "Database", engine },
 										}),
 									children: [],
+									footer: [],
 								}),
 							),
 					);

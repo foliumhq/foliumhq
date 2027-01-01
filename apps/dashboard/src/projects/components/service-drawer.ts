@@ -17,6 +17,7 @@ import { Html } from "effect/ui/html";
 import { makeTabs } from "effect/ui/kit";
 import { ArrowUpRight, ChevronDown, GitCommitHorizontal } from "lucide";
 import { CancelDeployment } from "#deployments/commands/cancel-deployment";
+import { DeploymentFailure } from "#deployments/components/deployment-failure";
 import { Deployments } from "#deployments/components/deployments";
 import { Log } from "#deployments/components/log";
 import { WatchDeploymentLogs } from "#deployments/queries/watch-deployment-logs";
@@ -52,6 +53,7 @@ const tabLabels: Record<DrawerTab, string> = {
 };
 
 const ServiceDrawerMessage = UiSchema.TaggedEnum({
+	ClearedSelection: {},
 	ClickedFold: {},
 	ClickedService: { serviceId: Schema.String },
 	SelectedTab: { tab: DrawerTab, serviceId: Schema.String },
@@ -72,10 +74,7 @@ function getShown(
 	services: ReadonlyArray<Service>,
 	selectedServiceId: string | null,
 ) {
-	return (
-		services.find(({ id }) => id === selectedServiceId) ??
-		services.find(isDeploying)
-	);
+	return services.find(({ id }) => id === selectedServiceId);
 }
 
 function getTabs({ kind, port }: Service): ReadonlyArray<DrawerTab> {
@@ -85,14 +84,8 @@ function getTabs({ kind, port }: Service): ReadonlyArray<DrawerTab> {
 		: ["deployments", "logs", "variables", "domains", "ports", "settings"];
 }
 
-function getTab(
-	service: Service,
-	selectedServiceId: string | null,
-	tab: DrawerTab,
-) {
-	return service.id === selectedServiceId && getTabs(service).includes(tab)
-		? tab
-		: "deployments";
+function getTab(service: Service, tab: DrawerTab) {
+	return getTabs(service).includes(tab) ? tab : "deployments";
 }
 
 function getLoggedDeployment(
@@ -115,6 +108,8 @@ const ServiceDrawerNoDeps = Html.component({
 		selectedServiceId: Schema.NullOr(Schema.String),
 		isPreview: Schema.Boolean,
 		organizationId: Schema.String,
+		projectId: Schema.String,
+		projectHandle: Schema.String,
 		servers: Schema.NullOr(Schema.Array(Server)),
 	}),
 	model: Schema.Struct({
@@ -146,7 +141,7 @@ const ServiceDrawerNoDeps = Html.component({
 						? queries.deployments.value
 						: [],
 					shown.deployment,
-					getTab(shown, selectedServiceId, model.tab),
+					getTab(shown, model.tab),
 					model.deploymentId,
 				);
 				return { deploymentId: id };
@@ -160,7 +155,13 @@ const ServiceDrawerNoDeps = Html.component({
 		deploymentId: null,
 		isRawEditor: false,
 	}),
+	onPropsChange: ({ selectedServiceId }, previous) =>
+		selectedServiceId === null && previous.selectedServiceId !== null
+			? ServiceDrawerMessage.ClearedSelection()
+			: undefined,
 	update: {
+		ClearedSelection: ($) =>
+			$.evolve({ tab: "deployments" as const, deploymentId: null }),
 		ClickedFold: ($) => $.evolve({ isFolded: (isFolded) => !isFolded }),
 		ClickedService: ($, { serviceId }) =>
 			$.emit(ServiceDrawerEvents.Selected({ serviceId })),
@@ -191,8 +192,15 @@ const ServiceDrawerNoDeps = Html.component({
 			$.evolve({ isRawEditor: (isRawEditor) => !isRawEditor }),
 	},
 	view: (h, model) => {
-		const { services, selectedServiceId, isPreview, organizationId, servers } =
-			h.props;
+		const {
+			services,
+			selectedServiceId,
+			isPreview,
+			organizationId,
+			projectId,
+			projectHandle,
+			servers,
+		} = h.props;
 		const isFolded = model.isFolded || isPreview;
 		const shown = getShown(services, selectedServiceId);
 		const fold = Button(h, {
@@ -255,7 +263,7 @@ const ServiceDrawerNoDeps = Html.component({
 
 		const deployment = shown.deployment;
 		const tabs = getTabs(shown);
-		const tab = getTab(shown, selectedServiceId, model.tab);
+		const tab = getTab(shown, model.tab);
 		const deployments = AsyncResult.isSuccess(h.queries.deployments)
 			? h.queries.deployments.value
 			: [deployment];
@@ -349,6 +357,20 @@ const ServiceDrawerNoDeps = Html.component({
 												ServerPicker(h, {
 													key: "server-picker",
 													props: { organizationId },
+												}),
+										],
+										failure: [
+											selected.status === "failed" &&
+												DeploymentFailure(h, {
+													key: `failure-${selected.id}`,
+													props: {
+														projectId,
+														service: { id: shown.id, name: shown.name },
+														deployment: selected,
+														lines,
+														isLatest: selected.id === deployment.id,
+														projectHandle,
+													},
 												}),
 										],
 										onPressDeployment: (deploymentId) =>

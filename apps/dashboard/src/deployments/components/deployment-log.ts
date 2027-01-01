@@ -1,4 +1,4 @@
-import type { Deployment, LogLine } from "@foliumhq/api/deployment";
+import type { Deployment, LogLine, Phase } from "@foliumhq/api/deployment";
 import {
 	getPhaseDuration,
 	getPhaseStatus,
@@ -14,11 +14,12 @@ import { PhaseProgress } from "./phase-progress";
 
 const phaseLabels = { build: "Build", deploy: "Deploy", start: "Start" };
 
-export type DeploymentLogProps<Picker> = {
+export type DeploymentLogProps<Picker, Failure> = {
 	deployment: Deployment;
 	lines: ReadonlyArray<LogLine>;
 	serverWait: ServerWait;
 	picker: Picker;
+	failure: Failure;
 };
 
 function getStatus(
@@ -38,13 +39,32 @@ function getWait(where: string | null, serverWait: ServerWait) {
 	return `${serverStatuses[serverWait.status]} ${serverWait.name}`;
 }
 
-export function DeploymentLog<M, Picker extends View.Children<M>>(
-	h: Html.H<M>,
-	{ deployment, lines, serverWait, picker }: DeploymentLogProps<Picker>,
+function getWhere(
+	{ where }: Phase,
+	name: PhaseName,
+	status: ReturnType<typeof getStatus>,
+	serverWait: ServerWait,
 ) {
-	const failedAt = phaseNames
-		.map((name) => deployment[name].finishedAt)
-		.findLast((finishedAt) => finishedAt !== null);
+	if (name === "build") return null;
+	return status === "waiting" || status === "stuck"
+		? getWait(where, serverWait)
+		: where;
+}
+
+export function DeploymentLog<
+	M,
+	Picker extends View.Children<M>,
+	Failure extends View.Children<M>,
+>(
+	h: Html.H<M>,
+	{
+		deployment,
+		lines,
+		serverWait,
+		picker,
+		failure,
+	}: DeploymentLogProps<Picker, Failure>,
+) {
 	return h.div
 		.key(deployment.id)
 		.class("deployment")
@@ -60,11 +80,7 @@ export function DeploymentLog<M, Picker extends View.Children<M>>(
 							.children(
 								h.i,
 								phaseLabels[name],
-								h.small(
-									status === "waiting" || status === "stuck"
-										? getWait(phase.where, serverWait)
-										: phase.where,
-								),
+								h.small(getWhere(phase, name, status, serverWait)),
 								status === "running" &&
 									phase.received !== undefined &&
 									PhaseProgress(h, phase.received),
@@ -83,15 +99,10 @@ export function DeploymentLog<M, Picker extends View.Children<M>>(
 			h.div.class("deployment-split").children(
 				Log(h, {
 					lines,
-					error:
-						deployment.error === null
-							? null
-							: {
-									at: failedAt ?? deployment.createdAt,
-									text: deployment.error,
-								},
+					empty: deployment.status === "failed" ? "No logs" : "No logs yet",
 				}),
 				...picker,
 			),
+			...failure,
 		);
 }

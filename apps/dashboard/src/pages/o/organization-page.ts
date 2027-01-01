@@ -197,13 +197,6 @@ const OrganizationPageNoDeps = Html.component({
 									serverCount: servers.length,
 									onPress: OrganizationPageMessage.ClickedServers(),
 								}),
-								ButtonLink(h, {
-									variant: "outline",
-									size: "sm",
-									href: AppRoute.NewProject.href({
-										params: { id: organizationId },
-									}),
-								}).children(Icon(h, { icon: Plus }), "New project"),
 							],
 						}),
 						h.div.class("workspace-body").children(
@@ -235,6 +228,13 @@ const OrganizationPageNoDeps = Html.component({
 														}),
 												}),
 											),
+										ButtonLink(h, {
+											variant: "outline",
+											size: "sm",
+											href: AppRoute.NewProject.href({
+												params: { id: organizationId },
+											}),
+										}).children(Icon(h, { icon: Plus }), "New project"),
 									),
 									h.div
 										.class("projects-grid")

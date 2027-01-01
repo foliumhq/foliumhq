@@ -3,6 +3,7 @@ import type { E2EConfig } from "e2e";
 
 const app = {
 	url: "http://127.0.0.1:0",
+	permissions: { "clipboard-write": "grant" as const },
 	command: {
 		executable: "bun",
 		args: ["run", "wrangler", "dev", "--ip", "127.0.0.1", "--port", "{port}"],

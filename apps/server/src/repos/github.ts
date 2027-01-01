@@ -156,7 +156,10 @@ const make = Effect.gen(function* () {
 			const others = found.filter(
 				(repo) => !repo.private && !own.some(({ id }) => id === repo.id),
 			);
-			return [...own, ...others].slice(0, limit);
+			return [
+				...own.map((repo) => ({ ...repo, isOwn: true })),
+				...others.map((repo) => ({ ...repo, isOwn: false })),
+			].slice(0, limit);
 		},
 		Effect.mapError(
 			() =>
