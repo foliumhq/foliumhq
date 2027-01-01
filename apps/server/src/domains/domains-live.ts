@@ -86,11 +86,6 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 		const [domain] = yield* db.select().from(domains).where(eq(domains.id, id));
 		if (domain === undefined) return yield* notFound;
 		yield* findService(domain.serviceId).pipe(Effect.mapError(() => notFound));
-		if (domain.isFolium) {
-			return yield* new Unavailable({
-				message: "The free address stays with the app",
-			});
-		}
 		yield* db.delete(domains).where(eq(domains.id, id));
 	}),
 });

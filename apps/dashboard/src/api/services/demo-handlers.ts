@@ -431,6 +431,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					...live,
 					...(live.source._tag === "Repo" &&
 						live.port !== null &&
+						!live.isServing &&
 						live.domains.length === 0 && {
 							domains: [
 								{
