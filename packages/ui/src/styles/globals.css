@@ -47,6 +47,8 @@
 @layer base {
 	* {
 		border-color: var(--border);
+		scrollbar-color: var(--input) transparent;
+		scrollbar-width: thin;
 	}
 	body {
 		color: var(--foreground);

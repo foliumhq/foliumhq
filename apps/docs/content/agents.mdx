@@ -5,6 +5,8 @@ description: Install the Folium agent skill, read docs as Markdown, and automate
 
 Anything you can do on the canvas, a coding agent can do through the `folium` CLI.
 
+To hand your agent a deploy, pick **Repo** in the bar at the bottom of the canvas (or open an empty project), then **Deploy with the CLI**. It copies a setup prompt for that project.
+
 ## Install the agent skill
 
 Install the [CLI](/cli), then run:
@@ -83,6 +85,8 @@ On `deploy_failed`, check logs:
 ```bash
 folium logs <service>
 ```
+
+Without a Folium login, read the [check on the commit](/repos#checks-on-github): it says which phase failed and which `folium logs` command to run.
 
 On `no_server`, generate an install command for the user to run on their server:
 

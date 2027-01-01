@@ -3,7 +3,7 @@ import { Icon } from "@foliumhq/ui/components/icon";
 import { StatusDot } from "@foliumhq/ui/components/status-dot";
 import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ArrowLeft, Maximize2, Plus } from "lucide";
+import { ArrowLeft, Maximize2 } from "lucide";
 import { ServersButton } from "../servers-button";
 import { WorkspaceBar } from "../workspace-bar";
 
@@ -14,10 +14,8 @@ export type CanvasBarProps<M, Title> = {
 	title: Title;
 	serverCount: number;
 	isServerNeeded: boolean;
-	canAdd: boolean;
 	isExpanded: boolean;
 	canToggleExpanded: boolean;
-	onPressAdd: M;
 	onPressServers: M;
 	onToggleExpanded: M;
 };
@@ -29,10 +27,8 @@ export function CanvasBar<M, Title extends View.Children<M>>(
 		title,
 		serverCount,
 		isServerNeeded,
-		canAdd,
 		isExpanded,
 		canToggleExpanded,
-		onPressAdd,
 		onPressServers,
 		onToggleExpanded,
 	}: CanvasBarProps<M, Title>,
@@ -54,12 +50,6 @@ export function CanvasBar<M, Title extends View.Children<M>>(
 				isNeeded: isServerNeeded,
 				onPress: onPressServers,
 			}),
-			canAdd &&
-				Button(h, {
-					variant: "outline",
-					size: "sm",
-					onPress: onPressAdd,
-				}).children(Icon(h, { icon: Plus }), "Add"),
 			canToggleExpanded &&
 				Button(h, {
 					variant: "ghost",

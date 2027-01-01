@@ -75,7 +75,7 @@ Returns `{"status":"ok"}`. Put HTTPS in front of port `3000`, or run Folium on i
 
 ## Connect GitHub
 
-Open your Folium URL right away and click **Continue with GitHub**. GitHub creates a read-only app and asks which repos Folium can see.
+Open your Folium URL right away and click **Continue with GitHub**. GitHub creates an app that reads code and posts [checks](/repos#checks-on-github), and asks which repos Folium can see.
 
 Finish this right after starting—whoever opens a fresh instance first can claim it. To register the app under a GitHub organization, open `<PUBLIC_URL>/api/github/setup?organization=<name>`.
 
@@ -97,6 +97,8 @@ docker run -d --name folium-relay --restart unless-stopped --network host \
 ```
 
 Then start Folium with `RELAY_ADDRESS` set to that machine's IP and the same `RELAY_SECRET`, and run the install command again on each server.
+
+Folium tells the relay which server each domain and port goes to, over port `80`. The relay remembers it, so your apps stay up when Folium is down. Each relay works with one Folium.
 
 The relay gets certificates from Let's Encrypt and handles HTTPS, so whoever runs it can read the traffic. Certificates are stored on your servers, locked with `RELAY_SECRET`, so a new relay picks them up.
 

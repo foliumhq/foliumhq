@@ -17,12 +17,13 @@
 
 ## GitHub
 
-GitHub sign-in, private repos and deploys on push all come from one GitHub App, which can read code and never write it. Public repos deploy without it.
+GitHub sign-in, private repos and deploys on push all come from one GitHub App, which can read code, post checks on commits, and never write code. Public repos deploy without it.
 
 On a new Folium, press **Continue with GitHub**: GitHub asks you to create the app, then which repos it can see. Folium keeps the app's keys in its database, encrypted with `AUTH_SECRET`. Only the first person to sign up can create it, and only while there are no `GITHUB_*` variables. To make an organization own the app, open `/api/github/setup?organization=<name>` instead.
 
 - New code from a private repo deploys only for people who can read it on GitHub. Building the live commit again, like after a variable changes, and pushes use the access of whoever deployed the service last, so it stops when that person loses access
 - A push deploys the services that follow that branch. In a repo with several apps, one is skipped only when every changed file is in another app's folder, so a change to shared code deploys them all
+- Every deploy is a check on its commit (`src/github/report-checks.ts`), if whoever deployed the service last can write to the repo. Checks can be public, so they only contain text from `src/github/describe-check.ts`, never an error or a log as it is
 - GitHub can't reach `localhost`, so pushes deploy nothing there. Set `PUBLIC_URL` to a tunnel to try it
 
 Free addresses and people's own domains point at the relay (`apps/relay`), and each server connects out to it (`apps/daemon/src/tunnel.rs`), so servers need no public IP and no open ports. The connection is HTTP/2 over TLS 1.3, and the server only accepts the key Folium derives from `RELAY_SECRET`. The relay gets the certificates and handles HTTPS. It keeps them on the server, encrypted with a key only relays have. Folium signs the list of domains and ports each server may serve with `RELAY_SECRET`, so the relay checks it without asking Folium. Without a relay there are no free addresses, and a person's domain points straight at the server, which needs ports 80 and 443 open.

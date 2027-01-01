@@ -106,7 +106,7 @@ const remove = Command.make(
 	}),
 ).pipe(
 	Command.withAlias("rm"),
-	Command.withDescription("Take a domain off its service"),
+	Command.withDescription("Take a domain or a free address off its service"),
 	Command.provide(Folium.layer),
 );
 

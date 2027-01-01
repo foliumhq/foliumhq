@@ -11,7 +11,8 @@ On hosted Folium (or self-hosted instances with [`APPS_DOMAIN`](/self-hosting-co
 - It works like [your own domain](#your-own-domain): traffic goes through a Folium relay, which handles HTTPS for your app.
 - HTTP redirects to HTTPS (`308`).
 - The subdomain comes from the repo name (with a random suffix if taken or reserved). In a monorepo, APIs add their service name, like `shop-api`.
-- Free addresses can't be removed.
+- To make an app private, remove its address in the **Domains** tab or with `folium domains remove shop.folium.run`. It stays private on later deploys.
+- For 30 days after you remove an address or its app is gone for good, only your organization can use it again, with `folium domains add shop shop.folium.run`. After that, anyone can get it.
 - The address is public, so protect anything that shouldn't be open to everyone with a login or a token.
 - Databases stay private. Standalone Docker images don't support domains yet.
 

@@ -5,7 +5,6 @@ import { RelayConfig } from "../config";
 import { deployments, servers, volumeRemovals } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
-import { findContested } from "../domains/find-contested";
 import { parseVariables } from "../projects/parse-variables";
 import { findMesh, toPrivateAddress } from "./find-mesh";
 import { findRelay } from "./find-relay";
@@ -149,13 +148,6 @@ export const findDesired = Effect.fn("findDesired")(function* (
 	const isLeavingPorts = addresses.some(
 		({ directServerId }) => directServerId === serverId,
 	);
-	const contested = yield* findContested(
-		server.organizationId,
-		ownDomains.map(({ name }) => name),
-	);
-	const relayed = ownDomains.filter(
-		({ name, isDirect }) => !isDirect || !contested.includes(name),
-	);
 	return {
 		serverId,
 		workloads,
@@ -163,11 +155,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			Option.isNone(relay) ||
 			isLeavingPorts ||
 			ownDomains.some(({ isDirect }) => isDirect),
-		relay: yield* findRelay({
-			serverId,
-			serviceIds,
-			domains: relayed,
-		}),
+		relay: yield* findRelay(serverId, serviceIds),
 		tunnelToken: null,
 		mesh: yield* findMesh(serverId),
 		removedVolumes: removals.map(({ serviceId }) => serviceId),

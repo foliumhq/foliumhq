@@ -86,7 +86,7 @@ export const Desired = Schema.Struct({
 		Schema.Struct({
 			addresses: Schema.Array(Schema.String),
 			publicKey: Schema.String,
-			claims: Schema.String,
+			token: Schema.String,
 			domains: Schema.Array(Schema.String),
 			ports: Schema.Array(
 				Schema.Struct({

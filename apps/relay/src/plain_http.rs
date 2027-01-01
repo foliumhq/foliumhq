@@ -1,7 +1,7 @@
 use std::{convert::Infallible, sync::Arc};
 
 use hyper::{
-    Request, Response, StatusCode, body::Incoming, header::HOST, header::LOCATION,
+    Method, Request, Response, StatusCode, body::Incoming, header::HOST, header::LOCATION,
     server::conn::http1, service::service_fn,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
@@ -9,7 +9,9 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::{Body, Relay, Result, sockets::accept_until, to_body};
+use crate::{Body, Relay, Result, folium, sockets::accept_until, to_body};
+
+const ROUTES_PATH: &str = "/.well-known/folium-relay/routes";
 
 #[derive(Deserialize)]
 struct Package {
@@ -27,8 +29,14 @@ fn redirect(request: &Request<Incoming>) -> Result<Response<Body>> {
     Ok(redirect.body(to_body(""))?)
 }
 
-fn answer(relay: &Relay, request: &Request<Incoming>) -> Result<Response<Body>> {
+async fn answer(relay: &Arc<Relay>, request: Request<Incoming>) -> Result<Response<Body>> {
     let path = request.uri().path();
+    if path == ROUTES_PATH {
+        return match *request.method() {
+            Method::PUT => folium::accept(relay, request).await,
+            _ => folium::describe(relay).await,
+        };
+    }
     if path == "/.well-known/folium-relay" {
         let Package { version } = serde_json::from_str(include_str!("../package.json"))?;
         return Ok(Response::new(to_body(
@@ -36,16 +44,16 @@ fn answer(relay: &Relay, request: &Request<Incoming>) -> Result<Response<Body>> 
         )));
     }
     if let Some(token) = path.strip_prefix("/.well-known/acme-challenge/")
-        && let Some(proof) = relay.certificates.find_proof(token)
+        && let Some(proof) = relay.certificates.prove(token)
     {
         return Ok(Response::new(to_body(proof)));
     }
-    redirect(request)
+    redirect(&request)
 }
 
 async fn welcome(relay: Arc<Relay>, stream: TcpStream) {
     let service = service_fn(async |request| {
-        let answered = answer(&relay, &request).unwrap_or_else(|error| {
+        let answered = answer(&relay, request).await.unwrap_or_else(|error| {
             let mut refused = Response::new(to_body(error.to_string()));
             *refused.status_mut() = StatusCode::BAD_REQUEST;
             refused

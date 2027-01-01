@@ -1,38 +1,37 @@
 use std::{
     collections::HashMap,
     env,
-    path::Path,
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use aws_lc_rs::{
     aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey},
+    agreement::{ECDH_P256, PrivateKey},
+    digest::{SHA256, digest},
+    encoding::{AsDer, Pkcs8V1Der},
     rand::{SecureRandom, SystemRandom},
 };
+use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD as URL_SAFE_NO_PAD};
 use instant_acme::{
-    Account, AuthorizationStatus, ChallengeType, Identifier, NewAccount, NewOrder, OrderStatus,
+    Account, AuthorizationStatus, ChallengeType, Identifier, Key, NewOrder, OrderStatus,
     RetryPolicy,
 };
 use parking_lot::Mutex;
 use rustls::{
     crypto::aws_lc_rs::sign::any_supported_type,
-    pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+    pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, pem::PemObject},
     server::{ClientHello, ResolvesServerCert},
     sign::CertifiedKey,
 };
-use tokio::{
-    fs::{self, OpenOptions},
-    io::AsyncWriteExt,
-    sync::OnceCell,
-};
+use tokio::{sync::OnceCell, time::sleep};
 use x509_parser::parse_x509_certificate;
 
-use crate::{Result, claims::Secret, tunnel::Tunnel};
+use crate::{Result, secret::Secret, tunnel::Tunnel};
 
-const ACCOUNT_PATH: &str = "data/acme-account.json";
 const FIRST_RETRY: Duration = Duration::from_secs(60);
 const LONGEST_RETRY: Duration = Duration::from_secs(60 * 60);
+const SHARE_RETRIES: [u64; 5] = [0, 1, 2, 4, 8];
 
 struct Certificate {
     key: Arc<CertifiedKey>,
@@ -84,9 +83,22 @@ impl Slot {
     }
 }
 
+fn get_account_key(secret: &Secret) -> Result<(PrivatePkcs8KeyDer<'static>, String)> {
+    let key = PrivateKey::from_private_key(&ECDH_P256, &secret.derive("certificate account"))?;
+    let public_key = key.compute_public_key()?;
+    let point = public_key.as_ref().get(1..).ok_or("The key is empty")?;
+    let (x, y) = point.split_at(point.len() / 2);
+    let (x, y) = (URL_SAFE_NO_PAD.encode(x), URL_SAFE_NO_PAD.encode(y));
+    let described = format!(r#"{{"crv":"P-256","kty":"EC","x":"{x}","y":"{y}"}}"#);
+    let proof = URL_SAFE_NO_PAD.encode(digest(&SHA256, described.as_bytes()));
+    let key: Pkcs8V1Der = key.as_der()?;
+    Ok((key.as_ref().to_vec().into(), proof))
+}
+
 pub struct Certificates {
     slots: Mutex<HashMap<String, Arc<Slot>>>,
-    proofs: Mutex<HashMap<String, String>>,
+    account_key: PrivatePkcs8KeyDer<'static>,
+    account_proof: String,
     account: OnceCell<Account>,
     directory: String,
     sealing_key: LessSafeKey,
@@ -107,19 +119,23 @@ impl ResolvesServerCert for Certificates {
 
 impl Certificates {
     pub fn new(secret: &Secret, directory: String) -> Result<Self> {
+        let (account_key, account_proof) = get_account_key(secret)?;
         let sealing_key = secret.derive("certificate storage");
         let sealing_key = UnboundKey::new(&CHACHA20_POLY1305, &sealing_key);
         Ok(Self {
             slots: Mutex::default(),
-            proofs: Mutex::default(),
+            account_key,
+            account_proof,
             account: OnceCell::new(),
             directory,
             sealing_key: LessSafeKey::new(sealing_key.map_err(|error| error.to_string())?),
         })
     }
 
-    pub fn find_proof(&self, token: &str) -> Option<String> {
-        self.proofs.lock().get(token).cloned()
+    pub fn prove(&self, token: &str) -> Option<String> {
+        let is_token = |letter: char| letter.is_ascii_alphanumeric() || "-_".contains(letter);
+        let proof = format!("{token}.{}", self.account_proof);
+        token.chars().all(is_token).then_some(proof)
     }
 
     fn get_slot(&self, domain: &str) -> Arc<Slot> {
@@ -198,7 +214,15 @@ impl Certificates {
             return;
         };
         let (domain, tunnel) = (domain.to_string(), tunnel.clone());
-        tokio::spawn(async move { tunnel.save_certificate(&domain, sealed).await });
+        tokio::spawn(async move {
+            for wait in SHARE_RETRIES {
+                sleep(Duration::from_secs(wait)).await;
+                let saved = tunnel.save_certificate(&domain, sealed.clone()).await;
+                if saved.is_ok() {
+                    return;
+                }
+            }
+        });
     }
 
     async fn load(&self, domain: &str, tunnel: &Tunnel) -> Result<Certificate> {
@@ -234,35 +258,20 @@ impl Certificates {
     }
 
     async fn get_account(&self) -> Result<Account> {
-        let builder = || match env::var("ACME_ROOT") {
+        let builder = match env::var("ACME_ROOT") {
             Ok(path) => Account::builder_with_root(path),
             Err(_) => Account::builder(),
         };
-        if Path::new(ACCOUNT_PATH).exists() {
-            let saved = serde_json::from_slice(&fs::read(ACCOUNT_PATH).await?)?;
-            return Ok(builder()?.from_credentials(saved).await?);
-        }
-        let new = NewAccount {
-            contact: &[],
-            terms_of_service_agreed: true,
-            only_return_existing: false,
-        };
-        let (account, credentials) = builder()?
-            .create(&new, self.directory.clone(), None)
-            .await?;
-        let mut file = OpenOptions::new();
-        let file = file.write(true).create_new(true).mode(0o600);
-        let mut file = file.open(ACCOUNT_PATH).await?;
-        file.write_all(&serde_json::to_vec(&credentials)?).await?;
-        file.flush().await?;
-        Ok(account)
+        let key = self.account_key.clone_key();
+        let account = (Key::from_pkcs8_der(key.clone_key())?, key.into());
+        let directory = self.directory.clone();
+        Ok(builder?.create_from_key(account, directory).await?.0)
     }
 
     async fn order(&self, domain: &str) -> Result<Certificate> {
         let account = self.account.get_or_try_init(|| self.get_account()).await?;
         let names = [Identifier::Dns(domain.into())];
         let mut order = account.new_order(&NewOrder::new(&names)).await?;
-        let mut tokens = Vec::new();
         let mut authorizations = order.authorizations();
         while let Some(authorization) = authorizations.next().await {
             let mut authorization = authorization?;
@@ -271,16 +280,9 @@ impl Certificates {
             }
             let challenge = authorization.challenge(ChallengeType::Http01);
             let mut challenge = challenge.ok_or("There’s no HTTP challenge")?;
-            let proof = challenge.key_authorization().as_str().to_string();
-            tokens.push(challenge.token.clone());
-            self.proofs.lock().insert(challenge.token.clone(), proof);
             challenge.set_ready().await?;
         }
-        let status = order.poll_ready(&RetryPolicy::default()).await;
-        self.proofs
-            .lock()
-            .retain(|token, _| !tokens.contains(token));
-        if status? != OrderStatus::Ready {
+        if order.poll_ready(&RetryPolicy::default()).await? != OrderStatus::Ready {
             return Err("The certificate authority couldn’t reach this relay on the domain".into());
         }
         let key = order.finalize().await?;

@@ -1,3 +1,4 @@
+import { getFreeColumn } from "@foliumhq/api/get-free-column";
 import type { ServiceKind, ServiceSource } from "@foliumhq/api/project";
 import { Writer } from "@foliumhq/live/live";
 import { eq } from "drizzle-orm";
@@ -40,7 +41,7 @@ export const addService = Effect.fn("addService")(function* ({
 			...values,
 			projectId,
 			name: yield* getFreeName(projectId, name),
-			column: Math.max(-1, ...existing.map(({ column }) => column)) + 1,
+			column: getFreeColumn(existing.map(({ column }) => column)),
 			row: 0,
 		})
 		.returning({ id: services.id });

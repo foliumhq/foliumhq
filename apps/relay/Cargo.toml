@@ -8,7 +8,9 @@ aws-lc-rs = { version = "1", default-features = false, features = [
 	"aws-lc-sys",
 	"ring-sig-verify",
 ] }
+base64 = "0.22"
 bytes = "1"
+cap = "0.1"
 futures-util = { version = "0.3", default-features = false, features = [
 	"sink",
 ] }

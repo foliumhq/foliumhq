@@ -13,34 +13,34 @@ use hyper::{Method, Request, Response, StatusCode, body::Incoming, client::conn:
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use parking_lot::Mutex;
 use tokio::{
-    io::{AsyncWriteExt, DuplexStream, copy, duplex, split},
+    io::{AsyncWrite, AsyncWriteExt, DuplexStream, duplex, split},
     time::{interval, sleep, timeout},
 };
 use tokio_util::{
     codec::{FramedRead, LinesCodec, LinesCodecError},
     io::{InspectReader, InspectWriter},
+    sync::CancellationToken,
     task::AbortOnDropHandle,
 };
 
 use crate::{
-    Body, Failure, Relay, Result,
+    Body, Relay, Result,
     apps::Apps,
-    claims::Claims,
     sockets::CLOSE_TIME,
-    streams::{AnyStream, read_body, send_body},
+    streams::{AnyStream, BUFFER_SIZE, read_body, send_body},
     to_body,
 };
 
-const STREAM_WINDOW: u32 = 1024 * 1024;
+const STREAM_WINDOW: u32 = 256 * 1024;
 const CONNECTION_WINDOW: u32 = i32::MAX as u32;
-const BUFFER_SIZE: usize = 64 * 1024;
-const LONGEST_CLAIMS: usize = 1024 * 1024;
+const LONGEST_TOKEN: usize = 1024;
 const LARGEST_CERTIFICATE: usize = 64 * 1024;
 const ANSWER_TIME: Duration = Duration::from_secs(10);
 
 pub struct Tunnel {
     pub server_id: String,
     pub apps: Mutex<Arc<Apps>>,
+    streams: Mutex<CancellationToken>,
     sender: http2::SendRequest<Body>,
 }
 
@@ -61,19 +61,46 @@ async fn send(
     }
 }
 
+async fn deliver(
+    relay: &Relay,
+    body: Incoming,
+    visitor: &mut (impl AsyncWrite + Unpin),
+) -> Result<()> {
+    let mut chunks = body.into_data_stream();
+    while let Some(chunk) = chunks.try_next().await? {
+        tokio::select! {
+            biased;
+            written = visitor.write_all(&chunk) => written?,
+            () = relay.memory.lose_patience() => return Err("The visitor stopped reading".into()),
+        }
+    }
+    visitor.shutdown().await?;
+    Ok(())
+}
+
 impl Tunnel {
-    pub fn open(&self, path: String) -> DuplexStream {
+    pub fn open(&self, relay: &Arc<Relay>, path: String) -> DuplexStream {
         let (visitor, server) = duplex(BUFFER_SIZE);
         let (from_visitor, mut to_visitor) = split(server);
-        let sender = self.sender.clone();
+        let (relay, sender) = (relay.clone(), self.sender.clone());
+        let cut = self.streams.lock().child_token();
         tokio::spawn(async move {
-            let body = send_body(from_visitor);
-            let response = send(&sender, Method::POST, &path, body).await?;
-            copy(&mut read_body(response.into_body()), &mut to_visitor).await?;
-            to_visitor.shutdown().await?;
-            Ok::<_, Failure>(())
+            let exchanging = async {
+                let body = send_body(from_visitor, cut.clone());
+                let response = send(&sender, Method::POST, &path, body).await?;
+                deliver(&relay, response.into_body(), &mut to_visitor).await
+            };
+            if !matches!(cut.run_until_cancelled(exchanging).await, Some(Ok(()))) {
+                cut.cancel();
+            }
         });
         visitor
+    }
+
+    fn cut_streams(&self) {
+        let mut streams = self.streams.lock();
+        streams.cancel();
+        *streams = CancellationToken::new();
     }
 
     pub async fn load_certificate(&self, name: &str) -> Result<Bytes> {
@@ -113,6 +140,7 @@ pub async fn serve(relay: Arc<Relay>, stream: AnyStream) -> Result<()> {
         .timer(TokioTimer::new())
         .initial_stream_window_size(STREAM_WINDOW)
         .initial_connection_window_size(CONNECTION_WINDOW)
+        .max_send_buf_size(BUFFER_SIZE)
         .keep_alive_interval(Duration::from_secs(15))
         .keep_alive_timeout(Duration::from_secs(10))
         .keep_alive_while_idle(true)
@@ -120,20 +148,23 @@ pub async fn serve(relay: Arc<Relay>, stream: AnyStream) -> Result<()> {
         .await?;
     let _connection = AbortOnDropHandle::new(tokio::spawn(connection));
 
-    let asking = send(&sender, Method::GET, "/claims", to_body(""));
+    let asking = send(&sender, Method::GET, "/identity", to_body(""));
     let answer = timeout(ANSWER_TIME, asking).await??;
-    let codec = LinesCodec::new_with_max_length(LONGEST_CLAIMS);
-    let mut signed = FramedRead::new(read_body(answer.into_body()), codec);
-    let first = timeout(ANSWER_TIME, signed.next()).await?;
-    let first = first.ok_or("It claimed nothing")??;
-    let claims = relay.secret.read_claims(&first)?;
+    let codec = LinesCodec::new_with_max_length(LONGEST_TOKEN);
+    let mut changes = FramedRead::new(read_body(answer.into_body()), codec);
+    let token = timeout(ANSWER_TIME, changes.next()).await?;
+    let token = token.ok_or("It didn’t say which server it is")??;
     let tunnel = Arc::new(Tunnel {
-        server_id: claims.server_id.clone(),
+        server_id: relay.secret.read_server_id(&token)?,
         apps: Mutex::default(),
+        streams: Mutex::default(),
         sender,
     });
-    let ended = follow(&relay, &tunnel, claims, signed, &bytes).await;
-    relay.registry.release(&tunnel);
+    for name in relay.routes.connect(&tunnel.server_id, &tunnel) {
+        relay.certificates.share(&name, &tunnel);
+    }
+    let ended = follow(&relay, &tunnel, changes, &bytes).await;
+    relay.routes.disconnect(&tunnel.server_id, &tunnel);
     relay.traffic.add(&tunnel.server_id, take(&bytes));
     ended
 }
@@ -142,45 +173,25 @@ fn take(bytes: &AtomicU64) -> u64 {
     bytes.swap(0, Ordering::Relaxed)
 }
 
-fn accept_claims(relay: &Relay, tunnel: &Arc<Tunnel>, claims: Claims) -> Result<()> {
-    if claims.server_id != tunnel.server_id {
-        return Err("It turned into another server".into());
-    }
-    *tunnel.apps.lock() = Arc::default();
-    for claim in &claims.names {
-        let is_new = relay
-            .registry
-            .get(&claim.name)
-            .is_none_or(|owner| !Arc::ptr_eq(&owner, tunnel));
-        if is_new {
-            relay.certificates.share(&claim.name, tunnel);
-        }
-    }
-    relay.registry.claim(tunnel, claims.names);
-    Ok(())
-}
-
 async fn follow(
     relay: &Relay,
-    tunnel: &Arc<Tunnel>,
-    claims: Claims,
-    mut signed: impl TryStream<Ok = String, Error = LinesCodecError> + Unpin,
+    tunnel: &Tunnel,
+    mut changes: impl TryStream<Ok = String, Error = LinesCodecError> + Unpin,
     bytes: &AtomicU64,
 ) -> Result<()> {
-    accept_claims(relay, tunnel, claims)?;
     let mut counting = interval(Duration::from_secs(15));
     let mut is_leaving = false;
     loop {
         tokio::select! {
-            next = signed.try_next() => {
-                let next = next?.ok_or("It disconnected")?;
-                accept_claims(relay, tunnel, relay.secret.read_claims(&next)?)?;
+            change = changes.try_next() => {
+                change?.ok_or("It disconnected")?;
+                *tunnel.apps.lock() = Arc::default();
             }
             _ = counting.tick() => {
                 tunnel.apps.lock().close_unused();
                 relay.traffic.add(&tunnel.server_id, take(bytes));
                 if !relay.traffic.has_left(&tunnel.server_id) {
-                    return Err("It used all its traffic for the month".into());
+                    tunnel.cut_streams();
                 }
             }
             _ = relay.draining.cancelled(), if !is_leaving => {

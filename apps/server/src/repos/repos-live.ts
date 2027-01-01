@@ -23,6 +23,7 @@ export const ReposLive = ReposRpc.toLayer(
 						language: repo.language,
 						pushedAt: repo.pushed_at,
 						isPrivate: repo.private,
+						isOwn: repo.isOwn,
 					})),
 					connectUrl:
 						hasApp || canCreate

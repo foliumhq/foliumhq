@@ -1,7 +1,6 @@
 import type { DatabaseEngine } from "@foliumhq/api/project";
 import type { Repo } from "@foliumhq/api/repo";
 import { Icon } from "@foliumhq/ui/components/icon";
-import { StatusDot } from "@foliumhq/ui/components/status-dot";
 import { DateTime } from "effect";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
@@ -21,48 +20,38 @@ const databases = [
 	{ engine: "redis", label: "Redis", icon: Layers },
 ] as const;
 
-export type RepoPaletteProps<M, Children> = {
+export type RepoPaletteProps<M, Children, Footer> = {
 	search: string;
 	repos: ReadonlyArray<Repo> | null;
 	connectUrl: string | null;
 	reposError: string | null;
-	reading: string | null;
 	onUpdateSearch: (search: string) => M;
 	onSubmitSearch: M;
 	onPressRepo: (repo: string) => M;
 	onPressDatabase: (engine: DatabaseEngine) => M;
 	children: Children;
+	footer: Footer;
 };
 
-export function RepoPalette<M, Children extends View.Children<M>>(
+export function RepoPalette<
+	M,
+	Children extends View.Children<M>,
+	Footer extends View.Children<M>,
+>(
 	h: Html.H<M>,
 	{
 		search,
 		repos,
 		connectUrl,
 		reposError,
-		reading,
 		onUpdateSearch,
 		onSubmitSearch,
 		onPressRepo,
 		onPressDatabase,
 		children,
-	}: RepoPaletteProps<M, Children>,
+		footer,
+	}: RepoPaletteProps<M, Children, Footer>,
 ) {
-	if (reading !== null) {
-		return h.section
-			.key("palette")
-			.class("palette")
-			.attr("aria-labelledby", "palette-title")
-			.children(
-				h.h1.id("palette-title").children("Deploy a repo"),
-				h.p
-					.class("palette-box palette-reading")
-					.attr("role", "status")
-					.children(StatusDot(h, { status: "pending" }), `Reading ${reading}`),
-			);
-	}
-
 	return h.section
 		.key("palette")
 		.class("palette")
@@ -144,6 +133,7 @@ export function RepoPalette<M, Children extends View.Children<M>>(
 							),
 					),
 				),
+				...footer,
 			),
 		);
 }

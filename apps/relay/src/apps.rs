@@ -7,12 +7,12 @@ use std::{
 use hyper::{
     Request, Response,
     body::Incoming,
-    client::conn::http1::{SendRequest, handshake},
+    client::conn::http1::{Builder, SendRequest},
 };
 use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
 
-use crate::{Result, tunnel::Tunnel};
+use crate::{Relay, Result, streams::BUFFER_SIZE, tunnel::Tunnel};
 
 const LONGEST_IDLE: Duration = Duration::from_secs(1);
 
@@ -61,7 +61,8 @@ impl Apps {
 
     pub async fn send(
         self: &Arc<Self>,
-        tunnel: &Tunnel,
+        relay: &Arc<Relay>,
+        tunnel: &Arc<Tunnel>,
         domain: &str,
         mut request: Request<Incoming>,
     ) -> Result<Response<Incoming>> {
@@ -77,8 +78,11 @@ impl Apps {
                 },
             }
         }
-        let app = TokioIo::new(tunnel.open(format!("/domains/{domain}")));
-        let (mut sender, connection) = handshake(app).await?;
+        let app = TokioIo::new(tunnel.open(relay, format!("/domains/{domain}")));
+        let (mut sender, connection) = Builder::new()
+            .max_buf_size(BUFFER_SIZE)
+            .handshake(app)
+            .await?;
         tokio::spawn(connection.with_upgrades());
         let response = sender.send_request(request).await?;
         self.keep(domain, sender);

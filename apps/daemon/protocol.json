@@ -210,7 +210,7 @@
 							"properties": {
 								"addresses": { "type": "array", "items": { "type": "string" } },
 								"publicKey": { "type": "string" },
-								"claims": { "type": "string" },
+								"token": { "type": "string" },
 								"domains": { "type": "array", "items": { "type": "string" } },
 								"ports": {
 									"type": "array",
@@ -243,7 +243,7 @@
 							"required": [
 								"addresses",
 								"publicKey",
-								"claims",
+								"token",
 								"domains",
 								"ports"
 							],

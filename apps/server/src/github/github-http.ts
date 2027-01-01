@@ -13,6 +13,7 @@ import { GitHub } from "../repos/github";
 import { deployPush, Push } from "./deploy-push";
 import { GitHubApp } from "./github-app";
 import { GitHubClient } from "./github-client";
+import { CheckRun, CheckSuite, rerunCheck, rerunSuite } from "./rerun-check";
 import { Access, saveAccess } from "./save-access";
 import { makeSetupPage } from "./setup-page";
 
@@ -20,6 +21,8 @@ const STATE_COOKIE = "folium_github_setup";
 const RETURN_COOKIE = "folium_github_return";
 
 const decodeAccess = Schema.decodeEffect(Schema.fromJsonString(Access));
+const decodeCheckRun = Schema.decodeEffect(Schema.fromJsonString(CheckRun));
+const decodeCheckSuite = Schema.decodeEffect(Schema.fromJsonString(CheckSuite));
 const decodePush = Schema.decodeEffect(Schema.fromJsonString(Push));
 
 export const GitHubHttp = HttpRouter.use((router) =>
@@ -65,6 +68,16 @@ export const GitHubHttp = HttpRouter.use((router) =>
 				if (event === "push") {
 					yield* live
 						.mutation(deployPush(deliveryId, yield* decodePush(json)))
+						.pipe(Effect.provideContext(actions));
+				}
+				if (event === "check_run") {
+					yield* live
+						.mutation(rerunCheck(yield* decodeCheckRun(json)))
+						.pipe(Effect.provideContext(actions));
+				}
+				if (event === "check_suite") {
+					yield* live
+						.mutation(rerunSuite(yield* decodeCheckSuite(json)))
 						.pipe(Effect.provideContext(actions));
 				}
 				if (event.startsWith("installation")) {

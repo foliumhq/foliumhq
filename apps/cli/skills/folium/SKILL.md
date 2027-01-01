@@ -40,9 +40,17 @@ until they approve. Never approve it for them.
 3. It waits until the app is live or failed. A build can take minutes: use a
    long timeout, or `--no-wait` and then `folium list`.
 4. On `deploy_failed`, read `folium logs <service>`, fix the code, push, and
-   deploy again. `folium deployments <service>` lists the earlier ones.
+   deploy again. `folium deployments <service>` lists the earlier ones. The last
+   line of a failed deployment's logs says why it failed.
 5. On `no_server`, no server can run it. `folium servers add` prints a command
    the user runs as root on their machine.
+
+After a push, GitHub shows a `Folium / <service>` check on that commit, not on
+the pull request once it's merged:
+`gh api repos/<owner>/<repo>/commits/<sha>/check-runs`. When it fails, its
+`output.summary` has the `folium logs` command to run. No check can mean that
+the GitHub account that deployed the service can't write to the repo: use
+`folium list` then.
 
 For a private repo, `folium repos add` prints a page where the user picks which
 repos Folium can see.
@@ -86,6 +94,10 @@ Websites and APIs get a domain: `folium domains add`. Anything else that speaks
 TCP or UDP gets a public address with `folium ports open <service> <port>`. It
 puts the app on the internet, so only open one when the user asks. Databases
 can't have one.
+
+Apps from a repo may also get a free address. `folium domains remove` takes it
+off for good: the app stays without it on later deploys, and nobody can use that
+address again.
 
 ## Delete and restore
 

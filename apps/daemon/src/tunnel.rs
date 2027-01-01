@@ -18,8 +18,9 @@ use crate::{
     served::Served,
 };
 
-const STREAM_WINDOW: u32 = 1024 * 1024;
+const STREAM_WINDOW: u32 = 256 * 1024;
 const CONNECTION_WINDOW: u32 = i32::MAX as u32;
+const SEND_BUFFER_SIZE: usize = 64 * 1024;
 const CONNECT_TIME: Duration = Duration::from_secs(10);
 const RETRY_TIME: Duration = Duration::from_secs(1);
 
@@ -112,6 +113,7 @@ async fn connect(
         .timer(TokioTimer::new())
         .initial_stream_window_size(STREAM_WINDOW)
         .initial_connection_window_size(CONNECTION_WINDOW)
+        .max_send_buf_size(SEND_BUFFER_SIZE)
         .max_concurrent_streams(u32::MAX)
         .max_pending_accept_reset_streams(usize::MAX)
         .max_local_error_reset_streams(None)

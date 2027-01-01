@@ -18,7 +18,11 @@ use hyper_util::{
 };
 use tokio::{io::copy_bidirectional, time::sleep};
 
-use crate::{Body, Relay, Result, streams::AnyStream, to_body};
+use crate::{
+    Body, Relay, Result,
+    streams::{AnyStream, BUFFER_SIZE},
+    to_body,
+};
 
 const LAST_REQUEST_TIME: Duration = Duration::from_secs(5);
 const HOP_BY_HOP: [HeaderName; 7] = [
@@ -129,7 +133,7 @@ async fn connect(visitor: OnUpgrade, app: OnUpgrade) -> Result<()> {
 }
 
 async fn forward(
-    relay: &Relay,
+    relay: &Arc<Relay>,
     mut request: Request<Incoming>,
     domain: &str,
     visitor: IpAddr,
@@ -140,7 +144,7 @@ async fn forward(
         let text = "This connection is for another domain";
         return Ok(answer(StatusCode::MISDIRECTED_REQUEST, text));
     };
-    let Some(tunnel) = relay.registry.find(domain).await else {
+    let Some(tunnel) = relay.routes.find(domain).await else {
         let text = "The server of this site is disconnected";
         return Ok(answer(StatusCode::BAD_GATEWAY, text));
     };
@@ -152,10 +156,19 @@ async fn forward(
         return Ok(answer(StatusCode::SERVICE_UNAVAILABLE, text));
     }
 
+    let Some(guest) = relay.requests.enter(visitor) else {
+        let text = "Your network has too many requests open at once";
+        return Ok(answer(StatusCode::TOO_MANY_REQUESTS, text));
+    };
+    if relay.memory.is_full() {
+        let text = "This relay is too busy. Try again in a moment";
+        return Ok(answer(StatusCode::SERVICE_UNAVAILABLE, text));
+    }
+
     let from_visitor = hyper::upgrade::on(&mut request);
     prepare(&mut request, &host, visitor)?;
     let apps = tunnel.apps.lock().clone();
-    let mut response = apps.send(&tunnel, domain, request).await?;
+    let mut response = apps.send(relay, &tunnel, domain, request).await?;
 
     let protocol = get_protocol(response.headers());
     let from_app = hyper::upgrade::on(&mut response);
@@ -164,9 +177,19 @@ async fn forward(
         let headers = response.headers_mut();
         headers.insert(CONNECTION, HeaderValue::from_static("upgrade"));
         headers.insert(UPGRADE, protocol.ok_or("It upgraded to nothing")?);
-        relay.visits.spawn(connect(from_visitor, from_app));
+        relay.visits.spawn(async move {
+            let _guest = guest;
+            connect(from_visitor, from_app).await
+        });
+        return Ok(response.map(|_| to_body("")));
     }
-    Ok(response.map(|body| body.map_err(Into::into).boxed()))
+    Ok(response.map(|body| {
+        let body = body.map_frame(move |frame| {
+            let _ = &guest;
+            frame
+        });
+        body.map_err(Into::into).boxed()
+    }))
 }
 
 pub async fn serve(relay: Arc<Relay>, stream: AnyStream, domain: String, visitor: IpAddr) {
@@ -174,11 +197,13 @@ pub async fn serve(relay: Arc<Relay>, stream: AnyStream, domain: String, visitor
     builder
         .http1()
         .timer(TokioTimer::new())
+        .max_buf_size(BUFFER_SIZE)
         .header_read_timeout(Duration::from_secs(60));
     builder
         .http2()
         .timer(TokioTimer::new())
         .max_concurrent_streams(100)
+        .max_send_buf_size(BUFFER_SIZE)
         .keep_alive_interval(Duration::from_secs(30));
     let draining = relay.draining.clone();
     let closing = async {

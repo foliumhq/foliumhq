@@ -24,7 +24,7 @@ if ! command -v nft >/dev/null; then
 	if command -v dnf >/dev/null; then
 		dnf install -y nftables || true
 	else
-		apt-get install -y nftables || true
+		apt-get update && apt-get install -y nftables || true
 	fi
 fi
 
