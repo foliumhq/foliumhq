@@ -10,6 +10,7 @@ export const ServiceDeletion = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	kind: ServiceKind,
+	hasVolume: Schema.Boolean,
 	isForGood: Schema.Boolean,
 });
 
@@ -51,10 +52,12 @@ const DeleteServiceDialogNoDeps = Html.component({
 		FailedDelete: ($) => $.evolve({ hasFailed: true }),
 	},
 	view: (h, { hasFailed }) => {
-		const { name, kind, isForGood } = h.props;
-		const isDatabase = kind === "database";
-		const lost = isDatabase ? `${name} and its data` : name;
-		const kept = isDatabase ? "data" : "variables and domains";
+		const { name, kind, hasVolume, isForGood } = h.props;
+		const lost = hasVolume ? `${name} and its data` : name;
+		const kept =
+			kind === "database"
+				? "data"
+				: `variables and domains${hasVolume ? ", and its files" : ""}`;
 
 		return ConfirmDialog(h, {
 			key: "delete-service",

@@ -11,7 +11,7 @@ description: Deployment phases, timeouts, redeploys, cancelling, and live logs.
 | **Deploy** | Sends the build to your server (or pulls the image).                                        | Up to 1 hour; 1 min if nothing arrives (2 min in total on older servers—re-run the install script). |
 | **Start**  | Starts the new version and runs the [health check](/builds#start-command-and-health-check). | 60 s health check; 1 hour cap for Deploy or Start.                                                  |
 
-For apps, the previous version stays live until the new one passes its health check (databases restart briefly on redeploy).
+For apps, the previous version stays live until the new one passes its health check (databases and services with a [volume](/volumes) stop briefly on redeploy).
 
 ## Redeploys and cancelling
 

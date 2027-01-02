@@ -32,12 +32,13 @@ use crate::{
     Result,
     app_logs::cut,
     folium::Folium,
-    mesh,
+    image_files, mesh,
     protocol::{
         PrivateNetwork, ProtocolDesired, ProtocolReportPhase as Phase, ProtocolReportStep as Step,
         Report, Workload,
     },
     proxy::{Proxy, ensure_network},
+    volumes,
 };
 
 pub const DEPLOYMENT_LABEL: &str = "folium.deployment";
@@ -59,10 +60,6 @@ pub fn get_name(workload: &Workload) -> String {
 
 pub fn get_network(workload: &Workload) -> String {
     format!("folium-{}", workload.project_id)
-}
-
-fn get_volume(service_id: &str) -> String {
-    format!("folium-{service_id}")
 }
 
 pub async fn remove_container(docker: &Docker, id: &str) -> Result<()> {
@@ -166,20 +163,34 @@ async fn remove_unwanted(
     Ok(())
 }
 
+async fn is_mounted(docker: &Docker, service_id: &String, volume: &str) -> Result<bool> {
+    for (id, labels) in list_labels(docker).await? {
+        if labels.get(SERVICE_LABEL) != Some(service_id) {
+            continue;
+        }
+        let container = docker.inspect_container(&id, None).await?;
+        let binds = container.host_config.and_then(|config| config.binds);
+        if binds.iter().flatten().any(|bind| bind.contains(volume)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 async fn remove_volumes(
     docker: &Docker,
     desired: &ProtocolDesired,
     reports: &Reports,
 ) -> Result<()> {
     for service_id in desired.removed_volumes.iter().flatten() {
-        let is_running = desired
+        let is_used = desired
             .workloads
             .iter()
-            .any(|workload| workload.service_id == *service_id);
-        if is_running {
+            .any(|workload| workload.service_id == *service_id && workload.volume_path.is_some());
+        let volume = volumes::get_name(service_id);
+        if is_used || is_mounted(docker, service_id, &volume).await? {
             continue;
         }
-        let volume = get_volume(service_id);
         let options = RemoveVolumeOptionsBuilder::new().force(true).build();
         match docker.remove_volume(&volume, Some(options)).await {
             Ok(()) => reports.send(Report::VolumeRemoved {
@@ -430,10 +441,11 @@ async fn replace(
     network: Option<&PrivateNetwork>,
     name: &str,
 ) -> Result<()> {
-    if workload.volume_path.is_some() {
+    let bind = find_bind(docker, workload).await?;
+    if bind.is_some() {
         remove_previous(docker, workload).await?;
     }
-    create(docker, workload, network, name).await
+    create(docker, workload, network, name, bind).await
 }
 
 async fn join(
@@ -488,11 +500,29 @@ async fn remove_previous(docker: &Docker, workload: &Workload) -> Result<()> {
     Ok(())
 }
 
+async fn find_bind(docker: &Docker, workload: &Workload) -> Result<Option<String>> {
+    let Some(path) = &workload.volume_path else {
+        return Ok(None);
+    };
+    if workload.is_volume_file != Some(true) {
+        let volume = volumes::get_name(&workload.service_id);
+        return Ok(Some(format!("{volume}:{path}")));
+    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let folder = volumes::find_folder(docker, &workload.service_id).await?;
+    if !volumes::has_file(&folder, name)? {
+        let (content, access) = image_files::read(docker, workload, path).await?;
+        volumes::create_file(&folder, name, &content, &access)?;
+    }
+    Ok(Some(format!("{}/{name}:{path}", folder.display())))
+}
+
 async fn create(
     docker: &Docker,
     workload: &Workload,
     private: Option<&PrivateNetwork>,
     name: &str,
+    bind: Option<String>,
 ) -> Result<()> {
     let network = get_network(workload);
     ensure_network(docker, &network).await?;
@@ -503,7 +533,6 @@ async fn create(
         ..Default::default()
     };
     let environment = workload.environment.iter();
-    let volume = workload.volume_path.as_ref();
     let start_command = workload.start_command.as_ref();
     let body = ContainerCreateBody {
         image: Some(workload.image.clone()),
@@ -523,7 +552,7 @@ async fn create(
         ])),
         host_config: Some(HostConfig {
             extra_hosts: private.map(mesh::get_extra_hosts),
-            binds: volume.map(|path| vec![format!("{}:{path}", get_volume(&workload.service_id))]),
+            binds: bind.map(|bind| vec![bind]),
             log_config: Some(HostConfigLogConfig {
                 typ: Some("json-file".into()),
                 config: Some(HashMap::from([

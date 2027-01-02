@@ -2,7 +2,7 @@ import { Effect, FileSystem, Path } from "effect";
 
 export const writePrivateFile = Effect.fn("writePrivateFile")(function* (
 	file: string,
-	text: string,
+	content: string | Uint8Array,
 ) {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
@@ -11,6 +11,8 @@ export const writePrivateFile = Effect.fn("writePrivateFile")(function* (
 		prefix: ".folium-",
 	});
 	const draft = path.join(folder, "draft");
-	yield* fs.writeFileString(draft, text, { mode: 0o600 });
+	const bytes =
+		typeof content === "string" ? new TextEncoder().encode(content) : content;
+	yield* fs.writeFile(draft, bytes, { mode: 0o600 });
 	yield* fs.rename(draft, file);
 }, Effect.scoped);

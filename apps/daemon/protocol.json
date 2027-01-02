@@ -1,7 +1,15 @@
 {
 	"title": "Protocol",
 	"type": "object",
-	"required": ["registration", "check", "verdict", "desired", "report"],
+	"required": [
+		"registration",
+		"check",
+		"verdict",
+		"desired",
+		"report",
+		"fileRequest",
+		"fileReply"
+	],
 	"properties": {
 		"registration": {
 			"$schema": "http://json-schema.org/draft-07/schema#",
@@ -127,6 +135,9 @@
 							},
 							"volumePath": {
 								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"isVolumeFile": {
+								"anyOf": [{ "type": "boolean" }, { "type": "null" }]
 							},
 							"tunnelDomains": {
 								"type": "array",
@@ -556,6 +567,136 @@
 					"additionalProperties": false
 				}
 			]
+		},
+		"fileRequest": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"id": { "type": "string" },
+				"serviceId": { "type": "string" },
+				"action": {
+					"oneOf": [
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["List"] },
+								"folders": { "type": "array", "items": { "type": "string" } }
+							},
+							"required": ["_tag", "folders"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Read"] },
+								"path": { "type": "string" }
+							},
+							"required": ["_tag", "path"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Write"] },
+								"path": { "type": "string" },
+								"content": {
+									"type": "string",
+									"format": "byte",
+									"contentEncoding": "base64"
+								},
+								"isNew": { "type": "boolean" }
+							},
+							"required": ["_tag", "path", "content", "isNew"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Delete"] },
+								"path": { "type": "string" }
+							},
+							"required": ["_tag", "path"],
+							"additionalProperties": false
+						}
+					]
+				}
+			},
+			"required": ["id", "serviceId", "action"],
+			"additionalProperties": false
+		},
+		"fileReply": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"id": { "type": "string" },
+				"result": {
+					"oneOf": [
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Listed"] },
+								"files": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"path": { "type": "string" },
+											"isFolder": { "type": "boolean" },
+											"size": {
+												"type": "integer",
+												"minimum": -9007199254740991,
+												"maximum": 9007199254740991
+											}
+										},
+										"required": ["path", "isFolder", "size"],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": ["_tag", "files"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Content"] },
+								"content": {
+									"type": "string",
+									"format": "byte",
+									"contentEncoding": "base64"
+								}
+							},
+							"required": ["_tag", "content"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": { "_tag": { "type": "string", "enum": ["Done"] } },
+							"required": ["_tag"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Missing"] }
+							},
+							"required": ["_tag"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Failed"] },
+								"error": { "type": "string" }
+							},
+							"required": ["_tag", "error"],
+							"additionalProperties": false
+						}
+					]
+				}
+			},
+			"required": ["id", "result"],
+			"additionalProperties": false
 		}
 	}
 }

@@ -7,6 +7,7 @@ import { Domain } from "./domain";
 import { NotFound } from "./not-found";
 import { PublicPort } from "./public-port";
 import { Unavailable } from "./unavailable";
+import { Volume } from "./volume";
 
 export const CanvasPosition = Schema.Struct({
 	column: Schema.Finite,
@@ -80,6 +81,9 @@ export const Service = Schema.Struct({
 	publicPorts: Schema.Array(PublicPort).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed([])),
 	),
+	volume: Schema.NullOr(Volume).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	internalAddress: Schema.NullOr(Schema.String).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
@@ -141,6 +145,9 @@ export const DeletedService = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	kind: ServiceKind,
+	hasVolume: Schema.Boolean.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(false)),
+	),
 	purgeAt: Schema.DateTimeUtcFromMillis,
 });
 export type DeletedService = typeof DeletedService.Type;

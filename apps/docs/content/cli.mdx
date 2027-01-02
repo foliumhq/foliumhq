@@ -110,33 +110,39 @@ folium logs api
 
 ## Configure
 
-| Command                                    | What it does                                              |
-| ------------------------------------------ | --------------------------------------------------------- |
-| `folium connect <service> <database>`      | Connect an app to a database and redeploy.                |
-| `folium query <database> ["<query>"]`      | Run SQL or Redis commands. Omit the query to type them.   |
-| `folium env list <service>`                | List variable names (no values). Alias: `ls`.             |
-| `folium env suggestions <service>`         | List variables the code reads that aren't set yet.        |
-| `folium env references <service>`          | List available service references.                        |
-| `folium env set <service> <NAME=value...>` | Set variables and redeploy.                               |
-| `folium env remove <service> <name...>`    | Remove variables and redeploy. Alias: `rm`.               |
-| `folium env pull <service> [<file>]`       | Save variables to `.env` (`--force` to overwrite).        |
-| `folium env push <service> <file>`         | Replace all variables from a file and redeploy.           |
-| `folium settings <service>`                | View or change `--branch`, `--start`, and `--health`.     |
-| `folium repos list [<search>]`             | List your GitHub repos. Alias: `ls`.                      |
-| `folium repos add`                         | Print the URL to pick accessible GitHub repos.            |
-| `folium domains list`                      | List domains, status, and DNS records. Alias: `ls`.       |
-| `folium domains add <service> <domain>`    | Add a custom domain and print its DNS records.            |
-| `folium domains remove <domain>`           | Remove a custom domain or a free address. Alias: `rm`.    |
-| `folium ports list`                        | List public ports and their addresses. Alias: `ls`.       |
-| `folium ports open <service> <port>`       | Open a public TCP port, or UDP with `--udp`.              |
-| `folium ports close <service> <port>`      | Close a public port (`--udp` for UDP).                    |
-| `folium servers list`                      | List servers, status, and free memory. Alias: `ls`.       |
-| `folium servers add`                       | Print a one-time server install command (24h expiry).     |
-| `folium servers connect <server> <other>`  | Connect two servers directly and check that it works.     |
-| `folium servers rename <server> <name>`    | Rename a server.                                          |
-| `folium servers delete <server>`           | Delete a server (`--with-services` if busy). Alias: `rm`. |
-| `folium servers restore [<server>]`        | Restore a server deleted within 7 days.                   |
-| `folium move <service> [<server>]`         | Pin to a server, or omit `<server>` for automatic.        |
+| Command                                     | What it does                                              |
+| ------------------------------------------- | --------------------------------------------------------- |
+| `folium connect <service> <database>`       | Connect an app to a database and redeploy.                |
+| `folium query <database> ["<query>"]`       | Run SQL or Redis commands. Omit the query to type them.   |
+| `folium env list <service>`                 | List variable names (no values). Alias: `ls`.             |
+| `folium env suggestions <service>`          | List variables the code reads that aren't set yet.        |
+| `folium env references <service>`           | List available service references.                        |
+| `folium env set <service> <NAME=value...>`  | Set variables and redeploy.                               |
+| `folium env remove <service> <name...>`     | Remove variables and redeploy. Alias: `rm`.               |
+| `folium env pull <service> [<file>]`        | Save variables to `.env` (`--force` to overwrite).        |
+| `folium env push <service> <file>`          | Replace all variables from a file and redeploy.           |
+| `folium settings <service>`                 | View or change `--branch`, `--start`, and `--health`.     |
+| `folium repos list [<search>]`              | List your GitHub repos. Alias: `ls`.                      |
+| `folium repos add`                          | Print the URL to pick accessible GitHub repos.            |
+| `folium domains list`                       | List domains, status, and DNS records. Alias: `ls`.       |
+| `folium domains add <service> <domain>`     | Add a custom domain and print its DNS records.            |
+| `folium domains remove <domain>`            | Remove a custom domain or a free address. Alias: `rm`.    |
+| `folium ports list`                         | List public ports and their addresses. Alias: `ls`.       |
+| `folium ports open <service> <port>`        | Open a public TCP port, or UDP with `--udp`.              |
+| `folium ports close <service> <port>`       | Close a public port (`--udp` for UDP).                    |
+| `folium volumes list`                       | List the folders and files services keep. Alias: `ls`.    |
+| `folium volumes set <service> <path>`       | Keep a folder, or a file with `--file`, and redeploy.     |
+| `folium volumes files <service> [<folder>]` | List the files in a volume.                               |
+| `folium volumes pull <service> <file>`      | Copy a file from a volume (`--force` to overwrite).       |
+| `folium volumes push <service> <from>`      | Put a file in a volume and redeploy.                      |
+| `folium volumes remove <service> <file>`    | Delete a file from a volume for good. Alias: `rm`.        |
+| `folium servers list`                       | List servers, status, and free memory. Alias: `ls`.       |
+| `folium servers add`                        | Print a one-time server install command (24h expiry).     |
+| `folium servers connect <server> <other>`   | Connect two servers directly and check that it works.     |
+| `folium servers rename <server> <name>`     | Rename a server.                                          |
+| `folium servers delete <server>`            | Delete a server (`--with-services` if busy). Alias: `rm`. |
+| `folium servers restore [<server>]`         | Restore a server deleted within 7 days.                   |
+| `folium move <service> [<server>]`          | Pin to a server, or omit `<server>` for automatic.        |
 
 ```bash
 folium env set api LOG_LEVEL=debug WORKERS=4

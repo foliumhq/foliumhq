@@ -47,7 +47,11 @@ Servers download the daemon from here, so build it first: `cargo build --release
 
 A deleted service or server can be restored for 7 days. `purge_at` says when it goes for good, and `src/deletion/purge-deleted.ts` checks every minute. A failed purge starts over.
 
-A database's data is a Docker volume on its server. A daemon only removes a volume that Folium names in `removedVolumes`, and Folium keeps naming it until the daemon confirms. The volumes of a server that is gone for good stay on its disk, because Folium can't reach it anymore.
+The data of a database, or of a service with a volume, is a Docker volume on its server. A daemon only removes a volume that Folium names in `removedVolumes`, and Folium keeps naming it until the daemon confirms. The volumes of a server that is gone for good stay on its disk, because Folium can't reach it anymore.
+
+## Files in volumes
+
+The daemon keeps a second socket open for the files in volumes (`src/volumes/files-socket.ts`), so a big file never delays a deploy or a heartbeat. Folium sends it one request per action and waits for the answer. It never stores the files. The daemon opens them inside the volume's folder only, so a link an app made can't reach the rest of the server (`apps/daemon/src/volumes.rs`). A server without that socket is online but has an older daemon.
 
 ## Plans
 

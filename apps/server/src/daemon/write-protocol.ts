@@ -2,6 +2,8 @@ import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Schema } from "effect";
 import {
 	Desired,
+	FileReply,
+	FileRequest,
 	NetworkCheck,
 	NetworkVerdict,
 	Registration,
@@ -21,13 +23,15 @@ const toTaggedEnum = (json: string) =>
 const protocol = `{
 	"title": "Protocol",
 	"type": "object",
-	"required": ["registration", "check", "verdict", "desired", "report"],
+	"required": ["registration", "check", "verdict", "desired", "report", "fileRequest", "fileReply"],
 	"properties": {
 		"registration": ${toJsonSchema(Registration)},
 		"check": ${toJsonSchema(NetworkCheck)},
 		"verdict": ${toJsonSchema(NetworkVerdict)},
 		"desired": ${toJsonSchema(Desired)},
-		"report": ${toTaggedEnum(toJsonSchema(Report))}
+		"report": ${toTaggedEnum(toJsonSchema(Report))},
+		"fileRequest": ${toTaggedEnum(toJsonSchema(FileRequest))},
+		"fileReply": ${toTaggedEnum(toJsonSchema(FileReply))}
 	}
 }`;
 

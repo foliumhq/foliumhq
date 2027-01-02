@@ -154,6 +154,7 @@ export const deployments = snakeCase.table(
 		internalPort: integer(),
 		startCommand: text(),
 		commit: jsonb().$type<Deployment["commit"]>(),
+		volume: jsonb().$type<{ path: string | null; isFile: boolean }>(),
 		variables: jsonb().$type<Record<string, string>>(),
 		status: text().$type<Deployment["status"]>().notNull().default("running"),
 		build: jsonb().$type<StoredPhase>().notNull(),

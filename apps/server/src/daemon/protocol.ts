@@ -2,6 +2,7 @@ import { isIPv4 } from "node:net";
 import { QueryResult } from "@foliumhq/api/database";
 import { DatabaseEngine } from "@foliumhq/api/project";
 import { PortProtocol } from "@foliumhq/api/public-port";
+import { VolumeFile } from "@foliumhq/api/volume";
 import { Schema } from "effect";
 
 const Address = Schema.String.check(
@@ -59,6 +60,7 @@ export const Workload = Schema.Struct({
 	),
 	environment: Schema.Record(Schema.String, Schema.String),
 	volumePath: Schema.NullOr(Schema.String),
+	isVolumeFile: Schema.optional(Schema.Boolean),
 	tunnelDomains: Schema.Array(Schema.String),
 	publicDomains: Schema.Array(Schema.String),
 	directDomains: Schema.Array(Schema.String),
@@ -193,3 +195,33 @@ export const Report = Schema.Union([
 	}),
 ]);
 export type Report = typeof Report.Type;
+
+export const FileRequest = Schema.Struct({
+	id: Schema.String,
+	serviceId: Schema.String,
+	action: Schema.Union([
+		Schema.TaggedStruct("List", { folders: Schema.Array(Schema.String) }),
+		Schema.TaggedStruct("Read", { path: Schema.String }),
+		Schema.TaggedStruct("Write", {
+			path: Schema.String,
+			content: Schema.Uint8ArrayFromBase64,
+			isNew: Schema.Boolean,
+		}),
+		Schema.TaggedStruct("Delete", { path: Schema.String }),
+	]),
+});
+export type FileRequest = typeof FileRequest.Type;
+
+export const FileReply = Schema.Struct({
+	id: Schema.String,
+	result: Schema.Union([
+		Schema.TaggedStruct("Listed", { files: Schema.Array(VolumeFile) }),
+		Schema.TaggedStruct("Content", {
+			content: Schema.Uint8ArrayFromBase64,
+		}),
+		Schema.TaggedStruct("Done", {}),
+		Schema.TaggedStruct("Missing", {}),
+		Schema.TaggedStruct("Failed", { error: Schema.String }),
+	]),
+});
+export type FileReply = typeof FileReply.Type;

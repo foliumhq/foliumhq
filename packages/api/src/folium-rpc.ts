@@ -8,6 +8,7 @@ import { PublicPortsRpc } from "./public-port";
 import { ReposRpc } from "./repo";
 import { ServerOffersRpc, ServersRpc } from "./server";
 import { SessionRpc } from "./session";
+import { VolumesRpc } from "./volume";
 
 export const FoliumRpc = SessionRpc.merge(
 	OrganizationsRpc,
@@ -20,6 +21,7 @@ export const FoliumRpc = SessionRpc.merge(
 	ReposRpc,
 	DomainsRpc,
 	PublicPortsRpc,
+	VolumesRpc,
 	PlansRpc,
 	BillingRpc,
 );

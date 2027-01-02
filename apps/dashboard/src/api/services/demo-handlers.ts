@@ -26,6 +26,7 @@ import {
 import { SecureRandom } from "effect/crypto";
 import { makeDemoDatabases } from "./demo-databases";
 import { demoDeployments, phaseLogs } from "./demo-deployments";
+import { listDemoFiles } from "./demo-files";
 import {
 	type DemoOrganizations,
 	demoUser,
@@ -48,6 +49,7 @@ export type DemoState = DemoOrganizations & {
 	pastDeployments: ReadonlyArray<Deployment>;
 	logs: ReadonlyMap<string, ReadonlyArray<LogLine>>;
 	variables: ReadonlyMap<string, string>;
+	files: ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>;
 	databaseUsers: ReadonlyMap<string, ReadonlyArray<DatabaseUser>>;
 	extensions: ReadonlyMap<string, ReadonlyArray<string>>;
 	suggestions: ReadonlyMap<
@@ -534,6 +536,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							deploysOnPush: true,
 							domains: [],
 							publicPorts: [],
+							volume: null,
 							internalAddress: null,
 							deployment: null,
 							isServing: false,
@@ -678,6 +681,25 @@ export const DemoHandlers = FoliumRpc.toLayer(
 
 		const isOnServer = (serverId: string) => (service: Service) =>
 			service.placement.serverIds.includes(serverId);
+
+		const redeploy = Effect.fnUntraced(function* (serviceId: string) {
+			const { service } = yield* findService(serviceId);
+			yield* startDeployment(serviceId, service.deployment?.commit ?? null);
+		});
+
+		const changeFiles = (
+			serviceId: string,
+			change: (
+				files: ReadonlyMap<string, Uint8Array>,
+			) => ReadonlyMap<string, Uint8Array>,
+		) =>
+			SubscriptionRef.update(state, (current) => ({
+				...current,
+				files: new Map(current.files).set(
+					serviceId,
+					change(current.files.get(serviceId) ?? new Map()),
+				),
+			}));
 
 		return FoliumRpc.of({
 			...makeDemoOrganizations(state),
@@ -917,13 +939,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					})),
 				);
 			}),
-			Redeploy: Effect.fnUntraced(function* ({ serviceId }) {
-				const { service } = yield* findService(serviceId);
-				yield* startDeployment(
-					serviceId,
-					service.deployment === null ? null : service.deployment.commit,
-				);
-			}),
+			Redeploy: ({ serviceId }) => redeploy(serviceId),
 			CancelDeployment: Effect.fnUntraced(function* ({ deploymentId }) {
 				const { projects } = yield* SubscriptionRef.get(state);
 				const service = projects
@@ -1022,6 +1038,54 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				);
 				return { domainId };
 			}),
+			SetVolume: Effect.fnUntraced(function* ({ serviceId, volume }) {
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (service) => ({
+						...service,
+						volume,
+					})),
+				);
+				yield* redeploy(serviceId);
+				return { hasChanged: true };
+			}),
+			DeleteVolume: Effect.fnUntraced(function* ({ serviceId }) {
+				yield* SubscriptionRef.update(state, (current) =>
+					withService(current, serviceId, (service) => ({
+						...service,
+						volume: null,
+					})),
+				);
+				yield* changeFiles(serviceId, () => new Map());
+				yield* redeploy(serviceId);
+			}),
+			Files: Effect.fnUntraced(function* ({ serviceId, folders }) {
+				const { files } = yield* SubscriptionRef.get(state);
+				return listDemoFiles(files.get(serviceId) ?? new Map(), folders);
+			}),
+			ReadFile: Effect.fnUntraced(function* ({ serviceId, path }) {
+				const { files } = yield* SubscriptionRef.get(state);
+				const content = files.get(serviceId)?.get(path);
+				if (content === undefined) {
+					return yield* new NotFound({ entity: "file", id: path });
+				}
+				return content;
+			}),
+			SaveFile: Effect.fnUntraced(function* ({
+				serviceId,
+				path,
+				content,
+				isRedeploying,
+			}) {
+				yield* changeFiles(serviceId, (files) =>
+					new Map(files).set(path, content),
+				);
+				if (isRedeploying) yield* redeploy(serviceId);
+			}),
+			DeleteFile: ({ serviceId, path }) =>
+				changeFiles(
+					serviceId,
+					(files) => new Map([...files].filter(([other]) => other !== path)),
+				),
 			OpenPort: Effect.fnUntraced(function* ({ serviceId, protocol, port }) {
 				yield* findService(serviceId);
 				const portId = `${serviceId}-${protocol}-${port}`;
@@ -1070,7 +1134,11 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				watch(({ deletedServices }) =>
 					deletedServices
 						.filter((entry) => entry.projectId === projectId)
-						.map(({ service, purgeAt }) => ({ ...service, purgeAt })),
+						.map(({ service, purgeAt }) => ({
+							...service,
+							hasVolume: service.volume !== null,
+							purgeAt,
+						})),
 				),
 			DeleteService: Effect.fnUntraced(function* ({ serviceId }) {
 				yield* findService(serviceId);
@@ -1097,15 +1165,13 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					projects.flatMap((project) =>
 						project.services
 							.filter(isOnServer(serverId))
-							.map(({ id, name, kind }) => ({
+							.map(({ id, name, kind, volume }) => ({
 								id,
 								name,
 								kind,
 								project: project.name,
 								outcome:
-									kind === "database"
-										? ("deleted" as const)
-										: ("moves" as const),
+									volume !== null ? ("deleted" as const) : ("moves" as const),
 							})),
 					),
 				),
@@ -1124,12 +1190,12 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				const hosted = projects
 					.flatMap(({ services }) => services)
 					.filter(isOnServer(serverId));
-				const databases = hosted.filter(({ kind }) => kind === "database");
-				const apps = hosted.filter(({ kind }) => kind !== "database");
+				const pinned = hosted.filter(({ volume }) => volume !== null);
+				const apps = hosted.filter(({ volume }) => volume === null);
 				yield* SubscriptionRef.update(state, (current) => {
 					const next = withoutServices(
 						current,
-						databases.map(({ id }) => id),
+						pinned.map(({ id }) => id),
 						purgeAt,
 					);
 					return {

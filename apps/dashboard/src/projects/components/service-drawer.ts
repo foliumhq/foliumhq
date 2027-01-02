@@ -26,6 +26,7 @@ import { Ports } from "#ports/components/ports";
 import { AppRoute } from "#routes";
 import { ServerPicker } from "#servers/components/server-picker";
 import { getServerWait } from "#servers/get-server-wait";
+import { Volumes } from "#volumes/components/volumes";
 import { serviceIcons } from "./canvas/service-icons";
 import { RawVariables } from "./raw-variables";
 import { SettingsForm } from "./settings-form";
@@ -39,6 +40,7 @@ const DrawerTab = Schema.Literals([
 	"deployments",
 	"logs",
 	"variables",
+	"volumes",
 	"domains",
 	"ports",
 	"settings",
@@ -55,6 +57,7 @@ const tabLabels: Record<DrawerTab, string> = {
 	deployments: "Deployments",
 	logs: "Logs",
 	variables: "Variables",
+	volumes: "Volumes",
 	domains: "Domains",
 	ports: "Ports",
 	settings: "Settings",
@@ -69,6 +72,7 @@ const ServiceDrawerMessage = UiSchema.TaggedEnum({
 	ClickedDelete: { serviceId: Schema.String },
 	ClickedCancel: { deploymentId: Schema.String },
 	ClickedRawEditor: {},
+	RequestedExpand: {},
 });
 
 const ServiceDrawerEvents = UiSchema.TaggedEnum({
@@ -87,8 +91,16 @@ function getTabs({ source, port }: Service): ReadonlyArray<DrawerTab> {
 		return [...databaseTabs[source.engine], "deployments", "logs", "settings"];
 	}
 	return port === null
-		? ["deployments", "logs", "variables", "ports", "settings"]
-		: ["deployments", "logs", "variables", "domains", "ports", "settings"];
+		? ["deployments", "logs", "variables", "volumes", "ports", "settings"]
+		: [
+				"deployments",
+				"logs",
+				"variables",
+				"volumes",
+				"domains",
+				"ports",
+				"settings",
+			];
 }
 
 function getTab(service: Service, tab: DrawerTab | null) {
@@ -130,6 +142,7 @@ const ServiceDrawerNoDeps = Html.component({
 		tab: Schema.NullOr(DrawerTab),
 		deploymentId: Schema.NullOr(Schema.String),
 		isRawEditor: Schema.Boolean,
+		isExpanded: Schema.Boolean,
 	}),
 	message: ServiceDrawerMessage,
 	events: ServiceDrawerEvents,
@@ -161,6 +174,7 @@ const ServiceDrawerNoDeps = Html.component({
 		tab: getFirstTab(props.service),
 		deploymentId: null,
 		isRawEditor: false,
+		isExpanded: false,
 	}),
 	onPropsChange: ({ service }, previous) =>
 		service.id !== previous.service.id
@@ -169,19 +183,25 @@ const ServiceDrawerNoDeps = Html.component({
 	update: {
 		ChangedService: ($) =>
 			$.evolve({ tab: $.model.tab ?? getFirstTab($.props.service) }),
-		ClickedFold: ($) => $.evolve({ isFolded: (isFolded) => !isFolded }),
+		ClickedFold: ($) =>
+			$.evolve({ isFolded: (isFolded) => !isFolded, isExpanded: false }),
 		SelectedTab: ($, { tab, serviceId }) =>
-			$.evolve({ tab, isFolded: false, deploymentId: null }).emit(
-				ServiceDrawerEvents.Selected({ serviceId }),
-			),
+			$.evolve({
+				tab,
+				isFolded: false,
+				isExpanded: false,
+				deploymentId: null,
+			}).emit(ServiceDrawerEvents.Selected({ serviceId })),
 		ClickedDeployment: ($, { deploymentId, serviceId }) =>
 			$.evolve({ deploymentId }).emit(
 				ServiceDrawerEvents.Selected({ serviceId }),
 			),
 		ClickedRedeploy: ($, { serviceId }) =>
-			$.evolve({ tab: "deployments" as const, deploymentId: null }).emit(
-				ServiceDrawerEvents.RequestedRedeploy({ serviceId }),
-			),
+			$.evolve({
+				tab: "deployments" as const,
+				isExpanded: false,
+				deploymentId: null,
+			}).emit(ServiceDrawerEvents.RequestedRedeploy({ serviceId })),
 		ClickedDelete: ($, { serviceId }) =>
 			$.emit(ServiceDrawerEvents.RequestedDelete({ serviceId })),
 		ClickedCancel: ($, { deploymentId }) =>
@@ -195,6 +215,8 @@ const ServiceDrawerNoDeps = Html.component({
 			),
 		ClickedRawEditor: ($) =>
 			$.evolve({ isRawEditor: (isRawEditor) => !isRawEditor }),
+		RequestedExpand: ($) =>
+			$.evolve({ isExpanded: (isExpanded) => !isExpanded }),
 	},
 	view: (h, model) => {
 		const {
@@ -205,7 +227,7 @@ const ServiceDrawerNoDeps = Html.component({
 			projectHandle,
 			servers,
 		} = h.props;
-		const { isFolded } = model;
+		const { isFolded, isExpanded } = model;
 		const fold = Button(h, {
 			variant: "ghost",
 			size: "none",
@@ -249,7 +271,13 @@ const ServiceDrawerNoDeps = Html.component({
 			},
 			view: (parts) =>
 				parts
-					.root(h.section.class("drawer", isFolded && "folded"))
+					.root(
+						h.section.class(
+							"drawer",
+							isFolded && "folded",
+							isExpanded && "expanded",
+						),
+					)
 					.attr("aria-label", service.name)
 					.children(
 						h.div.class("drawer-bar").children(
@@ -417,6 +445,17 @@ const ServiceDrawerNoDeps = Html.component({
 										},
 									}),
 								),
+								tabs.includes("volumes") &&
+									parts.panel({ element: h.div, value: "volumes" })?.children(
+										Volumes(h, {
+											key: `volumes-${service.id}-${service.volume?.path}-${service.volume?.isFile}`,
+											props: { service, isExpanded },
+											onEmit: {
+												RequestedExpand: () =>
+													ServiceDrawerMessage.RequestedExpand(),
+											},
+										}),
+									),
 								tabs.includes("domains") &&
 									parts.panel({ element: h.div, value: "domains" })?.children(
 										Domains(h, {

@@ -14,14 +14,14 @@ use tokio::{
     time::{Instant, interval, timeout},
 };
 use tokio_tungstenite::{
-    connect_async,
+    MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message, client::IntoClientRequest},
 };
 
 use crate::{
     Result, app_logs, containers,
     folium::Folium,
-    mesh,
+    image_files, mesh,
     protocol::{ProtocolDesired, Relay, Report},
     proxy::Proxy,
     queries,
@@ -116,22 +116,33 @@ async fn report_latest(
     }
 }
 
+pub async fn connect(
+    url: &str,
+    credential: &str,
+    path: &str,
+) -> Result<WebSocketStream<MaybeTlsStream<TcpStream>>> {
+    let address = url.replacen("http", "ws", 1) + path;
+    let mut request = address.into_client_request()?;
+    let authorization = format!("Bearer {credential}").parse()?;
+    let version = concat!("foliumd/", env!("CARGO_PKG_VERSION")).parse()?;
+    request.headers_mut().insert("authorization", authorization);
+    request.headers_mut().insert("user-agent", version);
+    let (socket, _) = connect_async(request).await?;
+    Ok(socket)
+}
+
 pub async fn run(
     folium: &Folium,
     mesh_reports: &[watch::Receiver<Option<Report>>],
     saved: &watch::Sender<Option<ProtocolDesired>>,
     proxy: &Arc<Mutex<Proxy>>,
 ) -> Result<()> {
-    let address = folium.url.replacen("http", "ws", 1) + "/api/daemon/socket";
-    let mut request = address.into_client_request()?;
-    let authorization = format!("Bearer {}", folium.credential).parse()?;
-    let version = concat!("foliumd/", env!("CARGO_PKG_VERSION")).parse()?;
-    request.headers_mut().insert("authorization", authorization);
-    request.headers_mut().insert("user-agent", version);
-
-    let (socket, _) = connect_async(request).await?;
+    let socket = connect(&folium.url, &folium.credential, "/api/daemon/socket").await?;
     let (mut writer, mut reader) = socket.split();
     let docker = Docker::connect_with_local_defaults()?;
+    if let Err(error) = image_files::remove_leftovers(&docker).await {
+        eprintln!("Couldn’t remove the containers used to read images: {error}");
+    }
     let (reports, mut outbox) = mpsc::unbounded_channel();
     let mut latest: Option<watch::Sender<ProtocolDesired>> = None;
     let mut tasks = JoinSet::new();

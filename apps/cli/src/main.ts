@@ -34,6 +34,7 @@ import { whoami } from "./session/whoami";
 import { toFailure } from "./to-failure";
 import { connect } from "./variables/connect";
 import { env } from "./variables/env";
+import { volumes } from "./volumes/volumes";
 
 const folium = Command.make("folium").pipe(
 	Command.withDescription("Deploy apps to your own servers"),
@@ -62,6 +63,7 @@ const folium = Command.make("folium").pipe(
 				settings,
 				domains,
 				ports,
+				volumes,
 				repos,
 				servers,
 				move,

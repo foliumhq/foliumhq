@@ -5,6 +5,7 @@ import { Auth, CurrentUser } from "@foliumhq/api/auth";
 import { DeploymentsRpc } from "@foliumhq/api/deployment";
 import { ProjectsRpc } from "@foliumhq/api/project";
 import { SessionRpc } from "@foliumhq/api/session";
+import { VolumesRpc } from "@foliumhq/api/volume";
 import { Live, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { and, desc, eq } from "drizzle-orm";
@@ -28,6 +29,8 @@ import { GitHub } from "../repos/github";
 import { readRepo } from "../repos/read-repo";
 import { SessionLive } from "../session/session-live";
 import { scanVariables } from "../suggestions/scan-variables";
+import { VolumeFiles } from "../volumes/volume-files";
+import { VolumesLive } from "../volumes/volumes-live";
 import { ProjectsLive } from "./projects-live";
 
 const postgres = makeTestPostgres();
@@ -99,7 +102,13 @@ const Workers = Layer.mergeAll(
 		onFailure: () => Effect.void,
 	}),
 );
-const Server = Layer.mergeAll(SessionLive, ProjectsLive, DeploymentsLive).pipe(
+const Server = Layer.mergeAll(
+	SessionLive,
+	ProjectsLive,
+	DeploymentsLive,
+	VolumesLive,
+).pipe(
+	Layer.provide(VolumeFiles.layer),
 	Layer.provide(Workers),
 	Layer.provideMerge(Database),
 	Layer.provide(Config),
@@ -117,7 +126,7 @@ const signIn = Effect.fn(function* (id: string) {
 		}),
 	);
 	const client = yield* RpcTest.makeClient(
-		SessionRpc.merge(ProjectsRpc, DeploymentsRpc),
+		SessionRpc.merge(ProjectsRpc, DeploymentsRpc, VolumesRpc),
 	).pipe(
 		Effect.provideService(Auth, (effect) =>
 			Effect.provideService(effect, CurrentUser, { id, isAgent: false }),
@@ -664,4 +673,30 @@ test(
 			]);
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
+);
+
+test(
+	"a deleted volume loses its files, unless the service gets one again first",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			const { client, projectId } = yield* signIn("vera");
+			yield* saveServer("vera", "veras", 50);
+			const { serviceId } = yield* client.AddImage({
+				projectId,
+				image: "nginx",
+			});
+			const volume = { path: "/data", isFile: false };
+			const findRemoved = live
+				.read(findDesired("veras"))
+				.pipe(Effect.map((desired) => desired?.removedVolumes));
+
+			yield* client.SetVolume({ serviceId, volume });
+			yield* client.DeleteVolume({ serviceId });
+			expect(yield* findRemoved).toEqual([serviceId]);
+
+			yield* client.SetVolume({ serviceId, volume });
+			expect(yield* findRemoved).toEqual([]);
+		}).pipe(Effect.scoped, Effect.provide(Server), Effect.runPromise),
+	30_000,
 );

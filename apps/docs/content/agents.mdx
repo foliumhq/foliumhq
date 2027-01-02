@@ -103,9 +103,10 @@ folium servers add
 - Use `folium connect <service> <database>` instead of copying database passwords.
 - Use `folium env list <service>` to see variable names without secret values.
 - If you run `folium env pull <service>`, don't print the `.env` file into chat logs.
+- Files in a [volume](/volumes) can have secrets. If you run `folium volumes pull`, don't print them into chat logs.
 - Only run `folium ports open` when the user asks—it puts a TCP or UDP port on the internet.
 - `folium query` runs as the database's admin and can't be undone—confirm before changing or deleting data.
-- Confirm before running `env push`, `env remove`, `domains remove`, `ports close`, `projects delete`, `move`, `delete`, `servers delete`, `organizations delete`, or `members remove`—none of them prompt.
+- Confirm before running `env push`, `env remove`, `domains remove`, `ports close`, `volumes push`, `volumes remove`, `projects delete`, `move`, `delete`, `servers delete`, `organizations delete`, or `members remove`—none of them prompt.
 - `folium delete` and `folium servers delete` can be undone for 7 days (`restore`). `folium projects delete` is permanent.
 
 ## Direct API access

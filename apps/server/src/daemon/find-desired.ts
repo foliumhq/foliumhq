@@ -93,7 +93,11 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			const { id, image, status, privateHost, startCommand, variables } =
 				deployment;
 			if (image === null) return [];
-			const { name, projectId, volumePath } = service;
+			const { name, projectId } = service;
+			const volume = deployment.volume ?? {
+				path: service.kind === "database" ? service.volumePath : null,
+				isFile: false,
+			};
 			const port = deployment.port ?? service.port;
 			const isBuilt = service.source._tag === "Repo" && port !== null;
 			const environment = {
@@ -125,7 +129,8 @@ export const findDesired = Effect.fn("findDesired")(function* (
 					addresses.filter(({ serviceId }) => serviceId === service.id),
 				),
 				environment,
-				volumePath,
+				volumePath: volume.path,
+				isVolumeFile: volume.isFile,
 				tunnelDomains: [],
 				publicDomains: served.map((domain) => domain.name),
 				directDomains: served.filter(isServedDirectly).map(({ name }) => name),
