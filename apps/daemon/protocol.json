@@ -136,6 +136,10 @@
 								"type": "array",
 								"items": { "type": "string" }
 							},
+							"directDomains": {
+								"type": "array",
+								"items": { "type": "string" }
+							},
 							"privateAddress": {
 								"anyOf": [{ "type": "string" }, { "type": "null" }]
 							}
@@ -153,6 +157,7 @@
 							"volumePath",
 							"tunnelDomains",
 							"publicDomains",
+							"directDomains",
 							"privateAddress"
 						],
 						"additionalProperties": true
@@ -245,25 +250,10 @@
 						{
 							"type": "object",
 							"properties": {
-								"address": { "type": "string" },
-								"addresses": {
-									"anyOf": [
-										{ "type": "array", "items": { "type": "string" } },
-										{ "type": "null" }
-									]
-								},
-								"domains": {
-									"type": "array",
-									"items": {
-										"type": "object",
-										"properties": {
-											"name": { "type": "string" },
-											"permission": { "type": "string" }
-										},
-										"required": ["name", "permission"],
-										"additionalProperties": true
-									}
-								},
+								"addresses": { "type": "array", "items": { "type": "string" } },
+								"publicKey": { "type": "string" },
+								"token": { "type": "string" },
+								"domains": { "type": "array", "items": { "type": "string" } },
 								"ports": {
 									"type": "array",
 									"items": {
@@ -280,21 +270,25 @@
 												"minimum": -9007199254740991,
 												"maximum": 9007199254740991
 											},
-											"deploymentId": { "type": "string" },
-											"permission": { "type": "string" }
+											"deploymentId": { "type": "string" }
 										},
 										"required": [
 											"protocol",
 											"port",
 											"publicPort",
-											"deploymentId",
-											"permission"
+											"deploymentId"
 										],
 										"additionalProperties": true
 									}
 								}
 							},
-							"required": ["address", "domains", "ports"],
+							"required": [
+								"addresses",
+								"publicKey",
+								"token",
+								"domains",
+								"ports"
+							],
 							"additionalProperties": true
 						},
 						{ "type": "null" }

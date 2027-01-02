@@ -5,19 +5,26 @@ use std::{
     path::Path,
 };
 
-use ring::digest::{SHA256, digest};
+use aws_lc_rs::digest::{SHA256, digest};
 use sysinfo::System;
 
 use crate::{Result, protocol::ProtocolRegistration};
 
-pub fn write_private(path: &Path, text: &str) -> Result<()> {
+pub fn write_private(path: &Path, content: impl AsRef<[u8]>) -> Result<()> {
     fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .mode(0o600)
         .open(path)?
-        .write_all(text.as_bytes())?;
+        .write_all(content.as_ref())?;
+    Ok(())
+}
+
+pub fn replace_private(path: &Path, content: impl AsRef<[u8]>) -> Result<()> {
+    let next = path.with_added_extension("next");
+    write_private(&next, content)?;
+    fs::rename(next, path)?;
     Ok(())
 }
 

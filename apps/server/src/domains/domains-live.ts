@@ -3,12 +3,13 @@ import { NotFound } from "@foliumhq/api/not-found";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Writer } from "@foliumhq/live/live";
 import * as LiveHandlers from "@foliumhq/live/live-handlers";
-import { and, eq, getTableColumns, isNull } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import { RelayConfig, ServerConfig } from "../config";
-import { domains, removedAddresses } from "../db/domain-tables";
+import { domains } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { findProjectServers, findService } from "../projects/find-owned";
+import { holdAddresses, takeBackAddress } from "./hold-addresses";
 import { parseDomain } from "./parse-domain";
 
 export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
@@ -25,11 +26,10 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 		const isRelay = Option.exists(relay, ({ relays }) =>
 			relays.some(({ host }) => host === name),
 		);
-		if (name === undefined || isFolium || isRelay) {
-			return yield* new Unavailable({
-				message: "Type a domain you own, like example.com",
-			});
-		}
+		const notYours = new Unavailable({
+			message: "Type a domain you own, like example.com",
+		});
+		if (name === undefined || isRelay) return yield* notYours;
 		if (service.port === null) {
 			return yield* new Unavailable({
 				message: "This app has no port to open to the internet",
@@ -46,6 +46,11 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 			});
 		}
 
+		const { organizationId } = server;
+		if (isFolium && !(yield* takeBackAddress(name, organizationId))) {
+			return yield* notYours;
+		}
+
 		const existing = yield* db
 			.select(getTableColumns(domains))
 			.from(domains)
@@ -56,7 +61,7 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 					eq(domains.name, name),
 					isDirect
 						? eq(domains.serverId, server.id)
-						: eq(projects.organizationId, server.organizationId),
+						: eq(projects.organizationId, organizationId),
 					isNull(services.purgeAt),
 				),
 			);
@@ -70,9 +75,10 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 				serviceId,
 				serverId: server.id,
 				name,
-				isFolium: false,
+				isFolium,
 				isDirect,
-				status: "waiting-dns",
+				status: isFolium ? "issuing" : "waiting-dns",
+				verifiedAt: isFolium ? sql`now()` : null,
 			})
 			.returning();
 		if (domain === undefined) return yield* Effect.die("No domain was saved");
@@ -86,9 +92,7 @@ export const DomainsLive = LiveHandlers.toLayer(DomainsRpc)({
 		const [domain] = yield* db.select().from(domains).where(eq(domains.id, id));
 		if (domain === undefined) return yield* notFound;
 		yield* findService(domain.serviceId).pipe(Effect.mapError(() => notFound));
-		if (domain.isFolium) {
-			yield* db.insert(removedAddresses).values({ name: domain.name });
-		}
+		yield* holdAddresses(eq(domains.id, id));
 		yield* db.delete(domains).where(eq(domains.id, id));
 	}),
 });

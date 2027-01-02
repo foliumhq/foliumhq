@@ -14,6 +14,7 @@ import { hashToken } from "../daemon/hash-token";
 import { invites, members, organizations, users } from "../db/auth-tables";
 import { installTokens, servers } from "../db/deploy-tables";
 import { projects } from "../db/project-tables";
+import { holdAddresses } from "../domains/hold-addresses";
 import { checkMember } from "../projects/find-owned";
 import { checkOwner } from "./check-owner";
 import { findInvite, isUsable } from "./find-invite";
@@ -95,6 +96,7 @@ export const OrganizationsLive = LiveHandlers.toLayer(OrganizationsRpc)({
 			.delete(members)
 			.where(eq(members.organizationId, organizationId))
 			.returning();
+		yield* holdAddresses(eq(projects.organizationId, organizationId));
 		yield* db.delete(organizations).where(eq(organizations.id, organizationId));
 		for (const { userId } of people) yield* createWorkspace(userId);
 		if (plan !== null) yield* deleteCustomer.schedule({ organizationId });

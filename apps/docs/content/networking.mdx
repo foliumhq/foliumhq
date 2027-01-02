@@ -1,7 +1,7 @@
 ---
 title: Private networking
 metaTitle: Private networking between servers
-description: Reach services in the same project by internal address, across servers, and over private custom-domain calls.
+description: Reach services in the same project by internal address, on the same server or across servers.
 ---
 
 ## Internal addresses
@@ -37,9 +37,8 @@ Folium shows it in the **Servers** dialog, with a **Fix** button that opens the 
 
 ## Calls between your own services
 
-When a service calls the [custom domain](/domains#your-own-domain) of another service in the same project (like `https://api.example.com`), Folium routes the request privately instead of over the public internet. Same URL and HTTPS—no code changes needed.
+Use [internal addresses](#internal-addresses), like `http://api.folium.internal:3000`. They're private, faster, and don't count toward [relay traffic](/limits).
 
-- Works while DNS points where Folium told you to (not behind Cloudflare's proxy), on ports `80` and `443`.
-- Falls back to public DNS automatically if the private path fails or DNS changes.
-- Free Folium addresses and domains from other projects always route over the public internet.
-- Both servers need an up-to-date install command.
+A call to a service's domain, like `https://api.example.com`, works too, but goes out through the relay like any visitor's request.
+
+The exception is a domain that [points straight at your server](/domains#domains-on-open-ports). Calls to it from the same project stay private, with the same URL and HTTPS. They use public DNS again if the private path fails.
