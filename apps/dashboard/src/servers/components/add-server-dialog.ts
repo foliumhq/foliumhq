@@ -1,4 +1,4 @@
-import type { Server, ServerLink } from "@foliumhq/api/server";
+import type { RefusedServer, Server, ServerLink } from "@foliumhq/api/server";
 import { Button } from "@foliumhq/ui/components/button";
 import { Dialog } from "@foliumhq/ui/components/dialog";
 import { Icon } from "@foliumhq/ui/components/icon";
@@ -62,6 +62,18 @@ const getPairFixes = (
 					}),
 				];
 	});
+
+const getRefusedFix = ({ id, name, cloud, fix }: RefusedServer) =>
+	ServerFix.Refused({ server: name, cloud, fix, refusedId: id });
+
+const getLatestFix = (
+	fixing: ServerFix | null,
+	refused: ReadonlyArray<RefusedServer>,
+) => {
+	if (fixing?._tag !== "Refused") return fixing;
+	const server = refused.find(({ name }) => name === fixing.server);
+	return server === undefined ? null : getRefusedFix(server);
+};
 
 const AddServerDialogMessage = UiSchema.TaggedEnum({
 	RequestedCloseDialog: {},
@@ -183,23 +195,21 @@ const AddServerDialogNoDeps = Html.component({
 		const refused = AsyncResult.isSuccess(h.queries.refused)
 			? h.queries.refused.value
 			: [];
-		const isStillRefused = refused.some(
-			({ id }) => fixing?._tag === "Refused" && id === fixing.refusedId,
-		);
-		if (fixing?._tag === "Pair" || (fixing !== null && isStillRefused)) {
+		const latestFix = getLatestFix(fixing, refused);
+		if (latestFix !== null) {
 			return Dialog(h, {
 				key: "add-server",
 				title:
-					fixing._tag === "Pair"
-						? `Connect ${fixing.server} and ${fixing.peer}`
-						: `Add ${fixing.server}`,
+					latestFix._tag === "Pair"
+						? `Connect ${latestFix.server} and ${latestFix.peer}`
+						: `Add ${latestFix.server}`,
 				isOpen: true,
 				onRequestClose: AddServerDialogMessage.RequestedCloseDialog(),
 				onBack: AddServerDialogMessage.ClickedBack(),
 				children: [
 					ConnectionFix(h, {
 						organizationId: h.props.organizationId,
-						problem: fixing,
+						problem: latestFix,
 						links,
 					}),
 				],
@@ -316,14 +326,14 @@ const AddServerDialogNoDeps = Html.component({
 									),
 								);
 						}),
-						refused.map(({ id, name, cloud, fix }) =>
+						refused.map((server) =>
 							h.li
-								.key(id)
+								.key(server.id)
 								.class("dialog-row")
 								.children(
 									Icon(h, { icon: ServerIcon }),
-									h.span(name),
-									h.small(cloudNames[cloud]),
+									h.span(server.name),
+									h.small(cloudNames[server.cloud]),
 									h.span.class("row-end").children(
 										StatusDot(h, { status: "failed" }),
 										"Not added",
@@ -331,15 +341,10 @@ const AddServerDialogNoDeps = Html.component({
 											variant: "outline",
 											size: "sm",
 											onPress: AddServerDialogMessage.ClickedFix({
-												fixing: ServerFix.Refused({
-													server: name,
-													cloud,
-													fix,
-													refusedId: id,
-												}),
+												fixing: getRefusedFix(server),
 											}),
 										})
-											.attr("aria-label", `Fix ${name}`)
+											.attr("aria-label", `Fix ${server.name}`)
 											.children("Fix"),
 									),
 								),
