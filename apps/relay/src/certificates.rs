@@ -112,8 +112,7 @@ impl std::fmt::Debug for Certificates {
 
 impl ResolvesServerCert for Certificates {
     fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
-        let domain = hello.server_name()?.to_ascii_lowercase();
-        Some(self.get_slot(&domain).get()?.key.clone())
+        self.get(&hello.server_name()?.to_ascii_lowercase())
     }
 }
 
@@ -136,6 +135,10 @@ impl Certificates {
         let is_token = |letter: char| letter.is_ascii_alphanumeric() || "-_".contains(letter);
         let proof = format!("{token}.{}", self.account_proof);
         token.chars().all(is_token).then_some(proof)
+    }
+
+    pub fn get(&self, domain: &str) -> Option<Arc<CertifiedKey>> {
+        Some(self.get_slot(domain).get()?.key.clone())
     }
 
     fn get_slot(&self, domain: &str) -> Arc<Slot> {

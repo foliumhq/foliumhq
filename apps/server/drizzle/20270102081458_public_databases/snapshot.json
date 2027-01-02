@@ -1,0 +1,89 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "21eaf6b0-9006-4348-9a25-973eff8d69d2",
+	"prevIds": ["8af99b84-4ed9-4c31-8cdb-9f435f2c2d25"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "public_ports", "login"],
+			"writes": [
+				"s|col|public.public_ports.login",
+				"n|col|public.public_ports.login",
+				"e|col|public.public_ports.login"
+			],
+			"reads": ["n|tbl|public.public_ports", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "public_ports", "password"],
+			"writes": [
+				"s|col|public.public_ports.password",
+				"n|col|public.public_ports.password",
+				"e|col|public.public_ports.password"
+			],
+			"reads": ["n|tbl|public.public_ports", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "public_ports", "allowed_ips"],
+			"writes": [
+				"s|col|public.public_ports.allowed_ips",
+				"n|col|public.public_ports.allowed_ips",
+				"e|col|public.public_ports.allowed_ips"
+			],
+			"reads": ["n|tbl|public.public_ports", "n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "login",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "password",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "public_ports",
+				"name": "allowed_ips",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 1,
+				"default": "'{}'",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		}
+	]
+}

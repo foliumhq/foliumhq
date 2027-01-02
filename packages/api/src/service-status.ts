@@ -99,7 +99,9 @@ export function getServiceDetail(service: Service) {
 		service.deployment === null
 			? null
 			: getProgressLabel(service.deployment, getServiceStatus(service));
-	return progress ?? getServiceDomain(service) ?? getSourceSummary(service);
+	if (progress !== null) return progress;
+	const summary = getServiceDomain(service) ?? getSourceSummary(service);
+	return service.publicAccess === null ? summary : `${summary} · Public`;
 }
 
 export function getPhaseStatus(deployment: Deployment, name: PhaseName) {

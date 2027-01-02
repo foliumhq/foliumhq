@@ -98,6 +98,35 @@ Postgres has two more tabs:
 - **Users**: add a login that can only read, or read and write, but never change tables. Its URL works inside the project and is shown once.
 - **Extensions**: install or remove the ones that come with Postgres, like `pg_trgm` or `citext`.
 
+### Connect from outside
+
+Databases are private. To use Postgres from Beekeeper, your laptop or an app hosted elsewhere, give it a public URL.
+
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Open the database's **Connect** tab, turn on **Public access**, and copy the **Connection URL**.
+
+</Tab>
+<Tab value="CLI">
+
+```bash
+folium public on postgres
+folium public allow postgres 203.0.113.7
+folium public renew postgres
+folium public off postgres
+```
+
+</Tab>
+</Tabs>
+
+- **Its own login**: a random name and password that can read and write data, but not change tables. **New login** replaces it, and the old URL stops working.
+- **Encrypted**: it needs TLS, and the certificate is a real one, so Node.js accepts it with no extra settings. The relay decrypts the traffic to pass it on.
+- **Allowed IPs**: list IPv4 addresses or ranges to keep everyone else out. With none, any IP can try to log in.
+- **Turning it off** closes open connections right away. Your apps stay connected.
+
+Your other logins work through the public address too, `postgres` included, so keep their passwords private. Redis stays private for now. Self-hosting? Your [relay](/self-hosting#relay) needs version 2.1 and a name in `RELAY_HOST`.
+
 <Callout>
 	Says the server needs an update? Run its [install command](/servers) again.
 </Callout>

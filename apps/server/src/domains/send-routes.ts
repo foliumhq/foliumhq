@@ -64,7 +64,8 @@ const keepAllSent = Effect.gen(function* () {
 			Stream.fromEffectDrain(
 				Effect.forEach(
 					relays,
-					({ address }) => keepSent(address, secret, routes),
+					({ address, host }) =>
+						keepSent(address, secret, JSON.stringify({ ...routes, host })),
 					{ concurrency: "unbounded", discard: true },
 				),
 			),

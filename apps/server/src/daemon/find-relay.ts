@@ -11,20 +11,23 @@ export const findRelay = Effect.fn("findRelay")(function* (
 	if (Option.isNone(relay)) return undefined;
 	const { relays, secret } = relay.value;
 	const domains = yield* findRoutedDomains(serverId);
-	const ports = yield* findRoutedPorts(serviceIds);
+	const routed = yield* findRoutedPorts(serviceIds);
+	const ports = routed.filter((port) => port.serverId === serverId);
+	const hasDatabase = ports.some(({ login }) => login !== null);
 	const signature = yield* signText(secret, `server ${serverId}`);
 	return {
 		addresses: relays.map(({ address }) => address),
 		publicKey: yield* getRelayKey(secret),
 		token: `${signature}.${serverId}`,
-		domains: domains.map(({ name }) => name),
-		ports: ports
-			.filter((port) => port.serverId === serverId)
-			.map(({ protocol, port, publicPort, deploymentId }) => ({
-				protocol,
-				port,
-				publicPort,
-				deploymentId,
-			})),
+		domains: [
+			...domains.map(({ name }) => name),
+			...(hasDatabase ? relays.map(({ host }) => host) : []),
+		],
+		ports: ports.map(({ protocol, port, publicPort, deploymentId }) => ({
+			protocol,
+			port,
+			publicPort,
+			deploymentId,
+		})),
 	};
 });

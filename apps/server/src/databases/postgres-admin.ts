@@ -60,6 +60,22 @@ export const removeUser = (name: string) => `
 	where usename = ${toLiteral(name)};
 	drop role ${toIdentifier(name)}`;
 
+export const removePublicLogins = `
+	do $$ declare login text; begin
+		for login in
+			select rolname from pg_roles where rolname ~ '^folium_[0-9a-f]{8}$'
+		loop
+			perform pg_terminate_backend(pid) from pg_stat_activity
+			where usename = login;
+			execute format('reassign owned by %I to postgres', login);
+			execute format('drop owned by %I', login);
+			execute format('drop role %I', login);
+		end loop;
+	end $$`;
+
+export const replacePublicLogin = (login: string, password: string) =>
+	`${removePublicLogins}; ${addUser(login, password, "write")}`;
+
 export const setExtension = (name: string, isInstalled: boolean) =>
 	isInstalled
 		? `create extension if not exists ${toIdentifier(name)} cascade`

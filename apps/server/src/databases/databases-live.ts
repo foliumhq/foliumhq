@@ -17,9 +17,19 @@ import {
 	listExtensions,
 	listTables,
 	listUsers,
+	removePublicLogins,
 	removeUser,
+	replacePublicLogin,
 	setExtension,
 } from "./postgres-admin";
+import {
+	changeAccess,
+	changeAllowedIps,
+	checkRelay,
+	findAccess,
+	makeLogin,
+	openAccess,
+} from "./public-access";
 import { Queries } from "./queries";
 
 const findDatabase = Effect.fn("findDatabase")(function* (serviceId: string) {
@@ -112,11 +122,64 @@ export const DatabasesLive = DatabasesRpc.toLayer(
 						message: "Your apps and Folium connect as postgres, so it stays",
 					});
 				}
+				const access = yield* live.read(findAccess(serviceId));
+				if (access?.login === name) {
+					return yield* new Unavailable({
+						message: "Public access uses this login. Turn it off first",
+					});
+				}
 				yield* administer(serviceId, removeUser(name));
 			}),
 			Extensions: ({ serviceId }) => list(serviceId, listExtensions, Extension),
 			SetExtension: ({ serviceId, name, isInstalled }) =>
 				Effect.asVoid(administer(serviceId, setExtension(name, isInstalled))),
+			OpenDatabase: Effect.fn("OpenDatabase")(function* ({ serviceId }) {
+				yield* checkRelay;
+				if ((yield* live.read(findAccess(serviceId))) !== undefined) return;
+				const added = makeLogin();
+				const { login, password } = added;
+				yield* administer(serviceId, replacePublicLogin(login, password));
+				yield* live
+					.mutation(
+						Effect.gen(function* () {
+							yield* openAccess(serviceId, added);
+							yield* changeAccess(serviceId, added);
+						}),
+					)
+					.pipe(
+						Effect.onError(() =>
+							Effect.ignore(administer(serviceId, removePublicLogins)),
+						),
+					);
+			}),
+			CloseDatabase: Effect.fn("CloseDatabase")(function* ({ serviceId }) {
+				yield* live.mutation(
+					changeAccess(serviceId, {
+						serviceId: null,
+						login: null,
+						password: null,
+						allowedIps: [],
+					}),
+				);
+				yield* Effect.ignore(administer(serviceId, removePublicLogins));
+			}),
+			RenewPublicLogin: Effect.fn("RenewPublicLogin")(function* ({
+				serviceId,
+			}) {
+				if ((yield* live.read(findAccess(serviceId))) === undefined) {
+					return yield* new Unavailable({ message: "Public access is off" });
+				}
+				const added = makeLogin();
+				const { login, password } = added;
+				yield* administer(serviceId, replacePublicLogin(login, password));
+				yield* live.mutation(changeAccess(serviceId, added));
+			}),
+			PublicPassword: ({ serviceId }) =>
+				live
+					.read(findAccess(serviceId))
+					.pipe(Effect.map((access) => access?.password ?? null)),
+			ChangeAllowedIps: ({ serviceId, added, removed }) =>
+				live.mutation(changeAllowedIps(serviceId, added, removed)),
 		};
 	}),
 );

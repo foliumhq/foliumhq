@@ -288,6 +288,39 @@ test("a typed reference to another service is completed", async ({
 	await expect(screen.getByRole("button", "REDIS_URL")).toBeVisible();
 });
 
+test("someone makes a database public, limits its IPs and makes it private again", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^postgres Live/).tap();
+	const access = screen.getByRole("switch", "Public access");
+	await access.tap();
+	await expect(
+		screen.getByRole("button", /^postgres Live Postgres 16.4 · Public/),
+	).toBeVisible();
+	await screen.getByRole("button", "Show password").tap();
+	await expect(screen.getByRole("button", "Hide password")).toBeVisible();
+
+	const ip = screen.getByRole("textbox", "Add an IP");
+	await ip.fill("203.0.113.7");
+	await ip.press("Enter");
+	await ip.fill("198.51.100.0/24");
+	await ip.press("Enter");
+	await screen.getByRole("button", "Remove 203.0.113.7").tap();
+	await expect(
+		screen.getByRole("button", "Remove 198.51.100.0/24"),
+	).toBeVisible();
+	await expect(screen.getByRole("button", "Remove 203.0.113.7")).toBeHidden();
+
+	await access.tap();
+	await screen
+		.getByRole("dialog", "Turn off public access?")
+		.getByRole("button", "Turn off")
+		.tap();
+	await expect(screen.getByRole("button", "New login")).toBeHidden();
+});
+
 test("someone queries a database, opens it in full and gives it a user", async ({
 	app,
 	screen,

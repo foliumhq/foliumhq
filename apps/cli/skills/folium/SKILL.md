@@ -103,6 +103,11 @@ TCP or UDP gets a public address with `folium ports open <service> <port>`. It
 puts the app on the internet, so only open one when the user asks. Databases
 can't have one.
 
+`folium public on <database>` gives Postgres a public URL with TLS and its own
+login, for tools like Beekeeper. Only do it when the user asks, and offer to limit
+it to their IP with `folium public allow <database> <ip>`. The URL has a password,
+so don't print it in logs or commit it. `folium public off` cuts every connection.
+
 Apps from a repo may also get a free address. `folium domains remove` takes it
 off, and the app stays without it on later deploys. For 30 days, only the same
 organization can add it back with `folium domains add`; after that, anyone can

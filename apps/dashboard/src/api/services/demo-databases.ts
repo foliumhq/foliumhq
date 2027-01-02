@@ -3,7 +3,9 @@ import {
 	QueryFailed,
 	type QueryResult,
 } from "@foliumhq/api/database";
+import type { PublicAccess } from "@foliumhq/api/public-port";
 import { Effect, SubscriptionRef } from "effect";
+import { SecureRandom } from "effect/crypto";
 import type { DemoState } from "./demo-handlers";
 
 type DemoTable = {
@@ -105,7 +107,60 @@ export const makeDemoDatabases = (
 			),
 		}));
 
+	const setAccess = (
+		serviceId: string,
+		change: (access: PublicAccess | null) => PublicAccess | null,
+	) =>
+		SubscriptionRef.update(state, (current) => ({
+			...current,
+			projects: current.projects.map((project) => ({
+				...project,
+				services: project.services.map((service) =>
+					service.id === serviceId
+						? { ...service, publicAccess: change(service.publicAccess) }
+						: service,
+				),
+			})),
+		}));
+
 	return {
+		OpenDatabase: ({ serviceId }: { serviceId: string }) =>
+			setAccess(serviceId, () => ({
+				login: "folium_k3v9x2",
+				address: "relay.folium.run:20417",
+				allowedIps: [],
+			})),
+		CloseDatabase: ({ serviceId }: { serviceId: string }) =>
+			setAccess(serviceId, () => null),
+		RenewPublicLogin: ({ serviceId }: { serviceId: string }) =>
+			setAccess(
+				serviceId,
+				(access) =>
+					access && {
+						...access,
+						login: `folium_${SecureRandom.randomHexUnsafe(4)}`,
+					},
+			),
+		PublicPassword: () => Effect.succeed("demo"),
+		ChangeAllowedIps: ({
+			serviceId,
+			added,
+			removed,
+		}: {
+			serviceId: string;
+			added: ReadonlyArray<string>;
+			removed: ReadonlyArray<string>;
+		}) =>
+			setAccess(
+				serviceId,
+				(access) =>
+					access && {
+						...access,
+						allowedIps: [...new Set([...access.allowedIps, ...added])].filter(
+							(ip) => !removed.includes(ip),
+						),
+					},
+			),
 		RunQuery: Effect.fnUntraced(function* ({
 			serviceId,
 			text,
