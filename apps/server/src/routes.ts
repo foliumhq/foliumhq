@@ -62,6 +62,7 @@ import { ReposLive } from "./repos/repos-live";
 import { CheckHostnameLive } from "./servers/check-hostname";
 import { ServerOffersLive, ServersLive } from "./servers/servers-live";
 import { SessionLive } from "./session/session-live";
+import { ScanVariablesLive } from "./suggestions/scan-variables";
 
 const Rpc = RpcServer.layerHttp({
 	group: FoliumRpc,
@@ -122,7 +123,7 @@ export const Routes = Layer.mergeAll(
 	Rpc,
 ).pipe(
 	Layer.provide(BuildImageLive),
-	Layer.provide([SaveCacheLive, RemoveCacheLive]),
+	Layer.provide([SaveCacheLive, RemoveCacheLive, ScanVariablesLive]),
 	Layer.provide([
 		GitHub.layer,
 		Builder.layer,

@@ -360,5 +360,15 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 			].join("\n"),
 		],
 	]),
+	suggestions: new Map([
+		[
+			"storefront-api",
+			[
+				{ name: "STRIPE_SECRET_KEY", place: ".env.example:4" },
+				{ name: "RESEND_API_KEY", place: "src/email/send-receipt.ts:9" },
+				{ name: "SENTRY_DSN", place: "src/main.ts:12" },
+			],
+		],
+	]),
 	deploymentCount: 0,
 };

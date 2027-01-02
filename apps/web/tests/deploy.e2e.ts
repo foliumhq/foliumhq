@@ -180,6 +180,31 @@ test("saved variables redeploy the app and are there next time", async ({
 	await expect(screen.getByRole("textbox", "Value")).toHaveValue("sk_test_51N");
 });
 
+test("a variable the code reads is suggested until it has a value", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^api Live/).tap();
+	await screen.getByRole("tab", "Variables").tap();
+	const suggestions = screen.getByRole("group", "Found in your code");
+	await suggestions.getByRole("button", "STRIPE_SECRET_KEY").tap();
+	await expect(screen.getByRole("textbox", "Name")).toHaveValue(
+		"STRIPE_SECRET_KEY",
+	);
+	await expect(screen.getByRole("link", ".env.example:4")).toBeVisible();
+	await screen.getByRole("textbox", "Value").fill("sk_test_51N");
+	await screen.getByRole("button", "Save and redeploy").tap();
+	await expect(
+		suggestions.getByRole("button", "STRIPE_SECRET_KEY"),
+	).toBeHidden();
+	await expect(
+		screen
+			.getByRole("group", "Variables")
+			.getByRole("button", "STRIPE_SECRET_KEY"),
+	).toBeVisible();
+});
+
 test("a deleted database and a deleted server come back", async ({
 	app,
 	screen,

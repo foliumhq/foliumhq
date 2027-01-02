@@ -1644,6 +1644,22 @@ button.dialog-row:disabled {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+.suggestions {
+	display: inherit;
+	flex-direction: inherit;
+	gap: inherit;
+}
+.suggestions p {
+	flex-shrink: 0;
+	padding: 14px 12px 6px;
+	color: var(--muted-foreground);
+	font-size: 12px;
+	font-weight: 450;
+	white-space: nowrap;
+}
+.suggestions button:not(:hover, [aria-current]) {
+	color: var(--muted-foreground);
+}
 .drawer-items time {
 	color: var(--muted-foreground);
 	font-weight: 430;
@@ -1984,6 +2000,9 @@ button.dialog-row:disabled {
 	.drawer-items button {
 		max-width: 300px;
 		height: 32px;
+	}
+	.suggestions p {
+		padding-block: 8px;
 	}
 	.drawer-pane,
 	.drawer-split .drawer-pane {
