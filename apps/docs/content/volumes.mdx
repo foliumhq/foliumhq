@@ -25,7 +25,7 @@ folium volumes set api /app/config.yml --file
 </Tabs>
 
 - **Folder**: everything your app writes there stays. For code from a repo, pick a folder without code, like `/app/data`.
-- **File**: only that file stays, so it can sit next to your code. It starts empty.
+- **File**: only that file stays, so it can sit next to your code. It starts as the one in your image, or empty if there isn't one.
 
 Each service has one volume. Postgres and Redis come with [their own](/databases-and-images#storage-and-recovery).
 
@@ -41,6 +41,7 @@ folium volumes remove api old.log
 ```
 
 - You can edit text files up to 1 MB, and upload or download files up to 10 MB.
+- An upload replaces a file with the same name.
 - An upload in the browser doesn't redeploy the app. Saving and `push` do.
 - Files you open, upload or download pass through Folium, which doesn't store them.
 
@@ -48,6 +49,7 @@ Can't see the files? [Run the install command again](/servers) on a server you c
 
 ## Good to know
 
+- **Some apps replace the file**: if an app swaps its config for a new one instead of writing into it, keep the folder instead. The deploy fails with "Resource busy", and the version before it comes back.
 - **Stays on its server**: a service with a volume can't move to another server yet, and stops while that server is offline.
 - **Short stop on redeploy**: the old version stops before the new one starts, so two never write at once.
 - **Apps that don't run as root**: a folder that isn't in the image belongs to root. Create it in your `Dockerfile` with the right owner.

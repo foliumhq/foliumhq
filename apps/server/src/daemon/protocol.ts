@@ -205,6 +205,7 @@ export const FileRequest = Schema.Struct({
 		Schema.TaggedStruct("Write", {
 			path: Schema.String,
 			content: Schema.Uint8ArrayFromBase64,
+			isNew: Schema.Boolean,
 		}),
 		Schema.TaggedStruct("Delete", { path: Schema.String }),
 	]),
@@ -219,6 +220,7 @@ export const FileReply = Schema.Struct({
 			content: Schema.Uint8ArrayFromBase64,
 		}),
 		Schema.TaggedStruct("Done", {}),
+		Schema.TaggedStruct("Missing", {}),
 		Schema.TaggedStruct("Failed", { error: Schema.String }),
 	]),
 });

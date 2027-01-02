@@ -199,10 +199,11 @@ const push = Command.make(
 			});
 		}
 		const project = yield* openProject(wanted);
-		const { id: serviceId } = yield* findService(project, service);
+		const { id: serviceId, volume } = yield* findService(project, service);
+		const own = volume?.isFile ? volume.path : from;
 		yield* folium.SaveFile({
 			serviceId,
-			path: Option.getOrElse(file, () => paths.basename(from)),
+			path: Option.getOrElse(file, () => paths.basename(own)),
 			content,
 			isRedeploying: true,
 		});

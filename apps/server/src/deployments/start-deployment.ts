@@ -48,6 +48,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 
 	for (const { services: service, projects: project } of found) {
 		const { source, plan, startCommand, userId: deployerId } = service;
+		const volume = { path: service.volumePath, isFile: service.isVolumeFile };
 		const isKnownCode = commit !== null && deployerId !== null;
 		const { variables, error } = yield* prepareService(
 			service,
@@ -69,6 +70,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 			yield* db.insert(deployments).values({
 				serviceId,
 				startCommand,
+				volume,
 				image: getImage(source),
 				variables,
 				build: { ...pending, status: "done" },
@@ -87,6 +89,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 			yield* db.insert(deployments).values({
 				serviceId,
 				startCommand,
+				volume,
 				commit,
 				image: live.image,
 				port: live.port,
@@ -105,6 +108,7 @@ export const startDeployment = Effect.fn("startDeployment")(function* (
 			.values({
 				serviceId,
 				startCommand,
+				volume,
 				commit,
 				variables,
 				build: yield* beginPhase("Folium"),

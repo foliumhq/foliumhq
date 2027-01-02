@@ -2371,8 +2371,12 @@ button.dialog-row:disabled {
 	.volume-files {
 		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	}
+	.volume-files[data-pane="volume"] {
+		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+	}
 	.volume-files[data-pane="list"] > :last-child,
-	.volume-files:not([data-pane="list"]) > .files {
+	.volume-files:is([data-pane="file"], [data-pane="new"]) > .files,
+	.volume-files[data-pane="volume"] .drawer-items {
 		display: none;
 	}
 	.drawer-split .file-pane {

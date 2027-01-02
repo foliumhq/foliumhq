@@ -1045,14 +1045,6 @@ export const DemoHandlers = FoliumRpc.toLayer(
 						volume,
 					})),
 				);
-				if (volume.isFile) {
-					const name = volume.path.slice(volume.path.lastIndexOf("/") + 1);
-					yield* changeFiles(serviceId, (files) =>
-						files.has(name)
-							? files
-							: new Map(files).set(name, new Uint8Array()),
-					);
-				}
 				yield* redeploy(serviceId);
 				return { hasChanged: true };
 			}),
@@ -1072,7 +1064,11 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			}),
 			ReadFile: Effect.fnUntraced(function* ({ serviceId, path }) {
 				const { files } = yield* SubscriptionRef.get(state);
-				return files.get(serviceId)?.get(path) ?? new Uint8Array();
+				const content = files.get(serviceId)?.get(path);
+				if (content === undefined) {
+					return yield* new NotFound({ entity: "file", id: path });
+				}
+				return content;
 			}),
 			SaveFile: Effect.fnUntraced(function* ({
 				serviceId,

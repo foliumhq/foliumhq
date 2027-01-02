@@ -78,7 +78,12 @@ const VolumesNoDeps = Html.component({
 	}),
 	update: {
 		ClickedVolume: ($) =>
-			$.evolve({ pane: "volume", file: null, folder: "", error: null }),
+			$.evolve({
+				pane: (pane) => (pane === "volume" ? "list" : "volume"),
+				file: null,
+				folder: "",
+				error: null,
+			}),
 		ClickedFile: ($, { file }) => {
 			const { path, isFolder } = file;
 			const parent = getParents(path).at(-1) ?? "";
@@ -172,7 +177,7 @@ const VolumesNoDeps = Html.component({
 						h.button
 							.attrs({
 								type: "button",
-								"aria-current": pane === "volume" ? "true" : undefined,
+								"aria-expanded": `${pane === "volume"}`,
 							})
 							.on("click", VolumesMessage.ClickedVolume())
 							.children(
@@ -229,7 +234,7 @@ const VolumesNoDeps = Html.component({
 								serviceId: service.id,
 								folder,
 								file,
-								canDelete: !volume.isFile,
+								isOnlyFile: volume.isFile,
 								isExpanded,
 							},
 							onEmit: {

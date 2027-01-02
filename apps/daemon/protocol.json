@@ -603,9 +603,10 @@
 									"type": "string",
 									"format": "byte",
 									"contentEncoding": "base64"
-								}
+								},
+								"isNew": { "type": "boolean" }
 							},
-							"required": ["_tag", "path", "content"],
+							"required": ["_tag", "path", "content", "isNew"],
 							"additionalProperties": false
 						},
 						{
@@ -671,6 +672,14 @@
 						{
 							"type": "object",
 							"properties": { "_tag": { "type": "string", "enum": ["Done"] } },
+							"required": ["_tag"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Missing"] }
+							},
 							"required": ["_tag"],
 							"additionalProperties": false
 						},

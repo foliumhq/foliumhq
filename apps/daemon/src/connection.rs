@@ -21,7 +21,7 @@ use tokio_tungstenite::{
 use crate::{
     Result, app_logs, containers,
     folium::Folium,
-    mesh,
+    image_files, mesh,
     protocol::{ProtocolDesired, Relay, Report},
     proxy::Proxy,
     queries,
@@ -140,6 +140,9 @@ pub async fn run(
     let socket = connect(&folium.url, &folium.credential, "/api/daemon/socket").await?;
     let (mut writer, mut reader) = socket.split();
     let docker = Docker::connect_with_local_defaults()?;
+    if let Err(error) = image_files::remove_leftovers(&docker).await {
+        eprintln!("Couldn’t remove the containers used to read images: {error}");
+    }
     let (reports, mut outbox) = mpsc::unbounded_channel();
     let mut latest: Option<watch::Sender<ProtocolDesired>> = None;
     let mut tasks = JoinSet::new();

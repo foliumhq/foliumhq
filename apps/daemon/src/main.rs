@@ -5,6 +5,7 @@ mod containers;
 mod discovery;
 mod file_requests;
 mod folium;
+mod image_files;
 mod link;
 mod mesh;
 mod peers;

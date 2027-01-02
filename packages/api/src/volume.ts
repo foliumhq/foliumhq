@@ -51,6 +51,7 @@ export class VolumesRpc extends RpcGroup.make(
 			path: Schema.String,
 			content: Schema.Uint8ArrayFromBase64,
 			isRedeploying: Schema.Boolean,
+			isNew: Schema.optional(Schema.Boolean),
 		},
 		error,
 	}),

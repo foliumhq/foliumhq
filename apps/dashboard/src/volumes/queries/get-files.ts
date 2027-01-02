@@ -3,6 +3,7 @@ import { NotFound } from "@foliumhq/api/not-found";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { VolumeFile } from "@foliumhq/api/volume";
 import { Effect, Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import { RpcClientError } from "effect/rpc";
 import { Query } from "effect/ui";
 import { Folium } from "#api/services/folium";
@@ -20,6 +21,10 @@ export class GetFiles extends Query.Service<GetFiles>()("volumes/GetFiles", {
 		RpcClientError.RpcClientError,
 	]),
 	staleTime: "0 seconds",
+	refetchInterval: (result) =>
+		AsyncResult.isSuccess(result) && result.value.length > 0
+			? undefined
+			: "3 seconds",
 	server: false,
 }) {
 	static readonly layer = this.toLayer(

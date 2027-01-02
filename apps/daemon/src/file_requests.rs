@@ -5,7 +5,7 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::{
     sync::mpsc,
     task::{JoinSet, spawn_blocking},
-    time::{interval, sleep, timeout},
+    time::{Instant, interval, sleep},
 };
 use tokio_tungstenite::tungstenite::{Bytes, Message};
 
@@ -44,23 +44,27 @@ async fn run(url: &str, credential: &str) -> Result<()> {
     let (replies, mut outbox) = mpsc::unbounded_channel();
     let mut tasks = JoinSet::new();
     let mut ping = interval(PING_INTERVAL);
+    let mut heard_at = Instant::now();
     loop {
         tokio::select! {
-            _ = ping.tick() => writer.send(Message::Ping(Bytes::new())).await?,
+            _ = ping.tick() => {
+                if heard_at.elapsed() > PING_INTERVAL * 3 {
+                    return Err("Folium stopped answering".into());
+                }
+                writer.send(Message::Ping(Bytes::new())).await?;
+            }
             Some(reply) = outbox.recv() => {
                 writer.send(Message::text(serde_json::to_string(&reply)?)).await?;
             }
             Some(_) = tasks.join_next() => {}
-            message = timeout(PING_INTERVAL * 3, reader.next()) => match message? {
-                Some(Ok(Message::Text(text))) => {
+            message = reader.next() => {
+                heard_at = Instant::now();
+                let message = message.ok_or("Folium closed the connection")??;
+                if let Message::Text(text) = message {
                     let request: FileRequest = serde_json::from_str(&text)?;
                     let (docker, replies) = (docker.clone(), replies.clone());
                     tasks.spawn(async move { replies.send(answer(&docker, request).await) });
                 }
-                Some(message) => {
-                    message?;
-                }
-                None => return Err("Folium closed the connection".into()),
             }
         }
     }

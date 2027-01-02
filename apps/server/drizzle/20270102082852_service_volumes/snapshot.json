@@ -2,9 +2,19 @@
 	"type": "diff",
 	"version": "10",
 	"dialect": "postgres",
-	"id": "fe59d41b-0523-4079-843e-3396b55b4d46",
+	"id": "d3eff462-596d-4f89-99ef-009d99190dfc",
 	"prevIds": ["8af99b84-4ed9-4c31-8cdb-9f435f2c2d25"],
 	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "deployments", "volume"],
+			"writes": [
+				"s|col|public.deployments.volume",
+				"n|col|public.deployments.volume",
+				"e|col|public.deployments.volume"
+			],
+			"reads": ["n|tbl|public.deployments", "n|sch|public"]
+		},
 		{
 			"statementType": "add_column",
 			"statementTarget": ["column", "public", "services", "is_volume_file"],
@@ -17,6 +27,22 @@
 		}
 	],
 	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "deployments",
+				"name": "volume",
+				"type": "jsonb",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
 		{
 			"op": "create",
 			"row": {

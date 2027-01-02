@@ -2,9 +2,12 @@ import { Unauthorized } from "@foliumhq/api/auth";
 import { NotFound } from "@foliumhq/api/not-found";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Effect, Option, Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import { RpcClientError } from "effect/rpc";
 import { Query } from "effect/ui";
 import { Folium } from "#api/services/folium";
+
+export const MAX_TEXT_BYTES = 1024 * 1024;
 
 const toText = Option.liftThrowable((content: Uint8Array) => {
 	const text = new TextDecoder("utf-8", {
@@ -16,7 +19,11 @@ const toText = Option.liftThrowable((content: Uint8Array) => {
 
 export class GetFile extends Query.Service<GetFile>()("volumes/GetFile", {
 	args: { serviceId: Schema.String, path: Schema.String },
-	success: Schema.Struct({ text: Schema.NullOr(Schema.String) }),
+	success: Schema.Struct({
+		text: Schema.NullOr(Schema.String),
+		isMissing: Schema.Boolean,
+		isTooBig: Schema.Boolean,
+	}),
 	error: Schema.Union([
 		NotFound,
 		Unavailable,
@@ -24,6 +31,10 @@ export class GetFile extends Query.Service<GetFile>()("volumes/GetFile", {
 		RpcClientError.RpcClientError,
 	]),
 	staleTime: "0 seconds",
+	refetchInterval: (result) =>
+		AsyncResult.isSuccess(result) && !result.value.isMissing
+			? undefined
+			: "3 seconds",
 	server: false,
 }) {
 	static readonly layer = this.toLayer(
@@ -31,9 +42,19 @@ export class GetFile extends Query.Service<GetFile>()("volumes/GetFile", {
 			const folium = yield* Folium;
 			return (args) =>
 				folium.ReadFile(args).pipe(
-					Effect.map((content) => ({
-						text: Option.getOrNull(toText(content)),
-					})),
+					Effect.map((content) => {
+						const isTooBig = content.length > MAX_TEXT_BYTES;
+						return {
+							text: isTooBig ? null : Option.getOrNull(toText(content)),
+							isMissing: false,
+							isTooBig,
+						};
+					}),
+					Effect.catchTag("NotFound", (error) =>
+						error.entity === "file"
+							? Effect.succeed({ text: null, isMissing: true, isTooBig: false })
+							: Effect.fail(error),
+					),
 				);
 		}),
 	);

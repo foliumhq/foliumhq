@@ -1,4 +1,5 @@
 import { CurrentUser } from "@foliumhq/api/auth";
+import { NotFound } from "@foliumhq/api/not-found";
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { MAX_FILE_BYTES, VolumesRpc } from "@foliumhq/api/volume";
 import type { Handler } from "@foliumhq/live/action";
@@ -12,6 +13,18 @@ import { redeployCurrent } from "../deployments/redeploy-current";
 import { findService } from "../projects/find-owned";
 import { setVolume } from "./set-volume";
 import { VolumeFiles } from "./volume-files";
+
+const checkOnlyFile = Effect.fn("checkOnlyFile")(function* (
+	serviceId: string,
+	path: string,
+) {
+	const { name, volumePath, isVolumeFile } = yield* findService(serviceId);
+	const only = volumePath?.split("/").at(-1);
+	if (!isVolumeFile || path === only) return;
+	return yield* new Unavailable({
+		message: `${name} only keeps ${only}. Save it with that name`,
+	});
+});
 
 const findOnline = Effect.fn("findOnline")(function* (serviceId: string) {
 	const db = yield* Reader;
@@ -114,6 +127,9 @@ export const VolumesLive = VolumesRpc.toLayer(
 			}),
 			ReadFile: Effect.fnUntraced(function* ({ serviceId, path }) {
 				const result = yield* request(serviceId, { _tag: "Read", path });
+				if (result._tag === "Missing") {
+					return yield* new NotFound({ entity: "file", id: path });
+				}
 				if (result._tag !== "Content") {
 					return yield* Effect.die("The daemon sent no content");
 				}
@@ -124,13 +140,20 @@ export const VolumesLive = VolumesRpc.toLayer(
 				path,
 				content,
 				isRedeploying,
+				isNew = false,
 			}) {
+				yield* live.read(checkOnlyFile(serviceId, path));
 				if (content.length > MAX_FILE_BYTES) {
 					return yield* new Unavailable({
 						message: "Files can be up to 10 MB here",
 					});
 				}
-				yield* request(serviceId, { _tag: "Write", path, content });
+				yield* request(serviceId, {
+					_tag: "Write",
+					path,
+					content,
+					isNew,
+				});
 				if (!isRedeploying) return;
 				yield* live
 					.mutation(redeployCurrent(serviceId, true))

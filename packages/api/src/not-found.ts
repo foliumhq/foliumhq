@@ -15,6 +15,7 @@ export class NotFound extends Schema.TaggedError<
 		"domain",
 		"port",
 		"import",
+		"file",
 	]),
 	id: Schema.String,
 }) {}
