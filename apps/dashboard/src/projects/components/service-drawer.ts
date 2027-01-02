@@ -1,5 +1,5 @@
 import { Deployment } from "@foliumhq/api/deployment";
-import { Service } from "@foliumhq/api/project";
+import { type DatabaseEngine, Service } from "@foliumhq/api/project";
 import { Server } from "@foliumhq/api/server";
 import { getServiceDomain, isDeploying } from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
