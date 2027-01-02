@@ -1,13 +1,14 @@
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { Metadata } from "next";
 import { Provider } from "@/components/provider";
+import { SITE_URL } from "@/lib/site-url";
 import { source } from "@/lib/source";
 import "./global.css";
 
 export const metadata: Metadata = {
-	metadataBase: new URL("https://docs.foliumhq.com"),
+	metadataBase: new URL(SITE_URL),
 	title: { default: "Folium docs", template: "%s | Folium docs" },
-	icons: "/favicon.svg",
+	icons: [{ url: "/favicon.ico", sizes: "96x96" }, "/favicon.svg"],
 	openGraph: {
 		siteName: "Folium docs",
 		images: "https://foliumhq.com/assets/folium-coast.jpg",
