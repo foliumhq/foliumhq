@@ -23,13 +23,13 @@ import {
 	SubscriptionRef,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { demoDeployments, phaseLogs } from "./demo-deployments";
+import { demoDeployments, getPhaseLogs } from "./demo-deployments";
 import {
 	type DemoOrganizations,
 	demoUser,
 	makeDemoOrganizations,
 } from "./demo-organizations";
-import { demoRepos, demoState, toInternalAddress } from "./demo-state";
+import { demoRepos, demoState, pending, toInternalAddress } from "./demo-state";
 import { editDemoVariables, parseDemoVariables } from "./demo-variables";
 
 type DemoServer = Server & { organizationId: string };
@@ -64,13 +64,6 @@ const getOfferedNames = ({ source, port }: Service) => {
 };
 
 type NewService = Pick<Service, "id" | "name" | "kind" | "source" | "port">;
-
-const pending: Phase = {
-	status: "pending",
-	where: null,
-	startedAt: null,
-	finishedAt: null,
-};
 
 function getProjectName(start: ProjectStart) {
 	switch (start._tag) {
@@ -234,7 +227,10 @@ function withNewDeployment(
 			serviceId,
 			commit,
 			status: "running",
-			build: pending,
+			build:
+				service.source._tag === "Repo"
+					? pending
+					: { ...pending, status: "done" },
 			deploy: { ...pending, status: "waiting" },
 			start: pending,
 			error: null,
@@ -331,6 +327,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			phase: PhaseName,
 			where: string,
 		) {
+			const { service } = yield* findService(serviceId);
 			const startedAt = yield* DateTime.now;
 			yield* SubscriptionRef.update(state, (current) =>
 				withDeployment(current, serviceId, (deployment) => ({
@@ -338,7 +335,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 					[phase]: { status: "running", where, startedAt, finishedAt: null },
 				})),
 			);
-			for (const text of phaseLogs[phase]) {
+			for (const text of getPhaseLogs(service)[phase]) {
 				yield* Effect.sleep("600 millis");
 				const at = yield* DateTime.now;
 				yield* SubscriptionRef.update(state, (current) => {
@@ -380,8 +377,10 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			serviceId: string,
 			deploymentId: string,
 		) {
-			const { project } = yield* findService(serviceId);
-			yield* runPhase(serviceId, deploymentId, "build", "Folium");
+			const { project, service: added } = yield* findService(serviceId);
+			if (added.source._tag === "Repo") {
+				yield* runPhase(serviceId, deploymentId, "build", "Folium");
+			}
 			yield* SubscriptionRef.update(state, (current) =>
 				withDeployment(current, serviceId, (deployment) => ({
 					...deployment,

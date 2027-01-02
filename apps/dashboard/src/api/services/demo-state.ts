@@ -5,6 +5,13 @@ import { DateTime } from "effect";
 import type { DemoState } from "./demo-handlers";
 import { demoOrganizations } from "./demo-organizations";
 
+export const pending: Phase = {
+	status: "pending",
+	where: null,
+	startedAt: null,
+	finishedAt: null,
+};
+
 const deployedAt = DateTime.makeUnsafe("2026-12-17T14:02:00Z");
 
 export function done(
@@ -54,12 +61,12 @@ function liveService(
 	service: Pick<Service, "name" | "kind" | "source" | "port" | "position"> & {
 		serverIds: ReadonlyArray<string>;
 		domains: ReadonlyArray<string>;
-		sha: string;
-		message: string;
+		commit?: { sha: string; message: string };
 	},
 ): Service {
 	const id = `${projectId}-${service.name}`;
 	const where = service.serverIds.join(" · ");
+	const { commit } = service;
 	return {
 		id,
 		importId: null,
@@ -77,9 +84,12 @@ function liveService(
 		deployment: {
 			id: `${id}-live`,
 			serviceId: id,
-			commit: { sha: service.sha, message: service.message, branch: "main" },
+			commit: commit === undefined ? null : { ...commit, branch: "main" },
 			status: "live",
-			build: done("Folium", 48),
+			build:
+				commit === undefined
+					? { ...pending, status: "done" }
+					: done("Folium", 48),
 			deploy: done(where, 9),
 			start: done(where, 4),
 			error: null,
@@ -141,8 +151,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 0, row: 0 },
 					serverIds: ["app-1"],
 					domains: ["shop.example.com"],
-					sha: "4f1c2ab",
-					message: "Show stock on the product page",
+					commit: { sha: "4f1c2ab", message: "Show stock on the product page" },
 				}),
 				liveService("storefront", {
 					name: "api",
@@ -152,8 +161,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 0, row: 1 },
 					serverIds: ["app-1"],
 					domains: ["api.example.com"],
-					sha: "7be2c44",
-					message: "Add order search",
+					commit: { sha: "7be2c44", message: "Add order search" },
 				}),
 				liveService("storefront", {
 					name: "postgres",
@@ -163,8 +171,6 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 1, row: 0 },
 					serverIds: ["app-1"],
 					domains: [],
-					sha: "pg18",
-					message: "Postgres 18",
 				}),
 				liveService("storefront", {
 					name: "redis",
@@ -174,8 +180,6 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 1, row: 1 },
 					serverIds: ["app-1"],
 					domains: [],
-					sha: "redis-8",
-					message: "Redis 8",
 				}),
 				liveService("storefront", {
 					name: "imgproxy",
@@ -185,8 +189,6 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 2, row: 0 },
 					serverIds: ["app-2"],
 					domains: [],
-					sha: "imgproxy-v3",
-					message: "imgproxy v3",
 				}),
 			],
 			connections: [
@@ -209,8 +211,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 0, row: 0 },
 					serverIds: ["app-2"],
 					domains: ["docs.example.com"],
-					sha: "a90d3e1",
-					message: "Explain backups",
+					commit: { sha: "a90d3e1", message: "Explain backups" },
 				}),
 			],
 			connections: [],
@@ -229,8 +230,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 0, row: 0 },
 					serverIds: ["home"],
 					domains: ["blog.example.com"],
-					sha: "5c07ab9",
-					message: "Post about the new checkout",
+					commit: { sha: "5c07ab9", message: "Post about the new checkout" },
 				}),
 				liveService("blog", {
 					name: "postgres",
@@ -240,8 +240,6 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 1, row: 0 },
 					serverIds: ["home"],
 					domains: [],
-					sha: "pg18",
-					message: "Postgres 18",
 				}),
 			],
 			connections: [{ from: "blog-blog", to: "blog-postgres" }],
@@ -260,8 +258,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 0, row: 0 },
 					serverIds: ["app-1"],
 					domains: ["stats.example.com"],
-					sha: "19fe07c",
-					message: "Compare two months",
+					commit: { sha: "19fe07c", message: "Compare two months" },
 				}),
 				withFailedStart(
 					liveService("analytics", {
@@ -272,8 +269,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 						position: { column: 0, row: 1 },
 						serverIds: ["app-1"],
 						domains: [],
-						sha: "e6d14b2",
-						message: "Read events in batches",
+						commit: { sha: "e6d14b2", message: "Read events in batches" },
 					}),
 				),
 				liveService("analytics", {
@@ -284,8 +280,6 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 1, row: 0 },
 					serverIds: ["app-1"],
 					domains: [],
-					sha: "pg18",
-					message: "Postgres 18",
 				}),
 			],
 			connections: [
