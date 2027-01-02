@@ -1,12 +1,12 @@
 ---
 title: Deploy to a home server
-metaTitle: Deploy apps to a home server behind CGNAT
-description: Put an app on a server at home and give it a public HTTPS address, with no port forwarding, public IP or tunnel to set up.
+metaTitle: Deploy apps to a home server without port forwarding
+description: Put an app on a server at home and give it a public HTTPS address, with no port forwarding or tunnel to set up.
 ---
 
 A server at home usually can't be reached from the internet: the router blocks incoming connections, and many providers share one public IP between customers (CGNAT), so forwarding a port doesn't help.
 
-Folium works the other way around. Your server opens a connection out to a Folium relay, and visitors reach your app through it.
+Folium works the other way around. Your server opens a connection out to a Folium relay, and visitors reach your app through it. Most home networks work. Some CGNAT ones don't yet, so the install command checks yours before it changes anything.
 
 ## What you need
 
@@ -26,7 +26,7 @@ Sign in at [app.foliumhq.com](https://app.foliumhq.com), click **Add a server**,
 curl -fsSL https://app.foliumhq.com/install | sudo sh -s -- <token>
 ```
 
-Leave your router alone. There's nothing to forward.
+Leave your router alone. There's nothing to forward. If the command says the server needs a public IP, your network is one that [doesn't work yet](/connection-problems#it-needs-a-public-ip).
 
 </Step>
 <Step>
@@ -50,7 +50,7 @@ Open the app's **Domains** tab, click **New domain**, and add the records it sho
 ## What goes through the relay
 
 - **Your visitors' traffic does.** HTTPS stays encrypted on the way, and your server holds the certificate.
-- **Traffic between your own servers doesn't.** They connect [straight to each other](/networking#private-network-between-servers), unless both are behind strict routers, which isn't supported yet.
+- **Traffic between your own servers doesn't.** They connect [straight to each other](/networking#private-network-between-servers).
 - **100 GB a month** per server on each relay, in and out together. Over it, the server's public addresses stop until the next month, so it isn't a fit for streaming video.
 
 Don't want to depend on our relays? [Self-host Folium](/self-hosting#relay) with a relay of your own.

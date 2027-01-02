@@ -269,7 +269,7 @@ export const HomePage = Html.component({
 								h.a
 									.attr("href", "https://docs.foliumhq.com/home-server")
 									.children("a server at home"),
-								" works too, even behind CGNAT.",
+								" works too. The install command checks your network first.",
 							],
 						}),
 						AccordionItem(h, {
@@ -282,20 +282,6 @@ export const HomePage = Html.component({
 							title: "What happens during a deploy?",
 							children: [
 								"The new version of your app starts next to the old one, and gets traffic once it passes its health check. If it fails, the old version stays live.",
-							],
-						}),
-						AccordionItem(h, {
-							title: "How is it different from Coolify or Dokploy?",
-							children: [
-								"Hosted Folium needs no open ports, but it doesn’t back up databases yet. See how it compares with ",
-								h.a
-									.attr("href", "https://docs.foliumhq.com/coolify-alternative")
-									.children("Coolify"),
-								" and ",
-								h.a
-									.attr("href", "https://docs.foliumhq.com/dokploy-alternative")
-									.children("Dokploy"),
-								".",
 							],
 						}),
 						AccordionItem(h, {

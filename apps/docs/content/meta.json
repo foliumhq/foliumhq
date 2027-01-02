@@ -30,9 +30,6 @@
 		"---Reference---",
 		"cli",
 		"errors",
-		"limits",
-		"---Compare---",
-		"coolify-alternative",
-		"dokploy-alternative"
+		"limits"
 	]
 }
