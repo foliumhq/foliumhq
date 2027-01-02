@@ -2269,6 +2269,9 @@ button.dialog-row:disabled {
 		grid-template-columns: minmax(0, 1fr);
 		padding-inline: 15px;
 	}
+	.connect-popup .connect {
+		grid-template-columns: auto;
+	}
 	.connect dt {
 		align-items: flex-end;
 		min-height: 32px;
