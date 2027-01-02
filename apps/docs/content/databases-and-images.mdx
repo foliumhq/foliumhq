@@ -69,7 +69,7 @@ Folium injects the connection URL with its generated password. See [Service refe
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Open the database's **Query** tab, type SQL or a Redis command, and press **Run** (`Ctrl` or `⌘` + `Enter`). The button next to **Redeploy** opens it on a full page, where Postgres also lists its tables.
+Open the database's **Query** tab, type SQL or a Redis command, and press **Run** (`Ctrl` or `⌘` + `Enter`). Select part of the text to run only that. The button next to **Redeploy** opens it on a full page, where Postgres also lists its tables.
 
 </Tab>
 <Tab value="CLI">
@@ -89,6 +89,7 @@ Queries run on your server, next to the database, so nothing is opened to the in
 - **It can change data**: queries run as the database's admin, for anyone in your [organization](/organizations#roles).
 - **Limits**: 1,000 rows, 4 MB and 30 seconds per query.
 - **Transactions**: run `begin` and `commit` together. One left open is undone.
+- **No `COPY`**: a plain `pg_dump` file uses it, so dump with `--inserts` to run it here.
 
 ### Users and extensions
 

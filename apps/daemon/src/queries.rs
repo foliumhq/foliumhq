@@ -6,6 +6,10 @@ use bollard::{
     models::ExecConfig,
 };
 use futures_util::{StreamExt, pin_mut};
+use nix::{
+    sys::signal::{Signal, kill},
+    unistd::Pid,
+};
 use tokio::{
     io::AsyncWriteExt, net::TcpStream, sync::mpsc::UnboundedSender, task::JoinSet, time::timeout,
 };
@@ -24,7 +28,10 @@ const CLEANUP_TIMEOUT: Duration = Duration::from_secs(35);
 
 fn describe(error: &tokio_postgres::Error) -> String {
     let Some(error) = error.as_db_error() else {
-        return error.to_string();
+        return match error.to_string().as_str() {
+            "unexpected message from server" => "COPY doesn’t work here. Use INSERT.".into(),
+            other => other.into(),
+        };
     };
     [Some(error.message()), error.detail(), error.hint()]
         .into_iter()
@@ -126,6 +133,24 @@ async fn query_postgres(docker: &Docker, workload: &Workload, text: &str) -> Res
     Ok(answers)
 }
 
+async fn stop_exec(docker: Docker, id: String) {
+    let Ok(exec) = docker.inspect_exec(&id).await else {
+        return;
+    };
+    let pid = exec.pid.and_then(|pid| i32::try_from(pid).ok());
+    if let (Some(true), Some(pid @ 2..)) = (exec.running, pid) {
+        let _ = kill(Pid::from_raw(pid), Signal::SIGTERM);
+    }
+}
+
+struct StopOnDrop(Docker, String);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        tokio::spawn(stop_exec(self.0.clone(), self.1.clone()));
+    }
+}
+
 async fn query_redis(docker: &Docker, workload: &Workload, text: &str) -> Result<Vec<Answer>> {
     let password = get_variable(workload, "REDIS_PASSWORD")?;
     let seconds = CLEANUP_TIMEOUT.as_secs().to_string();
@@ -139,6 +164,7 @@ async fn query_redis(docker: &Docker, workload: &Workload, text: &str) -> Result
         ..Default::default()
     };
     let id = docker.create_exec(&get_name(workload), exec).await?.id;
+    let _stopping = StopOnDrop(docker.clone(), id.clone());
     let started = docker.start_exec(&id, None::<StartExecOptions>).await?;
     let StartExecResults::Attached {
         mut output,

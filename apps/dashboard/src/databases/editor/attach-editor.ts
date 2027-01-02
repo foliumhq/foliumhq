@@ -5,6 +5,7 @@ import { Mount, UiSchema } from "effect/ui";
 
 export const EditorEvent = UiSchema.TaggedEnum({
 	Changed: { text: Schema.String },
+	Selected: { text: Schema.String },
 	RequestedRun: { text: Schema.String },
 });
 type EditorEvent = typeof EditorEvent.Type;
@@ -41,6 +42,8 @@ export const AttachEditor = Mount.makeStream(
 							...options,
 							onChange: (text) =>
 								Queue.offerUnsafe(queue, EditorEvent.Changed({ text })),
+							onSelect: (text) =>
+								Queue.offerUnsafe(queue, EditorEvent.Selected({ text })),
 							onRun: (text) =>
 								Queue.offerUnsafe(queue, EditorEvent.RequestedRun({ text })),
 						}),

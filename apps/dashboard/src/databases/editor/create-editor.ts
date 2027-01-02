@@ -89,17 +89,20 @@ export type EditorOptions = {
 	engine: DatabaseEngine;
 	tables: ReadonlyArray<DatabaseTable>;
 	onChange: (text: string) => void;
+	onSelect: (text: string) => void;
 	onRun: (text: string) => void;
 };
 
+const getSelected = ({ doc, selection: { main } }: EditorState) =>
+	doc.sliceString(main.from, main.to);
+
 export const createEditor = (
 	parent: HTMLElement,
-	{ text, label, engine, tables, onChange, onRun }: EditorOptions,
+	{ text, label, engine, tables, onChange, onSelect, onRun }: EditorOptions,
 ) => {
 	const language = new Compartment();
 	const run = ({ state }: EditorView) => {
-		const { from, to } = state.selection.main;
-		const selected = state.sliceDoc(from, to);
+		const selected = getSelected(state);
 		onRun(selected.trim() === "" ? state.doc.toString() : selected);
 		return true;
 	};
@@ -125,8 +128,9 @@ export const createEditor = (
 				theme,
 				EditorView.lineWrapping,
 				EditorView.contentAttributes.of({ "aria-label": label }),
-				EditorView.updateListener.of(({ docChanged, state }) => {
+				EditorView.updateListener.of(({ docChanged, selectionSet, state }) => {
 					if (docChanged) onChange(state.doc.toString());
+					if (docChanged || selectionSet) onSelect(getSelected(state));
 				}),
 				language.of(getLanguage(engine, tables)),
 			],

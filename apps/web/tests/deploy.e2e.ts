@@ -297,7 +297,10 @@ test("someone queries a database, opens it in full and gives it a user", async (
 	await screen.getByRole("tab", "Query").tap();
 	const editor = screen.getByRole("textbox", "Query");
 	const results = screen.getByRole("region", "Results");
-	await editor.fill("select email from orders limit 3");
+	await editor.fill(
+		"select * from products;\nselect email from orders limit 3",
+	);
+	await editor.press("Shift+Home");
 	await screen.getByRole("button", "Run").tap();
 	await expect(results).toContainText("ana@example.com");
 

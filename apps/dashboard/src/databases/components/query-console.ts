@@ -19,6 +19,7 @@ import { Results } from "./results";
 
 const QueryConsoleMessage = UiSchema.TaggedEnum({
 	ChangedText: { text: Schema.String },
+	SelectedText: { text: Schema.String },
 	RequestedRun: { text: Schema.String },
 	ChangedOpened: {},
 	ClickedCancel: {},
@@ -34,6 +35,7 @@ const QueryConsoleNoDeps = Html.component({
 		opened: Schema.NullOr(OpenedTable),
 	}),
 	model: Schema.Struct({
+		selected: Schema.String,
 		results: Schema.NullOr(Schema.Array(QueryResult)),
 		error: Schema.NullOr(Schema.String),
 	}),
@@ -52,7 +54,7 @@ const QueryConsoleNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ results: null, error: null }),
+	init: () => ({ selected: "", results: null, error: null }),
 	onPropsChange: ({ opened }, previous) =>
 		opened !== null && opened.clicks !== previous.opened?.clicks
 			? QueryConsoleMessage.ChangedOpened()
@@ -73,6 +75,7 @@ const QueryConsoleNoDeps = Html.component({
 
 		return QueryConsoleMessage.match(message, {
 			ChangedText: ({ text }) => $.run(QueryDraft.set(serviceId, text)),
+			SelectedText: ({ text }) => $.evolve({ selected: text }),
 			RequestedRun: ({ text }) =>
 				text.trim() === "" ? $.model : $.run(run(text)),
 			ChangedOpened: () =>
@@ -82,7 +85,7 @@ const QueryConsoleNoDeps = Html.component({
 			FailedRunQuery: ({ reason }) => $.evolve({ error: reason }),
 		});
 	},
-	view: (h, { results, error }) => {
+	view: (h, { selected, results, error }) => {
 		const { engine, opened } = h.props;
 		const tables = AsyncResult.isSuccess(h.queries.tables)
 			? h.queries.tables.value
@@ -97,6 +100,7 @@ const QueryConsoleNoDeps = Html.component({
 						Mount.map((event) =>
 							EditorEvent.match(event, {
 								Changed: (changed) => QueryConsoleMessage.ChangedText(changed),
+								Selected: (chosen) => QueryConsoleMessage.SelectedText(chosen),
 								RequestedRun: (requested) =>
 									QueryConsoleMessage.RequestedRun(requested),
 							}),
@@ -114,7 +118,9 @@ const QueryConsoleNoDeps = Html.component({
 							size: "sm",
 							class: "console-run",
 							disabled: text.trim() === "",
-							onPress: QueryConsoleMessage.RequestedRun({ text }),
+							onPress: QueryConsoleMessage.RequestedRun({
+								text: selected.trim() === "" ? text : selected,
+							}),
 						})
 							.attr("title", "Ctrl or ⌘ Enter")
 							.children("Run"),

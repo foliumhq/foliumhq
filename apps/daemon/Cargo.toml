@@ -17,6 +17,7 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 nix = { version = "0.31", default-features = false, features = [
 	"resource",
 	"sched",
+	"signal",
 ] }
 rustls = { version = "0.23", default-features = false, features = [
 	"aws_lc_rs",

@@ -30,6 +30,11 @@ const ask = Effect.fn("query.ask")(function* (
 		),
 		(opened) => Effect.sync(() => opened.close()),
 	);
+	const cancelled = Effect.callback<void>((resume) => {
+		const cancel = () => resume(Console.log("\nCancelled"));
+		lines.once("SIGINT", cancel);
+		return Effect.sync(() => lines.off("SIGINT", cancel));
+	});
 	lines.prompt();
 	yield* Stream.fromAsyncIterable(lines, () => "closed" as const).pipe(
 		Stream.takeWhile((line) => !["exit", "quit"].includes(line.trim())),
@@ -47,6 +52,7 @@ const ask = Effect.fn("query.ask")(function* (
 					Effect.catchTag(["QueryFailed", "Unavailable"], ({ message }) =>
 						Console.error(`Error: ${message}`),
 					),
+					Effect.raceFirst(cancelled),
 				);
 				lines.prompt();
 			}),
