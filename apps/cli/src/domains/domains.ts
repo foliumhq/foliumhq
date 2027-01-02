@@ -69,7 +69,9 @@ const add = Command.make(
 			);
 			yield* output.print(
 				{ name, status, records, next: ["folium domains list"] },
-				`Add this where you bought ${name}, and it goes live by itself:
+				records.length === 0
+					? `${name} goes live by itself`
+					: `Add this where you bought ${name}, and it goes live by itself:
 ${table}`,
 			);
 		}

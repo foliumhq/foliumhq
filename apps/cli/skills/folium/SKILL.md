@@ -72,6 +72,10 @@ user pays or confirms: give them the link, and never confirm it for them.
 
 ## Variables
 
+`folium env suggestions` lists the variables a service's code reads that aren't
+set yet, and where. It's a guess from the code: some are optional. Check the
+place before you ask the user for a value.
+
 `folium env list` shows names only. `folium env pull` writes the values to a
 file: don't print them. Changing a variable redeploys the commit that is live,
 and every service that uses the value. Only `folium redeploy` and
@@ -82,6 +86,10 @@ To use a database, run `folium connect <service> <database>`: it sets
 the project, like `API_URL=${{api.PRIVATE_URL}}`. `folium env references` lists
 them. Quote them with single quotes in a shell. `env pull` keeps references as
 written, so the file has no database password.
+
+`folium query <database> "<query>"` runs SQL on Postgres or commands on Redis. It
+runs as the database's admin and can't be undone: ask the user before you change
+or delete data. It returns up to 1,000 rows, so add a `limit`.
 
 Services in a project reach each other at `<service>.folium.internal`, or just
 `<service>`. `internalAddress` in `folium list --json` has the port too. It's null
@@ -96,8 +104,9 @@ puts the app on the internet, so only open one when the user asks. Databases
 can't have one.
 
 Apps from a repo may also get a free address. `folium domains remove` takes it
-off for good: the app stays without it on later deploys, and nobody can use that
-address again.
+off, and the app stays without it on later deploys. For 30 days, only the same
+organization can add it back with `folium domains add`; after that, anyone can
+get it.
 
 ## Delete and restore
 

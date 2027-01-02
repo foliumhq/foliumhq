@@ -1,5 +1,5 @@
 import { Deployment } from "@foliumhq/api/deployment";
-import { Service } from "@foliumhq/api/project";
+import { type DatabaseEngine, Service } from "@foliumhq/api/project";
 import { Server } from "@foliumhq/api/server";
 import { getServiceDomain, isDeploying } from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
@@ -10,7 +10,11 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { makeTabs } from "effect/ui/kit";
-import { ArrowUpRight, ChevronDown } from "lucide";
+import { ArrowUpRight, ChevronDown, Maximize2 } from "lucide";
+import { Connect } from "#databases/components/connect";
+import { DatabaseUsers } from "#databases/components/database-users";
+import { Extensions } from "#databases/components/extensions";
+import { QueryConsole } from "#databases/components/query-console";
 import { CancelDeployment } from "#deployments/commands/cancel-deployment";
 import { DeploymentFailure } from "#deployments/components/deployment-failure";
 import { Deployments } from "#deployments/components/deployments";
@@ -19,6 +23,7 @@ import { WatchDeploymentLogs } from "#deployments/queries/watch-deployment-logs"
 import { WatchDeployments } from "#deployments/queries/watch-deployments";
 import { Domains } from "#domains/components/domains";
 import { Ports } from "#ports/components/ports";
+import { AppRoute } from "#routes";
 import { ServerPicker } from "#servers/components/server-picker";
 import { getServerWait } from "#servers/get-server-wait";
 import { serviceIcons } from "./canvas/service-icons";
@@ -27,6 +32,10 @@ import { SettingsForm } from "./settings-form";
 import { Variables } from "./variables";
 
 const DrawerTab = Schema.Literals([
+	"connect",
+	"query",
+	"users",
+	"extensions",
 	"deployments",
 	"logs",
 	"variables",
@@ -39,6 +48,10 @@ type DrawerTab = typeof DrawerTab.Type;
 const DrawerTabs = makeTabs({ value: DrawerTab });
 
 const tabLabels: Record<DrawerTab, string> = {
+	connect: "Connect",
+	query: "Query",
+	users: "Users",
+	extensions: "Extensions",
 	deployments: "Deployments",
 	logs: "Logs",
 	variables: "Variables",
@@ -48,6 +61,7 @@ const tabLabels: Record<DrawerTab, string> = {
 };
 
 const ServiceDrawerMessage = UiSchema.TaggedEnum({
+	ChangedService: {},
 	ClickedFold: {},
 	SelectedTab: { tab: DrawerTab, serviceId: Schema.String },
 	ClickedDeployment: { deploymentId: Schema.String, serviceId: Schema.String },
@@ -63,15 +77,29 @@ const ServiceDrawerEvents = UiSchema.TaggedEnum({
 	RequestedDelete: { serviceId: Schema.String },
 });
 
-function getTabs({ kind, port }: Service): ReadonlyArray<DrawerTab> {
-	if (kind === "database") return ["deployments", "logs", "settings"];
+const databaseTabs: Record<DatabaseEngine, ReadonlyArray<DrawerTab>> = {
+	postgres: ["connect", "query", "users", "extensions"],
+	redis: ["connect", "query"],
+};
+
+function getTabs({ source, port }: Service): ReadonlyArray<DrawerTab> {
+	if (source._tag === "Database") {
+		return [...databaseTabs[source.engine], "deployments", "logs", "settings"];
+	}
 	return port === null
 		? ["deployments", "logs", "variables", "ports", "settings"]
 		: ["deployments", "logs", "variables", "domains", "ports", "settings"];
 }
 
-function getTab(service: Service, tab: DrawerTab) {
-	return getTabs(service).includes(tab) ? tab : "deployments";
+function getTab(service: Service, tab: DrawerTab | null) {
+	if (tab !== null && getTabs(service).includes(tab)) return tab;
+	return service.source._tag === "Database" && tab === null
+		? "connect"
+		: "deployments";
+}
+
+function getFirstTab(service: Service) {
+	return isDeploying(service) ? "deployments" : null;
 }
 
 function getLoggedDeployment(
@@ -99,7 +127,7 @@ const ServiceDrawerNoDeps = Html.component({
 	}),
 	model: Schema.Struct({
 		isFolded: Schema.Boolean,
-		tab: DrawerTab,
+		tab: Schema.NullOr(DrawerTab),
 		deploymentId: Schema.NullOr(Schema.String),
 		isRawEditor: Schema.Boolean,
 	}),
@@ -128,13 +156,19 @@ const ServiceDrawerNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({
+	init: ({ props }) => ({
 		isFolded: false,
-		tab: "deployments" as const,
+		tab: getFirstTab(props.service),
 		deploymentId: null,
 		isRawEditor: false,
 	}),
+	onPropsChange: ({ service }, previous) =>
+		service.id !== previous.service.id
+			? ServiceDrawerMessage.ChangedService()
+			: undefined,
 	update: {
+		ChangedService: ($) =>
+			$.evolve({ tab: $.model.tab ?? getFirstTab($.props.service) }),
 		ClickedFold: ($) => $.evolve({ isFolded: (isFolded) => !isFolded }),
 		SelectedTab: ($, { tab, serviceId }) =>
 			$.evolve({ tab, isFolded: false, deploymentId: null }).emit(
@@ -245,6 +279,19 @@ const ServiceDrawerNoDeps = Html.component({
 											h.span("Open site"),
 											Icon(h, { icon: ArrowUpRight }),
 										),
+								tab === "query" &&
+									ButtonLink(h, {
+										href: AppRoute.Database.href({
+											params: { id: projectId, serviceId: service.id },
+										}),
+										variant: "ghost",
+										size: "icon",
+									})
+										.attrs({
+											"aria-label": "Open full page",
+											title: "Open full page",
+										})
+										.children(Icon(h, { icon: Maximize2 })),
 								!isDeploying(service) &&
 									Button(h, {
 										variant: "outline",
@@ -302,6 +349,37 @@ const ServiceDrawerNoDeps = Html.component({
 											}),
 									}),
 								),
+								tabs.includes("connect") &&
+									parts
+										.panel({ element: h.div, value: "connect" })
+										?.children(Connect(h, { service })),
+								service.source._tag === "Database" &&
+									parts.panel({ element: h.div, value: "query" })?.children(
+										QueryConsole(h, {
+											key: `query-${service.id}`,
+											props: {
+												serviceId: service.id,
+												engine: service.source.engine,
+												opened: null,
+											},
+										}),
+									),
+								tabs.includes("users") &&
+									parts.panel({ element: h.div, value: "users" })?.children(
+										DatabaseUsers(h, {
+											key: `users-${service.id}`,
+											props: { serviceId: service.id },
+										}),
+									),
+								tabs.includes("extensions") &&
+									parts
+										.panel({ element: h.div, value: "extensions" })
+										?.children(
+											Extensions(h, {
+												key: `extensions-${service.id}`,
+												props: { serviceId: service.id },
+											}),
+										),
 								parts.panel({ element: h.div, value: "logs" })?.children(
 									Log(h, {
 										lines: lines.filter(({ phase }) => phase === "start"),

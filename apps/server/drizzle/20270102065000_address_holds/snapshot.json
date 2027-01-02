@@ -1,0 +1,108 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "8af99b84-4ed9-4c31-8cdb-9f435f2c2d25",
+	"prevIds": ["f279e598-f331-4457-9c06-adfeef6e12d7"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": [
+				"column",
+				"public",
+				"removed_addresses",
+				"organization_id"
+			],
+			"writes": [
+				"s|col|public.removed_addresses.organization_id",
+				"n|col|public.removed_addresses.organization_id",
+				"e|col|public.removed_addresses.organization_id"
+			],
+			"reads": ["n|tbl|public.removed_addresses", "n|sch|public"]
+		},
+		{
+			"statementType": "add_column",
+			"statementTarget": [
+				"column",
+				"public",
+				"removed_addresses",
+				"release_at"
+			],
+			"writes": [
+				"s|col|public.removed_addresses.release_at",
+				"n|col|public.removed_addresses.release_at",
+				"e|col|public.removed_addresses.release_at"
+			],
+			"reads": ["n|tbl|public.removed_addresses", "n|sch|public"]
+		},
+		{
+			"statementType": "create_fk",
+			"statementTarget": ["table", "public", "removed_addresses"],
+			"writes": [
+				"s|fk|public.removed_addresses.removed_addresses_organization_id_organizations_id_fkey",
+				"n|fk|public.removed_addresses.removed_addresses_organization_id_organizations_id_fkey",
+				"e|fk|public.removed_addresses.removed_addresses_organization_id_organizations_id_fkey",
+				"n|con|public.removed_addresses.removed_addresses_organization_id_organizations_id_fkey"
+			],
+			"reads": [
+				"n|tbl|public.removed_addresses",
+				"n|sch|public",
+				"n|tbl|public.organizations",
+				"n|sch|public",
+				"n|col|public.removed_addresses.organization_id",
+				"n|col|public.organizations.id",
+				"e|uniqueness|public.organizations.id"
+			]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "removed_addresses",
+				"name": "organization_id",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "removed_addresses",
+				"name": "release_at",
+				"type": "timestamp with time zone",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "now() + interval '30 days'",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		},
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "removed_addresses",
+				"name": "removed_addresses_organization_id_organizations_id_fkey",
+				"nameExplicit": false,
+				"columns": ["organization_id"],
+				"schemaTo": "public",
+				"tableTo": "organizations",
+				"columnsTo": ["id"],
+				"onUpdate": "NO ACTION",
+				"onDelete": "SET NULL",
+				"entityType": "fks"
+			}
+		}
+	]
+}

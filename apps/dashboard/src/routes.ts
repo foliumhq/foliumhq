@@ -19,6 +19,9 @@ export const AppRoute = Route.union({
 	Project: Route.make("/p/:id", {
 		params: { id: Schema.String },
 	}),
+	Database: Route.make("/p/:id/databases/:serviceId", {
+		params: { id: Schema.String, serviceId: Schema.String },
+	}),
 	NotFound: Route.make("/*"),
 });
 export type AppRoute = typeof AppRoute.Type;

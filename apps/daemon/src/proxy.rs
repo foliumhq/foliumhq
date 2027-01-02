@@ -17,29 +17,18 @@ use tokio::{io::AsyncWriteExt, sync::mpsc::UnboundedSender};
 use crate::{
     Result,
     containers::{get_name, get_network, pull, remove_container},
-    protocol::{ProtocolDesired, Relay, Report, Workload},
+    protocol::{ProtocolDesired, Report},
 };
 
 const NETWORK: &str = "folium-proxy";
 pub const PUBLIC_PROXY: &str = "folium-public";
 const PROXY_IMAGE: &str = "caddy:2.11.9-alpine";
 const RETIRED: [&str; 2] = ["folium-tunnel", "folium-proxy"];
-const RELAY: &str = "folium-relay";
-const RELAY_LABEL: &str = "folium.relay";
-const RELAY_IMAGE: &str = "fatedier/frpc:v0.73.0";
-const RELAY_START: &str =
-    r#"[ -f /frpc.json ] || printf %s "$RELAY" > /frpc.json; exec frpc -c /frpc.json"#;
-const RELAY_RELOAD: &str = "cat > /frpc.json
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-    frpc reload -c /frpc.json && exit
-    sleep 0.5
-done
-exit 1";
-const PRIVATE_RANGES: [&str; 3] = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
+const RETIRED_LABEL: &str = "folium.relay";
 
 #[derive(Default)]
 pub struct Proxy {
-    applied: HashMap<String, Value>,
+    applied: Option<Value>,
 }
 
 impl Proxy {
@@ -49,122 +38,22 @@ impl Proxy {
         desired: &ProtocolDesired,
         reports: &UnboundedSender<Report>,
     ) -> Result<()> {
-        for name in RETIRED {
-            remove_existing(docker, name).await?;
+        for name in list_retired(docker).await? {
+            remove_existing(docker, &name).await?;
         }
-
-        let relayed = self.connect_relays(docker, desired).await;
-        let has_public = desired
-            .workloads
-            .iter()
-            .any(|workload| !workload.public_domains.is_empty());
-        if !has_public {
-            self.applied.remove(PUBLIC_PROXY);
-            remove_existing(docker, PUBLIC_PROXY).await?;
-        } else {
-            let routes = get_routes(desired);
-            let config = public_config(routes, opens_ports(desired));
-            if let Err(error) = self.serve(docker, desired, config).await {
-                let reason = error.to_string();
-                let is_taken = reason.contains("already allocated") || reason.contains("in use");
-                if !is_taken {
-                    return Err(error);
-                }
-                reports.send(Report::PortsTaken {}).map_err(|_| error)?;
-            }
+        let routes = get_routes(desired);
+        if routes.is_empty() {
+            self.applied = None;
+            return remove_existing(docker, PUBLIC_PROXY).await;
         }
-        relayed
-    }
-
-    async fn connect_relays(&mut self, docker: &Docker, desired: &ProtocolDesired) -> Result<()> {
-        let is_used = |relay: &&Relay| !relay.domains.is_empty() || !relay.ports.is_empty();
-        let relay = desired.relay.as_ref().filter(is_used);
-        let addresses = relay.map(get_addresses).unwrap_or_default();
-        let wanted: Vec<(String, String)> = addresses
-            .into_iter()
-            .enumerate()
-            .map(|(index, address)| (get_relay_name(index, &address), address))
-            .collect();
-        for name in list_relays(docker).await? {
-            if !wanted.iter().any(|(wanted, _)| *wanted == name) {
-                self.applied.remove(&name);
-                remove_existing(docker, &name).await?;
-            }
-        }
-        let Some(relay) = relay else {
-            self.applied.remove(RELAY);
-            return remove_existing(docker, RELAY).await;
+        let Err(error) = self.serve(docker, desired, public_config(routes)).await else {
+            return Ok(());
         };
-        let mut connected = Ok(());
-        for (name, address) in wanted {
-            let connecting = self.connect_relay(docker, desired, relay, name, &address);
-            connected = connected.and(connecting.await);
+        let reason = error.to_string();
+        if !reason.contains("already allocated") && !reason.contains("in use") {
+            return Err(error);
         }
-        connected
-    }
-
-    async fn connect_relay(
-        &mut self,
-        docker: &Docker,
-        desired: &ProtocolDesired,
-        relay: &Relay,
-        name: String,
-        address: &str,
-    ) -> Result<()> {
-        let mut config = json!({
-            "serverAddr": address,
-            "serverPort": 443,
-            "user": desired.server_id,
-            "loginFailExit": false,
-            "udpPacketSize": 65535,
-            "transport": {
-                "heartbeatInterval": 30,
-                "tls": { "disableCustomTLSFirstByte": false },
-            },
-            "webServer": { "addr": "127.0.0.1", "port": 7400 },
-        });
-        ensure_network(docker, NETWORK).await?;
-        if ensure_container(docker, &name, relay_container(&config)).await? {
-            self.applied.remove(&name);
-        }
-        let domains = relay.domains.iter().map(|domain| {
-            json!({
-                "name": domain.name,
-                "type": "https",
-                "localIP": PUBLIC_PROXY,
-                "localPort": 443,
-                "customDomains": [domain.name],
-                "transport": { "proxyProtocolVersion": "v2" },
-                "metadatas": { "permission": domain.permission },
-            })
-        });
-        let mut proxies: Vec<Value> = domains.collect();
-        for port in &relay.ports {
-            let mut workloads = desired.workloads.iter();
-            let is_owner = |workload: &&Workload| workload.deployment_id == port.deployment_id;
-            let Some(workload) = workloads.find(is_owner) else {
-                continue;
-            };
-            let (app, network) = (get_name(workload), get_network(workload));
-            ensure_network(docker, &network).await?;
-            connect(docker, &name, &network).await?;
-            proxies.push(json!({
-                "name": format!("{}-{}", port.protocol, port.public_port),
-                "type": port.protocol,
-                "localIP": app,
-                "localPort": port.port,
-                "remotePort": port.public_port,
-                "metadatas": {
-                    "permission": port.permission,
-                    "address": find_address(docker, &app, &network).await,
-                },
-            }));
-        }
-        config["proxies"] = proxies.into();
-        if self.applied.get(&name) != Some(&config) {
-            load(docker, &name, &["sh", "-c", RELAY_RELOAD], &config).await?;
-            self.applied.insert(name, config);
-        }
+        reports.send(Report::PortsTaken {}).map_err(|_| error)?;
         Ok(())
     }
 
@@ -175,49 +64,34 @@ impl Proxy {
         config: Value,
     ) -> Result<()> {
         ensure_network(docker, NETWORK).await?;
-        let container = proxy_container(opens_ports(desired));
-        if ensure_container(docker, PUBLIC_PROXY, container).await? {
-            self.applied.remove(PUBLIC_PROXY);
+        if ensure_container(docker, PUBLIC_PROXY, proxy_container()).await? {
+            self.applied = None;
         }
         for workload in &desired.workloads {
-            if !workload.public_domains.is_empty() {
+            if !workload.direct_domains.is_empty() {
                 connect(docker, PUBLIC_PROXY, &get_network(workload)).await?;
             }
         }
-        if self.applied.get(PUBLIC_PROXY) != Some(&config) {
-            let command = ["caddy", "reload", "--config", "-"];
-            load(docker, PUBLIC_PROXY, &command, &config).await?;
-            self.applied.insert(PUBLIC_PROXY.into(), config);
+        if self.applied.as_ref() != Some(&config) {
+            load(docker, &config).await?;
+            self.applied = Some(config);
         }
         Ok(())
     }
 }
 
-fn get_addresses(relay: &Relay) -> Vec<String> {
-    let addresses = relay.addresses.clone();
-    addresses.unwrap_or_else(|| vec![relay.address.clone()])
-}
-
-fn get_relay_name(index: usize, address: &str) -> String {
-    match index {
-        0 => RELAY.into(),
-        _ => format!("{RELAY}-{address}"),
-    }
-}
-
-async fn list_relays(docker: &Docker) -> Result<Vec<String>> {
-    let filters = HashMap::from([("label", vec![RELAY_LABEL])]);
+async fn list_retired(docker: &Docker) -> Result<Vec<String>> {
+    let filters = HashMap::from([("label", vec![RETIRED_LABEL])]);
     let options = ListContainersOptionsBuilder::new()
         .all(true)
         .filters(&filters)
         .build();
     let containers = docker.list_containers(Some(options)).await?;
-    let names = containers
+    let labelled = containers.into_iter().filter_map(|container| container.id);
+    Ok(RETIRED
+        .map(String::from)
         .into_iter()
-        .filter_map(|container| container.names);
-    Ok(names
-        .flatten()
-        .map(|name| name.trim_start_matches('/').into())
+        .chain(labelled)
         .collect())
 }
 
@@ -242,85 +116,44 @@ async fn remove_existing(docker: &Docker, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn host_config(binds: Option<Vec<String>>) -> HostConfig {
-    HostConfig {
-        binds,
-        network_mode: Some(NETWORK.into()),
-        restart_policy: Some(RestartPolicy {
-            name: Some(RestartPolicyNameEnum::UNLESS_STOPPED),
-            ..Default::default()
-        }),
-        ..Default::default()
-    }
-}
-
-fn opens_ports(desired: &ProtocolDesired) -> bool {
-    desired.opens_ports.unwrap_or(true)
-}
-
-fn public_config(routes: Vec<Value>, opens_ports: bool) -> Value {
-    let protocols: &[&str] = if opens_ports {
-        &["h1", "h2", "h3"]
-    } else {
-        &["h1", "h2"]
-    };
-    let server = json!({
-        "listen": [":443"],
-        "protocols": protocols,
-        "listener_wrappers": [
-            { "wrapper": "proxy_protocol", "timeout": "5s", "allow": PRIVATE_RANGES },
-            { "wrapper": "tls" },
-        ],
-        "routes": routes,
-    });
+fn public_config(routes: Vec<Value>) -> Value {
     let issuer = json!({ "module": "acme", "challenges": { "http": { "disabled": true } } });
     json!({
         "apps": {
-            "http": { "servers": { "apps": server } },
+            "http": { "servers": { "apps": { "listen": [":443"], "routes": routes } } },
             "tls": { "automation": { "policies": [{ "issuers": [issuer] }] } },
         },
     })
 }
 
-fn without_forwarding() -> Option<HashMap<String, String>> {
-    Some(HashMap::from([("net.ipv4.ip_forward".into(), "0".into())]))
-}
-
-fn proxy_container(opens_ports: bool) -> ContainerCreateBody {
-    let mut host = host_config(Some(vec![format!("{PUBLIC_PROXY}:/data")]));
-    host.sysctls = without_forwarding();
-    if opens_ports {
-        let publish = |container: &str, port: &str| {
-            let binding = PortBinding {
-                host_port: Some(port.into()),
-                ..Default::default()
-            };
-            (container.to_string(), Some(vec![binding]))
+fn proxy_container() -> ContainerCreateBody {
+    let publish = |container: &str, port: &str| {
+        let binding = PortBinding {
+            host_port: Some(port.into()),
+            ..Default::default()
         };
-        host.port_bindings = Some(HashMap::from([
-            publish("80/tcp", "80"),
-            publish("443/tcp", "443"),
-            publish("443/udp", "443"),
-        ]));
-    }
+        (container.to_string(), Some(vec![binding]))
+    };
+    let ports = HashMap::from([
+        publish("80/tcp", "80"),
+        publish("443/tcp", "443"),
+        publish("443/udp", "443"),
+    ]);
     ContainerCreateBody {
         image: Some(PROXY_IMAGE.into()),
         cmd: Some(vec!["caddy".into(), "run".into(), "--resume".into()]),
         env: Some(vec!["XDG_CONFIG_HOME=/data/config".into()]),
-        host_config: Some(host),
-        ..Default::default()
-    }
-}
-
-fn relay_container(config: &Value) -> ContainerCreateBody {
-    let mut host = host_config(None);
-    host.sysctls = without_forwarding();
-    ContainerCreateBody {
-        image: Some(RELAY_IMAGE.into()),
-        entrypoint: Some(vec!["sh".into(), "-c".into(), RELAY_START.into()]),
-        env: Some(vec![format!("RELAY={config}")]),
-        labels: Some(HashMap::from([(RELAY_LABEL.into(), String::new())])),
-        host_config: Some(host),
+        host_config: Some(HostConfig {
+            binds: Some(vec![format!("{PUBLIC_PROXY}:/data")]),
+            network_mode: Some(NETWORK.into()),
+            port_bindings: Some(ports),
+            restart_policy: Some(RestartPolicy {
+                name: Some(RestartPolicyNameEnum::UNLESS_STOPPED),
+                ..Default::default()
+            }),
+            sysctls: Some(HashMap::from([("net.ipv4.ip_forward".into(), "0".into())])),
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
@@ -383,45 +216,40 @@ async fn connect(docker: &Docker, name: &str, network: &str) -> Result<()> {
     Ok(())
 }
 
-async fn find_address(docker: &Docker, name: &str, network: &str) -> String {
-    let container = docker.inspect_container(name, None).await.ok();
-    let networks = container
-        .and_then(|container| container.network_settings)
-        .and_then(|settings| settings.networks);
-    networks
-        .and_then(|networks| networks.get(network)?.ip_address.clone())
-        .unwrap_or_default()
-}
-
 fn get_routes(desired: &ProtocolDesired) -> Vec<Value> {
+    let apps: Vec<Value> = desired
+        .workloads
+        .iter()
+        .filter_map(|workload| {
+            let domains = &workload.direct_domains;
+            let port = workload.port?;
+            (!domains.is_empty()).then(|| {
+                json!({
+                    "match": [{ "host": domains }],
+                    "handle": [{
+                        "handler": "reverse_proxy",
+                        "headers": { "request": { "set": { "X-Real-Ip": ["{http.request.remote.host}"] } } },
+                        "upstreams": [{ "dial": format!("{}:{port}", get_name(workload)) }],
+                    }],
+                    "terminal": true,
+                })
+            })
+        })
+        .collect();
+    if apps.is_empty() {
+        return apps;
+    }
     let identify = json!({
         "match": [{ "path": ["/.well-known/folium"] }],
         "handle": [{ "handler": "static_response", "body": desired.server_id }],
         "terminal": true,
     });
-    let apps = desired.workloads.iter().filter_map(|workload| {
-        let domains = &workload.public_domains;
-        let port = workload.port?;
-        (!domains.is_empty()).then(|| {
-            json!({
-                "match": [{ "host": domains }],
-                "handle": [{
-                    "handler": "reverse_proxy",
-                    "upstreams": [{ "dial": format!("{}:{port}", get_name(workload)) }],
-                }],
-                "terminal": true,
-            })
-        })
-    });
     let missing = json!({ "handle": [{ "handler": "static_response", "status_code": 404 }] });
-    [identify]
-        .into_iter()
-        .chain(apps)
-        .chain([missing])
-        .collect()
+    [vec![identify], apps, vec![missing]].concat()
 }
 
-async fn load(docker: &Docker, name: &str, command: &[&str], config: &Value) -> Result<()> {
+async fn load(docker: &Docker, config: &Value) -> Result<()> {
+    let command = ["caddy", "reload", "--config", "-"];
     let exec = ExecConfig {
         attach_stdin: Some(true),
         attach_stdout: Some(true),
@@ -429,7 +257,7 @@ async fn load(docker: &Docker, name: &str, command: &[&str], config: &Value) -> 
         cmd: Some(command.iter().map(|part| part.to_string()).collect()),
         ..Default::default()
     };
-    let id = docker.create_exec(name, exec).await?.id;
+    let id = docker.create_exec(PUBLIC_PROXY, exec).await?.id;
     let started = docker.start_exec(&id, None::<StartExecOptions>).await?;
     let StartExecResults::Attached {
         mut output,

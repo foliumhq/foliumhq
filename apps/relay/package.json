@@ -1,19 +1,5 @@
 {
 	"name": "relay",
-	"version": "1.0.0",
-	"private": true,
-	"type": "module",
-	"scripts": {
-		"build": "bun build src/main.ts --target bun --outdir dist",
-		"test": "bun test",
-		"check-types": "effect-tsgo tsc --noEmit"
-	},
-	"dependencies": {
-		"@effect/platform-bun": "catalog:",
-		"@foliumhq/api": "workspace:*",
-		"effect": "catalog:"
-	},
-	"devDependencies": {
-		"@foliumhq/config": "workspace:*"
-	}
+	"version": "2.0.0",
+	"private": true
 }

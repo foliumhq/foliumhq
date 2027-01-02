@@ -30,6 +30,8 @@ import {
 	RegisterHttp,
 } from "./daemon/daemon-http";
 import { DashboardHttp } from "./dashboard-http";
+import { DatabasesLive } from "./databases/databases-live";
+import { Queries } from "./databases/queries";
 import { Database } from "./db/database";
 import { PurgeDeleted } from "./deletion/purge-deleted";
 import { AppLogs } from "./deployments/app-logs";
@@ -44,6 +46,7 @@ import { DirectDomains } from "./domains/direct-domains";
 import { DomainChecks } from "./domains/domain-checks";
 import { DomainsLive } from "./domains/domains-live";
 import { MovedDeployments } from "./domains/retire-moved";
+import { RelayRoutes } from "./domains/send-routes";
 import { GitHubApp } from "./github/github-app";
 import { GitHubClient } from "./github/github-client";
 import { GitHubHttp } from "./github/github-http";
@@ -62,6 +65,7 @@ import { ReposLive } from "./repos/repos-live";
 import { CheckHostnameLive } from "./servers/check-hostname";
 import { ServerOffersLive, ServersLive } from "./servers/servers-live";
 import { SessionLive } from "./session/session-live";
+import { ScanVariablesLive } from "./suggestions/scan-variables";
 
 const Rpc = RpcServer.layerHttp({
 	group: FoliumRpc,
@@ -74,6 +78,7 @@ const Rpc = RpcServer.layerHttp({
 		ProjectsLive,
 		DeploymentsLive,
 		DeploymentLogsLive,
+		DatabasesLive,
 		ServersLive,
 		ServerOffersLive,
 		ReposLive,
@@ -116,13 +121,14 @@ export const Routes = Layer.mergeAll(
 	StuckDeployments,
 	DomainChecks,
 	DirectDomains,
+	RelayRoutes,
 	PurgeDeleted,
 	PreviewHttp,
 	Previews,
 	Rpc,
 ).pipe(
 	Layer.provide(BuildImageLive),
-	Layer.provide([SaveCacheLive, RemoveCacheLive]),
+	Layer.provide([SaveCacheLive, RemoveCacheLive, ScanVariablesLive]),
 	Layer.provide([
 		GitHub.layer,
 		Builder.layer,
@@ -130,6 +136,7 @@ export const Routes = Layer.mergeAll(
 		ImageBucket.layer,
 		Cloudflare.layer,
 		AppLogs.layer,
+		Queries.layer,
 		Autumn.layer,
 	]),
 	Layer.provide(GitHubClient.layer),

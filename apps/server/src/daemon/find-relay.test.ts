@@ -14,6 +14,7 @@ import { domains } from "../db/domain-tables";
 import { publicPorts } from "../db/port-tables";
 import { projects, services } from "../db/project-tables";
 import { pending } from "../deployments/phase";
+import { findRoutes } from "../domains/find-routes";
 import { PublicPortsLive } from "../ports/public-ports-live";
 import { readProjects } from "../projects/read-projects";
 import { findDesired } from "./find-desired";
@@ -136,12 +137,14 @@ test(
 			});
 			expect(yield* findPorts("old")).toEqual([]);
 			expect(yield* findPorts("new")).toEqual([29_999]);
+
+			expect(yield* live.read(findRoutes())).toBe('{"tcp:29999":"new"}');
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );
 
 test(
-	"a server gets no permission for an old domain someone else now claims",
+	"a server can’t claim an old domain someone else now has, but still serves it on its own ports",
 	() =>
 		Effect.gen(function* () {
 			const live = yield* Live;
@@ -160,12 +163,16 @@ test(
 			});
 			const findDomains = Effect.gen(function* () {
 				const desired = yield* live.read(findDesired("seller"));
-				return desired?.relay?.domains.map(({ name }) => name);
+				return {
+					relayed: desired?.relay?.domains,
+					direct: desired?.workloads[0]?.directDomains,
+				};
 			});
+			const direct = ["shop.com"];
 			yield* live.mutation(claim("seller", true));
-			expect(yield* findDomains).toEqual(["shop.com"]);
+			expect(yield* findDomains).toEqual({ relayed: ["shop.com"], direct });
 			yield* live.mutation(claim("buyer", false));
-			expect(yield* findDomains).toEqual([]);
+			expect(yield* findDomains).toEqual({ relayed: [], direct });
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

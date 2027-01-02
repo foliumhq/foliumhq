@@ -180,6 +180,31 @@ test("saved variables redeploy the app and are there next time", async ({
 	await expect(screen.getByRole("textbox", "Value")).toHaveValue("sk_test_51N");
 });
 
+test("a variable the code reads is suggested until it has a value", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^api Live/).tap();
+	await screen.getByRole("tab", "Variables").tap();
+	const suggestions = screen.getByRole("group", "Found in your code");
+	await suggestions.getByRole("button", "STRIPE_SECRET_KEY").tap();
+	await expect(screen.getByRole("textbox", "Name")).toHaveValue(
+		"STRIPE_SECRET_KEY",
+	);
+	await expect(screen.getByRole("link", ".env.example:4")).toBeVisible();
+	await screen.getByRole("textbox", "Value").fill("sk_test_51N");
+	await screen.getByRole("button", "Save and redeploy").tap();
+	await expect(
+		suggestions.getByRole("button", "STRIPE_SECRET_KEY"),
+	).toBeHidden();
+	await expect(
+		screen
+			.getByRole("group", "Variables")
+			.getByRole("button", "STRIPE_SECRET_KEY"),
+	).toBeVisible();
+});
+
 test("a deleted database and a deleted server come back", async ({
 	app,
 	screen,
@@ -261,4 +286,40 @@ test("a typed reference to another service is completed", async ({
 	await expect(screen.getByRole("option").first()).not.toBeVisible();
 	await screen.getByRole("button", "Save and redeploy").tap();
 	await expect(screen.getByRole("button", "REDIS_URL")).toBeVisible();
+});
+
+test("someone queries a database, opens it in full and gives it a user", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^postgres Live/).tap();
+	await screen.getByRole("tab", "Query").tap();
+	const editor = screen.getByRole("textbox", "Query");
+	const results = screen.getByRole("region", "Results");
+	await editor.fill(
+		"select * from products;\nselect email from orders limit 3",
+	);
+	await editor.press("Shift+Home");
+	await screen.getByRole("button", "Run").tap();
+	await expect(results).toContainText("ana@example.com");
+
+	await screen.getByRole("link", "Open full page").tap();
+	await expect(editor).toContainText("select email from orders limit 3");
+	await screen.getByRole("button", "products").tap();
+	await expect(results).toContainText("Enamel mug");
+	await expect(editor).toContainText("select * from products limit 100");
+
+	await screen.getByRole("button", "Extensions").tap();
+	await screen.getByRole("button", "Install citext").tap();
+	await expect(screen.getByRole("button", "Remove citext")).toBeVisible();
+
+	await screen.getByRole("button", "Users").tap();
+	await screen.getByRole("textbox", "Name").fill("reports");
+	await screen.getByRole("button", "Add user").tap();
+	await expect(
+		screen.getByRole("button", /^Copy postgresql:\/\/reports/),
+	).toBeVisible();
+	await screen.getByRole("button", "Remove").tap();
+	await expect(screen.getByRole("button", "Add user")).toBeVisible();
 });

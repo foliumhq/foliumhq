@@ -136,6 +136,10 @@
 								"type": "array",
 								"items": { "type": "string" }
 							},
+							"directDomains": {
+								"type": "array",
+								"items": { "type": "string" }
+							},
 							"privateAddress": {
 								"anyOf": [{ "type": "string" }, { "type": "null" }]
 							}
@@ -153,6 +157,7 @@
 							"volumePath",
 							"tunnelDomains",
 							"publicDomains",
+							"directDomains",
 							"privateAddress"
 						],
 						"additionalProperties": true
@@ -239,31 +244,15 @@
 					"required": ["address", "peers", "networks"],
 					"additionalProperties": true
 				},
-				"opensPorts": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
 				"relay": {
 					"anyOf": [
 						{
 							"type": "object",
 							"properties": {
-								"address": { "type": "string" },
-								"addresses": {
-									"anyOf": [
-										{ "type": "array", "items": { "type": "string" } },
-										{ "type": "null" }
-									]
-								},
-								"domains": {
-									"type": "array",
-									"items": {
-										"type": "object",
-										"properties": {
-											"name": { "type": "string" },
-											"permission": { "type": "string" }
-										},
-										"required": ["name", "permission"],
-										"additionalProperties": true
-									}
-								},
+								"addresses": { "type": "array", "items": { "type": "string" } },
+								"publicKey": { "type": "string" },
+								"token": { "type": "string" },
+								"domains": { "type": "array", "items": { "type": "string" } },
 								"ports": {
 									"type": "array",
 									"items": {
@@ -280,21 +269,25 @@
 												"minimum": -9007199254740991,
 												"maximum": 9007199254740991
 											},
-											"deploymentId": { "type": "string" },
-											"permission": { "type": "string" }
+											"deploymentId": { "type": "string" }
 										},
 										"required": [
 											"protocol",
 											"port",
 											"publicPort",
-											"deploymentId",
-											"permission"
+											"deploymentId"
 										],
 										"additionalProperties": true
 									}
 								}
 							},
-							"required": ["address", "domains", "ports"],
+							"required": [
+								"addresses",
+								"publicKey",
+								"token",
+								"domains",
+								"ports"
+							],
 							"additionalProperties": true
 						},
 						{ "type": "null" }
@@ -309,6 +302,25 @@
 				"watchedLogs": {
 					"anyOf": [
 						{ "type": "array", "items": { "type": "string" } },
+						{ "type": "null" }
+					]
+				},
+				"queries": {
+					"anyOf": [
+						{
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"id": { "type": "string" },
+									"deploymentId": { "type": "string" },
+									"engine": { "type": "string", "enum": ["postgres", "redis"] },
+									"text": { "type": "string" }
+								},
+								"required": ["id", "deploymentId", "engine", "text"],
+								"additionalProperties": true
+							}
+						},
 						{ "type": "null" }
 					]
 				}
@@ -480,6 +492,67 @@
 						}
 					},
 					"required": ["_tag", "deploymentId", "lines"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["QueryDone"] },
+						"queryId": { "type": "string" },
+						"results": {
+							"type": "array",
+							"items": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"_tag": { "type": "string", "enum": ["Table"] },
+											"columns": {
+												"type": "array",
+												"items": { "type": "string" }
+											},
+											"rows": {
+												"type": "array",
+												"items": {
+													"type": "array",
+													"items": {
+														"oneOf": [{ "type": "string" }, { "type": "null" }]
+													}
+												}
+											},
+											"rowCount": {
+												"type": "integer",
+												"minimum": -9007199254740991,
+												"maximum": 9007199254740991
+											}
+										},
+										"required": ["_tag", "columns", "rows", "rowCount"],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"_tag": { "type": "string", "enum": ["Text"] },
+											"text": { "type": "string" }
+										},
+										"required": ["_tag", "text"],
+										"additionalProperties": false
+									}
+								]
+							}
+						}
+					},
+					"required": ["_tag", "queryId", "results"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["QueryFailed"] },
+						"queryId": { "type": "string" },
+						"error": { "type": "string" }
+					},
+					"required": ["_tag", "queryId", "error"],
 					"additionalProperties": false
 				}
 			]

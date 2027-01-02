@@ -1,4 +1,0 @@
-{
-	"extends": "@foliumhq/config/tsconfig.base.json",
-	"include": ["src"]
-}

@@ -14,7 +14,7 @@ Bun + Turborepo, scaffolded with [Better T Stack](https://better-t-stack.dev). T
 
 - `apps/server`: the API on port 3000: sign-in at `/api/auth`, live queries and mutations at `/rpc`. Its dev script starts Postgres with Docker; see its [README](apps/server/README.md)
 - `apps/daemon`: `foliumd`, the Rust program that runs on each server and starts its containers. Its types come from `apps/server/src/daemon/protocol.ts`: run `bun run daemon:protocol` in `apps/server` after changing it
-- `apps/relay`: the small server that gives machines with no open ports free addresses, custom domains and public TCP and UDP ports. A `relay-v*` tag on `main` publishes its image, and `apps/infra` runs the version in its `package.json`
+- `apps/relay`: the small Rust server that gives machines with no open ports free addresses, custom domains and public TCP and UDP ports. It gets the certificates, handles HTTPS and sends each request to the right server. A `relay-v*` tag on `main` publishes its image, and `apps/infra` runs the version in its `package.json`
 - `apps/dashboard`: the site and the canvas, one [Effect UI](https://effect.website) app, on port 3002. It answers the contract from an in-memory demo (`src/api/services/demo-handlers.ts`) unless you start it with `VITE_BACKEND=live`, which sends `/api`, `/rpc` and `/install` to the server at `API_URL` (default `http://localhost:3000`)
 - `apps/cli`: `folium`, the command line for people and agents, see its [README](apps/cli/README.md)
 - `apps/docs`: the docs, one [Fumadocs](https://fumadocs.dev) site on port 3004. Pages are the MDX files in `content`, and it builds to static files

@@ -9,12 +9,13 @@ import { and, asc, eq, gt, ne, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 import { removeCache } from "../builds/remove-cache";
 import { imports } from "../db/deploy-tables";
-import { projects, services } from "../db/project-tables";
+import { projects, services, variableScans } from "../db/project-tables";
 import { checkPerson } from "../deletion/check-person";
 import { deleteServices } from "../deletion/delete-services";
 import { restoreService } from "../deletion/restore-service";
 import { placeDeployments } from "../deployments/place-deployments";
 import { redeployCurrent } from "../deployments/redeploy-current";
+import { holdAddresses } from "../domains/hold-addresses";
 import { addDatabase } from "./add-database";
 import { addService } from "./add-service";
 import { checkChange } from "./check-change";
@@ -83,6 +84,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 			.select({ serviceId: services.id })
 			.from(services)
 			.where(eq(services.projectId, projectId));
+		yield* holdAddresses(eq(projects.id, projectId));
 		yield* db.delete(projects).where(eq(projects.id, projectId));
 		yield* Effect.forEach(removed, removeCache.schedule, { discard: true });
 	}),
@@ -200,6 +202,24 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 					reference: toReference(service.name, variable),
 				})),
 			);
+	}),
+	Suggestions: Effect.fn("Suggestions")(function* ({ serviceId }) {
+		const db = yield* Reader;
+		const { source, variables } = yield* findService(serviceId);
+		const [scan] = yield* db
+			.select()
+			.from(variableScans)
+			.where(eq(variableScans.serviceId, serviceId));
+		if (scan === undefined || source._tag !== "Repo") return [];
+		const { found, sha } = scan;
+		const saved = parseVariables(variables);
+		return found
+			.filter(({ name }) => !Object.hasOwn(saved, name))
+			.map(({ name, path, line }) => ({
+				name,
+				place: `${path}:${line}`,
+				url: `https://github.com/${source.repo}/blob/${sha}/${encodeURI(path)}#L${line}`,
+			}));
 	}),
 	ConnectDatabase: ({ serviceId, databaseId }) =>
 		connectDatabase(serviceId, databaseId),

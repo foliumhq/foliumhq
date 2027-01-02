@@ -27,6 +27,7 @@ import { pending } from "../deployments/phase";
 import { GitHub } from "../repos/github";
 import { readRepo } from "../repos/read-repo";
 import { SessionLive } from "../session/session-live";
+import { scanVariables } from "../suggestions/scan-variables";
 import { ProjectsLive } from "./projects-live";
 
 const postgres = makeTestPostgres();
@@ -80,6 +81,10 @@ const Workers = Layer.mergeAll(
 			BuildCache.layer,
 			ImageBucket.layer,
 			saveCache.toLayer({
+				run: () => Effect.never,
+				onFailure: () => Effect.void,
+			}),
+			scanVariables.toLayer({
 				run: () => Effect.never,
 				onFailure: () => Effect.void,
 			}),

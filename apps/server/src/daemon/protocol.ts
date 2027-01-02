@@ -1,4 +1,6 @@
 import { isIPv4 } from "node:net";
+import { QueryResult } from "@foliumhq/api/database";
+import { DatabaseEngine } from "@foliumhq/api/project";
 import { PortProtocol } from "@foliumhq/api/public-port";
 import { Schema } from "effect";
 
@@ -59,6 +61,7 @@ export const Workload = Schema.Struct({
 	volumePath: Schema.NullOr(Schema.String),
 	tunnelDomains: Schema.Array(Schema.String),
 	publicDomains: Schema.Array(Schema.String),
+	directDomains: Schema.Array(Schema.String),
 	privateAddress: Schema.NullOr(Schema.String),
 });
 export type Workload = typeof Workload.Type;
@@ -106,32 +109,38 @@ const Mesh = Schema.Struct({
 	),
 });
 
+export const Query = Schema.Struct({
+	id: Schema.String,
+	deploymentId: Schema.String,
+	engine: DatabaseEngine,
+	text: Schema.String,
+});
+export type Query = typeof Query.Type;
+
 export const Desired = Schema.Struct({
 	serverId: Schema.String,
 	workloads: Schema.Array(Workload),
 	tunnelToken: Schema.NullOr(Schema.String),
 	mesh: Mesh,
-	opensPorts: Schema.optional(Schema.Boolean),
 	relay: Schema.optional(
 		Schema.Struct({
-			address: Schema.String,
-			addresses: Schema.optional(Schema.Array(Schema.String)),
-			domains: Schema.Array(
-				Schema.Struct({ name: Schema.String, permission: Schema.String }),
-			),
+			addresses: Schema.Array(Schema.String),
+			publicKey: Schema.String,
+			token: Schema.String,
+			domains: Schema.Array(Schema.String),
 			ports: Schema.Array(
 				Schema.Struct({
 					protocol: PortProtocol,
 					port: Schema.Int,
 					publicPort: Schema.Int,
 					deploymentId: Schema.String,
-					permission: Schema.String,
 				}),
 			),
 		}),
 	),
 	removedVolumes: Schema.optional(Schema.Array(Schema.String)),
 	watchedLogs: Schema.optional(Schema.Array(Schema.String)),
+	queries: Schema.optional(Schema.Array(Query)),
 });
 
 export const Report = Schema.Union([
@@ -173,6 +182,14 @@ export const Report = Schema.Union([
 		lines: Schema.Array(
 			Schema.Struct({ at: Schema.String, text: Schema.String }),
 		),
+	}),
+	Schema.TaggedStruct("QueryDone", {
+		queryId: Schema.String,
+		results: Schema.Array(QueryResult),
+	}),
+	Schema.TaggedStruct("QueryFailed", {
+		queryId: Schema.String,
+		error: Schema.String,
 	}),
 ]);
 export type Report = typeof Report.Type;

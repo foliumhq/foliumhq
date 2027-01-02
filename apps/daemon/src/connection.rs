@@ -22,8 +22,9 @@ use crate::{
     Result, app_logs, containers,
     folium::Folium,
     mesh,
-    protocol::{ProtocolDesired, Report},
+    protocol::{ProtocolDesired, Relay, Report},
     proxy::Proxy,
+    queries,
 };
 
 fn get_load(system: &mut System) -> Report {
@@ -39,6 +40,14 @@ pub fn get_public_address() -> Option<String> {
     let trace = response.body_mut().read_to_string().ok()?;
     let address = trace.lines().find_map(|line| line.strip_prefix("ip="));
     address.map(String::from)
+}
+
+fn replace_changed<T: PartialEq>(sender: &watch::Sender<T>, next: T) {
+    sender.send_if_modified(|current| {
+        let has_changed = *current != next;
+        *current = next;
+        has_changed
+    });
 }
 
 async fn measure(address: &str) -> Option<Duration> {
@@ -63,7 +72,7 @@ async fn report_closest_relay(
     loop {
         every.tick().await;
         let relay = desired.borrow().relay.clone();
-        let Some(addresses) = relay.and_then(|relay| relay.addresses) else {
+        let Some(Relay { addresses, .. }) = relay else {
             continue;
         };
         let measured = join_all(addresses.iter().map(|address| measure(address))).await;
@@ -116,7 +125,9 @@ pub async fn run(
     let address = folium.url.replacen("http", "ws", 1) + "/api/daemon/socket";
     let mut request = address.into_client_request()?;
     let authorization = format!("Bearer {}", folium.credential).parse()?;
+    let version = concat!("foliumd/", env!("CARGO_PKG_VERSION")).parse()?;
     request.headers_mut().insert("authorization", authorization);
+    request.headers_mut().insert("user-agent", version);
 
     let (socket, _) = connect_async(request).await?;
     let (mut writer, mut reader) = socket.split();
@@ -126,6 +137,7 @@ pub async fn run(
     let mut tasks = JoinSet::new();
     let mut deploys: HashMap<String, AbortHandle> = HashMap::new();
     let mut followed: HashMap<String, AbortHandle> = HashMap::new();
+    let mut asked: HashMap<String, AbortHandle> = HashMap::new();
     let mut system = System::new().map_err(|error| error.to_string())?;
     tasks.spawn(report_address(reports.clone()));
     for latest in mesh_reports {
@@ -138,13 +150,29 @@ pub async fn run(
             _ = load.tick() => {
                 reports.send(get_load(&mut system))?;
             }
+            Some(_) = tasks.join_next() => {}
             Some(report) = outbox.recv() => {
                 let message = serde_json::to_string(&report)?;
                 writer.send(Message::text(message)).await?;
             }
             message = reader.next() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    let desired: ProtocolDesired = serde_json::from_str(&text)?;
+                    let mut desired: ProtocolDesired = serde_json::from_str(&text)?;
+                    let queries = desired.queries.take().unwrap_or_default();
+                    asked.retain(|id, asking| {
+                        let is_wanted = queries.iter().any(|query| query.id == *id);
+                        if !is_wanted {
+                            asking.abort();
+                        }
+                        is_wanted
+                    });
+                    for query in queries {
+                        asked.entry(query.id.clone()).or_insert_with(|| {
+                            let mut workloads = desired.workloads.iter();
+                            let workload = workloads.find(|workload| workload.deployment_id == query.deployment_id);
+                            tasks.spawn(queries::run(docker.clone(), query, workload.cloned(), reports.clone()))
+                        });
+                    }
                     deploys.retain(|id, deploy| {
                         let is_wanted = desired.workloads.iter().any(|workload| workload.deployment_id == *id);
                         if !is_wanted {
@@ -152,9 +180,9 @@ pub async fn run(
                         }
                         is_wanted
                     });
-                    saved.send_replace(Some(desired.clone()));
+                    replace_changed(saved, Some(desired.clone()));
                     if let Some(latest) = &latest {
-                        latest.send_replace(desired.clone());
+                        replace_changed(latest, desired.clone());
                     } else {
                         let (sender, receiver) = watch::channel(desired.clone());
                         tasks.spawn(report_closest_relay(receiver.clone(), reports.clone()));
