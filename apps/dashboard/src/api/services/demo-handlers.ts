@@ -1088,6 +1088,9 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							})),
 					),
 				),
+			ServerLinks: () => Stream.succeed([]),
+			ConnectServers: () => Effect.void,
+			RefusedServers: () => Stream.succeed([]),
 			DeletedServers: ({ organizationId }) =>
 				watch(({ deletedServers }) =>
 					deletedServers

@@ -1,9 +1,9 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Dialog as DialogPrimitive } from "effect/ui/kit";
-import { X } from "lucide";
+import { ArrowLeft, X } from "lucide";
 import { cn } from "../lib/cn";
-import { buttonVariants } from "./button";
+import { Button, buttonVariants } from "./button";
 import { Icon } from "./icon";
 
 export type DialogProps<M, C> = {
@@ -11,12 +11,13 @@ export type DialogProps<M, C> = {
 	title: string;
 	isOpen: boolean;
 	onRequestClose: M;
+	onBack?: M | undefined;
 	children: C;
 };
 
 export function Dialog<M, C extends View.Children<M>>(
 	h: Html.H<M>,
-	{ key, title, isOpen, onRequestClose, children }: DialogProps<M, C>,
+	{ key, title, isOpen, onRequestClose, onBack, children }: DialogProps<M, C>,
 ) {
 	return DialogPrimitive(h, {
 		key,
@@ -51,6 +52,15 @@ export function Dialog<M, C extends View.Children<M>>(
 									h.div
 										.class("-mr-2.5 flex min-h-[60px] items-center py-3")
 										.children(
+											onBack !== undefined &&
+												Button(h, {
+													variant: "ghost",
+													size: "icon",
+													class: "mr-1 -ml-2.5 shrink-0",
+													onPress: onBack,
+												})
+													.attr("aria-label", "Back")
+													.children(Icon(h, { icon: ArrowLeft })),
 											dialog
 												.title(
 													h.h2.class(

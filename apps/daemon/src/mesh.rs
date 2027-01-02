@@ -144,7 +144,7 @@ async fn apply(docker: &Docker, key: &Key, desired: &ProtocolDesired) -> Result<
     if let Err(error) = remove_unwanted(docker, mesh).await {
         eprintln!("Couldn’t remove an old network: {error}");
     }
-    if mesh.networks.is_empty() {
+    if mesh.networks.is_empty() && mesh.peers.is_empty() {
         spawn_blocking(link::remove).await??;
     } else {
         let mut networks = Vec::new();
