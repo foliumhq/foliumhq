@@ -17,7 +17,7 @@ import {
 	syntaxHighlighting,
 } from "@codemirror/language";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { drawSelection, EditorView, keymap } from "@codemirror/view";
 import type { DatabaseTable } from "@foliumhq/api/database";
 import type { DatabaseEngine } from "@foliumhq/api/project";
 import { tags } from "@lezer/highlight";
@@ -42,7 +42,9 @@ const theme = EditorView.theme(
 			letterSpacing: "0",
 		},
 		"@media (pointer: coarse)": { ".cm-scroller": { fontSize: "16px" } },
-		".cm-content": { caretColor: "var(--foreground)" },
+		".cm-cursor": { borderLeftColor: "var(--foreground)" },
+		"&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground":
+			{ background: "#93b4d638" },
 		".cm-line": { paddingInline: "14px" },
 		".cm-tooltip": {
 			overflow: "hidden",
@@ -121,6 +123,7 @@ export const createEditor = (
 					indentWithTab,
 				]),
 				history(),
+				drawSelection(),
 				autocompletion({ icons: false }),
 				closeBrackets(),
 				bracketMatching(),
