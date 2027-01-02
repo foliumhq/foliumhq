@@ -285,6 +285,20 @@ export const HomePage = Html.component({
 							],
 						}),
 						AccordionItem(h, {
+							title: "How is it different from Coolify or Dokploy?",
+							children: [
+								"Hosted Folium needs no open ports, but it doesn’t back up databases yet. See how it compares with ",
+								h.a
+									.attr("href", "https://docs.foliumhq.com/coolify-alternative")
+									.children("Coolify"),
+								" and ",
+								h.a
+									.attr("href", "https://docs.foliumhq.com/dokploy-alternative")
+									.children("Dokploy"),
+								".",
+							],
+						}),
+						AccordionItem(h, {
 							title: "Can I self-host Folium?",
 							children: [
 								"Yes. Folium is open source and free to self-host, with no server limit. You need Docker and a Postgres database, plus a Boat account to build from GitHub. ",
