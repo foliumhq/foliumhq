@@ -7,10 +7,7 @@ export default defineConfig({
 		tailwindcss(),
 		effectUi({ entry: "/src/entry.server.ts", serverOutDir: "dist-server" }),
 	],
-	ssr: {
-		noExternal: true,
-		optimizeDeps: { include: ["lowlight", "highlight.js/lib/languages/*"] },
-	},
+	ssr: { noExternal: true },
 	server: {
 		port: Number(process.env.PORT ?? 3002),
 		strictPort: true,

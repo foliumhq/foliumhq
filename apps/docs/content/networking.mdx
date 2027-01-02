@@ -10,7 +10,7 @@ Every service with a port gets a private address like `api.folium.internal:3000`
 
 Services in the same project reach each other at `<service>.folium.internal:<port>`—or by short name like `http://api:3000`—whether they're on the same server or different servers. Other projects and the public internet can't reach them (cross-server isolation assumes your connected servers are trusted).
 
-- **Canvas**: open the service's **Settings** tab to copy its internal address.
+- **Canvas**: open the service's **Settings** tab, or a database's **Connect** tab, to copy its internal address.
 - **CLI**: run `folium list --json` (see `internalAddress`), or use [service references](/variables#service-references) like `${{api.PRIVATE_URL}}`.
 
 If a service was running before internal addresses were added, re-run the install command on your servers and redeploy it.

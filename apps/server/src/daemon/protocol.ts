@@ -1,4 +1,6 @@
 import { isIPv4 } from "node:net";
+import { QueryResult } from "@foliumhq/api/database";
+import { DatabaseEngine } from "@foliumhq/api/project";
 import { PortProtocol } from "@foliumhq/api/public-port";
 import { VolumeFile } from "@foliumhq/api/volume";
 import { Schema } from "effect";
@@ -109,6 +111,14 @@ const Mesh = Schema.Struct({
 	),
 });
 
+export const Query = Schema.Struct({
+	id: Schema.String,
+	deploymentId: Schema.String,
+	engine: DatabaseEngine,
+	text: Schema.String,
+});
+export type Query = typeof Query.Type;
+
 export const Desired = Schema.Struct({
 	serverId: Schema.String,
 	workloads: Schema.Array(Workload),
@@ -132,6 +142,7 @@ export const Desired = Schema.Struct({
 	),
 	removedVolumes: Schema.optional(Schema.Array(Schema.String)),
 	watchedLogs: Schema.optional(Schema.Array(Schema.String)),
+	queries: Schema.optional(Schema.Array(Query)),
 });
 
 export const Report = Schema.Union([
@@ -173,6 +184,14 @@ export const Report = Schema.Union([
 		lines: Schema.Array(
 			Schema.Struct({ at: Schema.String, text: Schema.String }),
 		),
+	}),
+	Schema.TaggedStruct("QueryDone", {
+		queryId: Schema.String,
+		results: Schema.Array(QueryResult),
+	}),
+	Schema.TaggedStruct("QueryFailed", {
+		queryId: Schema.String,
+		error: Schema.String,
 	}),
 ]);
 export type Report = typeof Report.Type;

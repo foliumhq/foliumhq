@@ -10,6 +10,7 @@ mod mesh;
 mod peers;
 mod protocol;
 mod proxy;
+mod queries;
 mod register;
 mod relay_key;
 mod served;

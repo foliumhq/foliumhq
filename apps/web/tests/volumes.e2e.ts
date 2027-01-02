@@ -11,7 +11,7 @@ test("someone edits a config file in a volume, then gives another service one", 
 	await screen.getByRole("button", "Full screen").tap();
 	await screen.getByRole("button", /config\.yml/).tap();
 	const editor = screen.getByRole("textbox", "config.yml");
-	await expect(editor).toHaveValue(/smtp\.example\.com/);
+	await expect(screen.getByText(/smtp\.example\.com/)).toBeVisible();
 	await editor.fill("server:\n  listen: 0.0.0.0:9000\n");
 	await screen.getByRole("button", "Save and redeploy").tap();
 	await expect(screen.getByRole("button", "Save and redeploy")).toBeDisabled();

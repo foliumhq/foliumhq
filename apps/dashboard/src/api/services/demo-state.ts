@@ -366,6 +366,8 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 			].join("\n"),
 		],
 	]),
+	databaseUsers: new Map(),
+	extensions: new Map(),
 	suggestions: new Map([
 		[
 			"storefront-api",

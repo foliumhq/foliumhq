@@ -10,6 +10,7 @@ import { getImagePath } from "../builds/get-image";
 import { ImageBucket } from "../builds/image-bucket";
 import { rebuildImage } from "../builds/rebuild-image";
 import { ServerConfig } from "../config";
+import { Queries } from "../databases/queries";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
 import { AppLogs } from "../deployments/app-logs";
 import { checkNetwork } from "../network/check-network";
@@ -46,6 +47,7 @@ export const DaemonSocket = HttpRouter.use((router) =>
 	Effect.gen(function* () {
 		const live = yield* Live;
 		const appLogs = yield* AppLogs;
+		const queries = yield* Queries;
 
 		yield* router.add("GET", "/api/daemon/socket", (request) =>
 			Effect.gen(function* () {
@@ -57,11 +59,18 @@ export const DaemonSocket = HttpRouter.use((router) =>
 				const socket = yield* request.upgrade;
 				const { write } = yield* socket.writer;
 				const pull = yield* Socket.readerString(socket);
+				const { "user-agent": agent = "" } = request.headers;
+				const isOutdated = !agent.startsWith("foliumd/");
 				const send = live.query(findDesired(server.id)).pipe(
 					Stream.zipLatestWith(
 						appLogs.watchedOn(server.id),
 						(desired, watchedLogs) =>
 							desired === null ? null : { ...desired, watchedLogs },
+					),
+					Stream.zipLatestWith(
+						queries.askedOn(server.id, isOutdated),
+						(desired, asked) =>
+							desired === null ? null : { ...desired, queries: asked },
 					),
 					Stream.takeWhile(Predicate.isNotNull),
 					Stream.mapEffect((desired) => encodeDesired(desired)),
@@ -73,6 +82,13 @@ export const DaemonSocket = HttpRouter.use((router) =>
 					if (report._tag === "AppLogs") {
 						const { deploymentId, lines } = report;
 						return yield* appLogs.add(server.id, deploymentId, lines);
+					}
+					if (report._tag === "QueryDone") {
+						const { queryId, results } = report;
+						return yield* queries.finish(server.id, queryId, results);
+					}
+					if (report._tag === "QueryFailed") {
+						return yield* queries.fail(server.id, report.queryId, report.error);
 					}
 					yield* live.mutation(handleReport(server.id, report));
 				});

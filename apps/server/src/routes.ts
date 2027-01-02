@@ -30,6 +30,8 @@ import {
 	RegisterHttp,
 } from "./daemon/daemon-http";
 import { DashboardHttp } from "./dashboard-http";
+import { DatabasesLive } from "./databases/databases-live";
+import { Queries } from "./databases/queries";
 import { Database } from "./db/database";
 import { PurgeDeleted } from "./deletion/purge-deleted";
 import { AppLogs } from "./deployments/app-logs";
@@ -79,6 +81,7 @@ const Rpc = RpcServer.layerHttp({
 		ProjectsLive,
 		DeploymentsLive,
 		DeploymentLogsLive,
+		DatabasesLive,
 		ServersLive,
 		ServerOffersLive,
 		ReposLive,
@@ -139,6 +142,7 @@ export const Routes = Layer.mergeAll(
 		Cloudflare.layer,
 		AppLogs.layer,
 		VolumeFiles.layer,
+		Queries.layer,
 		Autumn.layer,
 	]),
 	Layer.provide(GitHubClient.layer),

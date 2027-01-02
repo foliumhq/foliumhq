@@ -3,16 +3,16 @@ import { Button, buttonVariants } from "@foliumhq/ui/components/button";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, UiSchema } from "effect/ui";
+import { Command, Component, Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { ChevronLeft } from "lucide";
 import { ConfirmDialog } from "#components/confirm-dialog";
 import { DeleteFile } from "../commands/delete-file";
 import { DownloadFile } from "../commands/download-file";
 import { SaveFile } from "../commands/save-file";
+import { AttachFileEditor } from "../editor/attach-file-editor";
 import { getCauseFailure, getFailure } from "../get-failure";
 import { GetFile } from "../queries/get-file";
-import { CodeEditor } from "./code-editor";
 
 const MAX_TEXT_BYTES = 1024 * 1024;
 
@@ -159,13 +159,14 @@ const FilePaneNoDeps = Html.component({
 						: h.span(file.path),
 				),
 				text !== null &&
-					CodeEditor(h, {
-						label: file?.path ?? "New file",
-						path: file?.path ?? name,
-						text,
-						hasLineNumbers: isExpanded,
-						onInput: (text) => FilePaneMessage.UpdatedText({ text }),
-					}),
+					h.div.class("file-text").onMount(
+						AttachFileEditor({
+							label: file?.path ?? "New file",
+							path: file?.path ?? name,
+							text: loaded ?? "",
+							hasLineNumbers: isExpanded,
+						}).pipe(Mount.map((text) => FilePaneMessage.UpdatedText({ text }))),
+					),
 				(isTooBig || isUnreadable) &&
 					h.p
 						.class("file-empty")

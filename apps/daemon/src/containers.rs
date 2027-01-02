@@ -588,7 +588,10 @@ pub fn get_ip(workload: &Workload, container: &ContainerInspectResponse) -> Opti
     endpoint.ip_address.as_ref()?.parse().ok()
 }
 
-fn get_address(workload: &Workload, container: &ContainerInspectResponse) -> Option<SocketAddr> {
+pub fn get_address(
+    workload: &Workload,
+    container: &ContainerInspectResponse,
+) -> Option<SocketAddr> {
     let port = get_port(workload, container)?.try_into().ok()?;
     Some((get_ip(workload, container)?, port).into())
 }

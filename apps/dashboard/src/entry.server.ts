@@ -20,5 +20,12 @@ export const prerender = [
 	...demoState.projects.map(({ id }) =>
 		AppRoute.Project.href({ params: { id } }),
 	),
+	...demoState.projects.flatMap(({ id, services }) =>
+		services
+			.filter(({ kind }) => kind === "database")
+			.map((service) =>
+				AppRoute.Database.href({ params: { id, serviceId: service.id } }),
+			),
+	),
 	"/404",
 ];
