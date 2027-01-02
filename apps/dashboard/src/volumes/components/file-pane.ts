@@ -1,7 +1,7 @@
 import { VolumeFile } from "@foliumhq/api/volume";
 import { Button, buttonVariants } from "@foliumhq/ui/components/button";
 import { Icon } from "@foliumhq/ui/components/icon";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -135,9 +135,7 @@ const FilePaneNoDeps = Html.component({
 	},
 	view: (h, { name, draft, isDeleting, error }) => {
 		const { file, isOnlyFile, isExpanded } = h.props;
-		const result = AsyncResult.isSuccess(h.queries.file)
-			? h.queries.file.value
-			: null;
+		const result = Option.getOrNull(AsyncResult.value(h.queries.file));
 		const isLoading = file !== null && AsyncResult.isInitial(h.queries.file);
 		const isTooBig =
 			(file !== null && file.size > MAX_TEXT_BYTES) ||
@@ -145,6 +143,7 @@ const FilePaneNoDeps = Html.component({
 		const isGone = result?.isMissing ?? false;
 		const isNew = file === null || (isGone && isOnlyFile);
 		const loaded = isNew ? "" : (result?.text ?? null);
+		const isEditable = draft !== null || loaded !== null;
 		const isUnreadable =
 			result !== null && loaded === null && !isTooBig && !isGone;
 		const failure = AsyncResult.isFailure(h.queries.file)
@@ -183,7 +182,7 @@ const FilePaneNoDeps = Html.component({
 								)
 						: h.span(file.path),
 				),
-				loaded !== null &&
+				isEditable &&
 					h.div.class("file-text").onMount(
 						AttachFileEditor({
 							label: file?.path ?? "New file",
@@ -199,7 +198,7 @@ const FilePaneNoDeps = Html.component({
 							isTooBig ? "Too big to edit here" : "This isn’t a text file",
 						),
 				h.div.class("drawer-pane-actions").children(
-					loaded !== null &&
+					isEditable &&
 						h.button
 							.class(buttonVariants({ size: "sm" }))
 							.attr("type", "submit")

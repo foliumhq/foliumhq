@@ -7,7 +7,7 @@ export const AttachFileEditor = Mount.makeStream(
 		args: {
 			label: Schema.String,
 			path: Schema.String,
-			text: Schema.String,
+			text: Schema.NullOr(Schema.String),
 			hasLineNumbers: Schema.Boolean,
 		},
 	},
@@ -21,6 +21,7 @@ export const AttachFileEditor = Mount.makeStream(
 					Effect.sync(() =>
 						createFileEditor(node, {
 							...options,
+							text: options.text ?? "",
 							onChange: (text) => Queue.offerUnsafe(queue, text),
 						}),
 					),
@@ -36,7 +37,12 @@ export const AttachFileEditor = Mount.makeStream(
 						Stream.runForEach((value) => Effect.sync(() => apply(value))),
 						Effect.forkScoped,
 					);
-				yield* follow(({ text }) => text, editor.setSaved);
+				yield* follow(
+					({ text }) => text,
+					(text) => {
+						if (text !== null) editor.setSaved(text);
+					},
+				);
 				yield* follow(({ path }) => path, editor.setPath);
 				yield* follow(
 					({ hasLineNumbers }) => hasLineNumbers,
