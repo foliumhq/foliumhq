@@ -422,7 +422,9 @@ export const DemoHandlers = FoliumRpc.toLayer(
 			yield* Effect.all(
 				[
 					runPhase(serviceId, deploymentId, "deploy", where),
-					receiveImage(serviceId),
+					service.source._tag === "Repo"
+						? receiveImage(serviceId)
+						: Effect.void,
 				],
 				{ concurrency: "unbounded" },
 			);
