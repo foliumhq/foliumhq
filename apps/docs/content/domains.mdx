@@ -15,7 +15,7 @@ On hosted Folium (or self-hosted instances with [`APPS_DOMAIN`](/self-hosting-co
 - To make an app private, remove its address in the **Domains** tab or with `folium domains remove shop.folium.run`. It stays private on later deploys.
 - For 30 days after you remove an address or its app is gone for good, only your organization can use it again, with `folium domains add shop shop.folium.run`. After that, anyone can get it.
 - The address is public, so protect anything that shouldn't be open to everyone with a login or a token.
-- Databases stay private. Standalone Docker images don't support domains yet.
+- Databases don't get one. Postgres has its own [public access](/databases-and-images#connect-from-outside). Standalone Docker images don't support domains yet.
 
 ## Your own domain
 

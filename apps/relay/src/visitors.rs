@@ -1,16 +1,21 @@
-use std::{io::Cursor, net::SocketAddr, sync::Arc, time::Duration};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use rustls::server::Acceptor;
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWrite, join, split},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite},
     net::{TcpListener, TcpStream},
     time::timeout,
 };
 use tokio_rustls::TlsAcceptor;
 
 use crate::{
-    Relay, Result, patient::Patient, requests, sockets::accept_until, streams::AnyStream,
-    tls::TUNNEL_PROTOCOL, tunnel,
+    Relay, Result,
+    patient::Patient,
+    requests,
+    sockets::accept_until,
+    streams::{AnyStream, replay},
+    tls::TUNNEL_PROTOCOL,
+    tunnel,
 };
 
 const HANDSHAKE_TIME: Duration = Duration::from_secs(10);
@@ -73,14 +78,6 @@ async fn welcome_visitor(
     let stream = accept_tls(&relay.visitor_tls, replay(hello, stream)).await?;
     requests::serve(relay, stream, domain, visitor.ip()).await;
     Ok(())
-}
-
-fn replay<S: AsyncRead + AsyncWrite + Send + Unpin + 'static>(
-    hello: Vec<u8>,
-    stream: S,
-) -> impl AsyncRead + AsyncWrite + Send + Unpin {
-    let (reader, writer) = split(stream);
-    join(Cursor::new(hello).chain(reader), writer)
 }
 
 async fn welcome(relay: Arc<Relay>, mut stream: TcpStream, visitor: SocketAddr) -> Result<()> {

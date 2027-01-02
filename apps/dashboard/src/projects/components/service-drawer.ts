@@ -14,6 +14,7 @@ import { ArrowUpRight, ChevronDown, Maximize2 } from "lucide";
 import { Connect } from "#databases/components/connect";
 import { DatabaseUsers } from "#databases/components/database-users";
 import { Extensions } from "#databases/components/extensions";
+import { PublicAccess } from "#databases/components/public-access";
 import { QueryConsole } from "#databases/components/query-console";
 import { CancelDeployment } from "#deployments/commands/cancel-deployment";
 import { DeploymentFailure } from "#deployments/components/deployment-failure";
@@ -350,9 +351,17 @@ const ServiceDrawerNoDeps = Html.component({
 									}),
 								),
 								tabs.includes("connect") &&
-									parts
-										.panel({ element: h.div, value: "connect" })
-										?.children(Connect(h, { service })),
+									parts.panel({ element: h.div, value: "connect" })?.children(
+										Connect(h, { service }),
+										tabs.includes("users") &&
+											PublicAccess(h, {
+												key: `public-access-${service.id}`,
+												props: {
+													serviceId: service.id,
+													access: service.publicAccess,
+												},
+											}),
+									),
 								service.source._tag === "Database" &&
 									parts.panel({ element: h.div, value: "query" })?.children(
 										QueryConsole(h, {

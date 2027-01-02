@@ -25,6 +25,7 @@ import { list } from "./projects/list";
 import { projects } from "./projects/projects";
 import { restore } from "./projects/restore";
 import { settings } from "./projects/settings";
+import { publicAccess } from "./public/public";
 import { repos } from "./repos/repos";
 import { move } from "./servers/move";
 import { servers } from "./servers/servers";
@@ -58,6 +59,7 @@ const folium = Command.make("folium").pipe(
 				projects,
 				connect,
 				query,
+				publicAccess,
 				env,
 				settings,
 				domains,

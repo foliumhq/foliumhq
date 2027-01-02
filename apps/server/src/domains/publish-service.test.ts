@@ -194,9 +194,9 @@ test(
 			const client = yield* signIn;
 			const [first] = yield* findAddresses;
 			yield* client.RemoveDomain({ domainId: first?.id ?? "" });
-			expect(yield* live.read(findRoutes())).toBe("{}");
+			expect(yield* live.read(findRoutes())).toEqual({});
 			yield* client.AddDomain({ serviceId: id, name });
-			expect(yield* live.read(findRoutes())).toBe(`{"${name}":"first"}`);
+			expect(yield* live.read(findRoutes())).toEqual({ [name]: "first" });
 
 			yield* live.mutation(holdAddresses(eq(services.id, id)));
 			yield* live.mutation(saveApi);

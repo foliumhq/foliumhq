@@ -60,6 +60,33 @@ export const removeUser = (name: string) => `
 	where usename = ${toLiteral(name)};
 	drop role ${toIdentifier(name)}`;
 
+const PUBLIC_LOGIN = "Folium public access";
+
+export const removePublicLogins = `
+	do $$ declare login text; begin
+		for login in
+			select rolname from pg_roles
+			where shobj_description(oid, 'pg_authid') = ${toLiteral(PUBLIC_LOGIN)}
+		loop
+			execute format('alter role %I nologin password null', login);
+			perform pg_terminate_backend(pid) from pg_stat_activity
+			where usename = login;
+			begin
+				execute format('reassign owned by %I to postgres', login);
+				execute format('drop owned by %I', login);
+				execute format('drop role %I', login);
+			exception when dependent_objects_still_exist then null;
+			end;
+		end loop;
+	end $$`;
+
+export const replacePublicLogin = (login: string, password: string) =>
+	[
+		removePublicLogins,
+		addUser(login, password, "write"),
+		`comment on role ${toIdentifier(login)} is ${toLiteral(PUBLIC_LOGIN)}`,
+	].join(";");
+
 export const setExtension = (name: string, isInstalled: boolean) =>
 	isInstalled
 		? `create extension if not exists ${toIdentifier(name)} cascade`

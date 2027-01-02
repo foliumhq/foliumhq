@@ -21,6 +21,7 @@ use tokio_util::{
 use crate::{
     Failure, Relay, Result,
     patient::Patient,
+    postgres,
     sockets::{accept, listen, listen_udp},
     tunnel::Tunnel,
 };
@@ -37,7 +38,7 @@ struct Visitor {
     seen_at: Instant,
 }
 
-fn find_tunnel(relay: &Relay, name: &str) -> Option<Arc<Tunnel>> {
+pub fn find_tunnel(relay: &Relay, name: &str) -> Option<Arc<Tunnel>> {
     let tunnel = relay.routes.get(name)?;
     let is_open = relay.traffic.has_left(&tunnel.server_id) && !relay.memory.is_full();
     is_open.then_some(tunnel)
@@ -153,6 +154,14 @@ fn open(relay: &Arc<Relay>, name: &str) -> Result<AbortOnDropHandle<()>> {
     let serving = match protocol {
         "tcp" => tokio::spawn(serve_tcp(relay, port, listen(port)?)),
         "udp" => tokio::spawn(serve_udp(relay, port, listen_udp(port)?)),
+        "postgres" => {
+            let listener = listen(port)?;
+            tokio::spawn(async move {
+                if let Err(error) = postgres::serve(relay, port, listener).await {
+                    eprintln!("Couldn’t serve the database on port {port}: {error}");
+                }
+            })
+        }
         _ => return Err("That isn’t a protocol".into()),
     };
     Ok(AbortOnDropHandle::new(serving))

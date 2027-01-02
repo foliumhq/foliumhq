@@ -534,6 +534,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							deploysOnPush: true,
 							domains: [],
 							publicPorts: [],
+							publicAccess: null,
 							internalAddress: null,
 							deployment: null,
 							isServing: false,

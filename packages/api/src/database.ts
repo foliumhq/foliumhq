@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { Auth } from "./auth";
 import { NotFound } from "./not-found";
+import { AllowedIp } from "./public-port";
 import { Unavailable } from "./unavailable";
 
 export const QueryResult = Schema.Union([
@@ -84,6 +85,22 @@ export class DatabasesRpc extends RpcGroup.make(
 			...service,
 			name: Schema.String,
 			isInstalled: Schema.Boolean,
+		},
+		error,
+	}),
+	Rpc.make("OpenDatabase", { payload: service, error }),
+	Rpc.make("CloseDatabase", { payload: service, error }),
+	Rpc.make("RenewPublicLogin", { payload: service, error }),
+	Rpc.make("PublicPassword", {
+		payload: service,
+		success: Schema.NullOr(Schema.String),
+		error,
+	}),
+	Rpc.make("ChangeAllowedIps", {
+		payload: {
+			...service,
+			added: Schema.Array(AllowedIp),
+			removed: Schema.Array(Schema.String),
 		},
 		error,
 	}),

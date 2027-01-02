@@ -114,6 +114,11 @@ folium logs api
 | ------------------------------------------ | --------------------------------------------------------- |
 | `folium connect <service> <database>`      | Connect an app to a database and redeploy.                |
 | `folium query <database> ["<query>"]`      | Run SQL or Redis commands. Omit the query to type them.   |
+| `folium public on <database>`              | Give Postgres a public URL with its own login.            |
+| `folium public off <database>`             | Make it private and close its public connections.         |
+| `folium public url <database>`             | Print its public URL and allowed IPs.                     |
+| `folium public renew <database>`           | Replace its public login.                                 |
+| `folium public allow <database> <ip...>`   | Let only these IPs connect. `disallow` removes them.      |
 | `folium env list <service>`                | List variable names (no values). Alias: `ls`.             |
 | `folium env suggestions <service>`         | List variables the code reads that aren't set yet.        |
 | `folium env references <service>`          | List available service references.                        |

@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    net::{IpAddr, Ipv4Addr},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -10,6 +11,14 @@ use tokio::{sync::watch, time::timeout};
 const RECONNECT_TIME: Duration = Duration::from_secs(10);
 
 pub type Table = HashMap<String, String>;
+
+fn is_in(range: &str, visitor: Ipv4Addr) -> Option<bool> {
+    let (network, bits) = range.split_once('/').unwrap_or((range, "32"));
+    let network: Ipv4Addr = network.parse().ok()?;
+    let ignored = 32u32.checked_sub(bits.parse().ok()?)?;
+    let differs = u64::from(network.to_bits() ^ visitor.to_bits()) >> ignored;
+    Some(differs == 0)
+}
 
 enum Server<T> {
     Connected(Arc<T>),
@@ -101,6 +110,25 @@ impl<T> Routes<T> {
         self.changes.send_replace(());
     }
 
+    pub fn get_host(&self) -> Option<String> {
+        self.state.lock().get_server_id("host").cloned()
+    }
+
+    pub fn allows(&self, port: u16, visitor: IpAddr) -> bool {
+        let state = self.state.lock();
+        if state.get_server_id(&format!("postgres:{port}")).is_none() {
+            return false;
+        }
+        let Some(ranges) = state.get_server_id(&format!("allowed:{port}")) else {
+            return true;
+        };
+        let IpAddr::V4(visitor) = visitor else {
+            return false;
+        };
+        let mut ranges = ranges.split(' ');
+        ranges.any(|range| is_in(range, visitor).unwrap_or(false))
+    }
+
     pub fn has(&self, name: &str) -> bool {
         self.state.lock().get_server_id(name).is_some()
     }
@@ -150,5 +178,25 @@ mod tests {
         routes.connect("home", &new);
         routes.disconnect("home", &old);
         assert_eq!(routes.get("shop.com"), Some(new));
+    }
+
+    #[test]
+    fn only_allowed_ips_reach_a_public_database() {
+        let table = [
+            ("postgres:20001", "home"),
+            ("postgres:20002", "home"),
+            ("allowed:20002", "203.0.113.7 198.51.100.0/24"),
+            ("postgres:20003", "home"),
+            ("allowed:20003", "nonsense 10.0.0.0/33"),
+        ];
+        let table = table.map(|(name, value)| (name.into(), value.into()));
+        let routes: Routes<()> = Routes::new(Some(HashMap::from(table)));
+        let allows = |port, ip: [u8; 4]| routes.allows(port, ip.into());
+        assert!(allows(20001, [192, 0, 2, 1]));
+        assert!(allows(20002, [203, 0, 113, 7]));
+        assert!(allows(20002, [198, 51, 100, 200]));
+        assert!(!allows(20002, [203, 0, 113, 8]));
+        assert!(!allows(20003, [10, 0, 0, 1]));
+        assert!(!allows(20004, [192, 0, 2, 1]));
     }
 }

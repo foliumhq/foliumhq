@@ -7,7 +7,7 @@ import {
 import { Unavailable } from "@foliumhq/api/unavailable";
 import { Live, Reader } from "@foliumhq/live/live";
 import { and, desc, eq } from "drizzle-orm";
-import { Effect, Schema } from "effect";
+import { Effect, RcMap, Schema, Semaphore } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { deployments } from "../db/deploy-tables";
 import { getPostgresUrl } from "../projects/databases";
@@ -17,9 +17,19 @@ import {
 	listExtensions,
 	listTables,
 	listUsers,
+	removePublicLogins,
 	removeUser,
+	replacePublicLogin,
 	setExtension,
 } from "./postgres-admin";
+import {
+	changeAccess,
+	changeAllowedIps,
+	checkRelay,
+	findAccess,
+	makeLogin,
+	openAccess,
+} from "./public-access";
 import { Queries } from "./queries";
 
 const findDatabase = Effect.fn("findDatabase")(function* (serviceId: string) {
@@ -48,6 +58,16 @@ export const DatabasesLive = DatabasesRpc.toLayer(
 	Effect.gen(function* () {
 		const live = yield* Live;
 		const queries = yield* Queries;
+		const locks = yield* RcMap.make({
+			lookup: (_serviceId: string) => Semaphore.make(1),
+		});
+		const oneAtATime =
+			({ serviceId }: { readonly serviceId: string }) =>
+			<A, E, R>(change: Effect.Effect<A, E, R>) =>
+				RcMap.get(locks, serviceId).pipe(
+					Effect.flatMap((lock) => lock.withPermit(change)),
+					Effect.scoped,
+				);
 
 		const ask = (
 			database: Effect.Success<ReturnType<typeof findDatabase>>,
@@ -112,11 +132,66 @@ export const DatabasesLive = DatabasesRpc.toLayer(
 						message: "Your apps and Folium connect as postgres, so it stays",
 					});
 				}
+				const access = yield* live.read(findAccess(serviceId));
+				if (access?.login === name) {
+					return yield* new Unavailable({
+						message: "Public access uses this login. Turn it off first",
+					});
+				}
 				yield* administer(serviceId, removeUser(name));
 			}),
 			Extensions: ({ serviceId }) => list(serviceId, listExtensions, Extension),
 			SetExtension: ({ serviceId, name, isInstalled }) =>
 				Effect.asVoid(administer(serviceId, setExtension(name, isInstalled))),
+			OpenDatabase: Effect.fn("OpenDatabase")(
+				function* ({ serviceId }) {
+					if ((yield* live.read(findAccess(serviceId))) !== undefined) return;
+					yield* checkRelay;
+					const added = makeLogin();
+					const { login, password } = added;
+					yield* administer(serviceId, replacePublicLogin(login, password));
+					yield* live
+						.mutation(openAccess(serviceId, added))
+						.pipe(
+							Effect.onError(() =>
+								Effect.ignore(administer(serviceId, removePublicLogins)),
+							),
+						);
+				},
+				(change, payload) => oneAtATime(payload)(change),
+			),
+			CloseDatabase: Effect.fn("CloseDatabase")(
+				function* ({ serviceId }) {
+					yield* live.mutation(
+						changeAccess(serviceId, {
+							serviceId: null,
+							login: null,
+							password: null,
+							allowedIps: [],
+						}),
+					);
+					yield* Effect.ignore(administer(serviceId, removePublicLogins));
+				},
+				(change, payload) => oneAtATime(payload)(change),
+			),
+			RenewPublicLogin: Effect.fn("RenewPublicLogin")(
+				function* ({ serviceId }) {
+					if ((yield* live.read(findAccess(serviceId))) === undefined) {
+						return yield* new Unavailable({ message: "Public access is off" });
+					}
+					const added = makeLogin();
+					const { login, password } = added;
+					yield* administer(serviceId, replacePublicLogin(login, password));
+					yield* live.mutation(changeAccess(serviceId, added));
+				},
+				(change, payload) => oneAtATime(payload)(change),
+			),
+			PublicPassword: ({ serviceId }) =>
+				live
+					.read(findAccess(serviceId))
+					.pipe(Effect.map((access) => access?.password ?? null)),
+			ChangeAllowedIps: ({ serviceId, added, removed }) =>
+				live.mutation(changeAllowedIps(serviceId, added, removed)),
 		};
 	}),
 );

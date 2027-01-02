@@ -25,6 +25,9 @@ export const publicPorts = snakeCase.table(
 		protocol: text().$type<PortProtocol>().notNull(),
 		port: integer().notNull(),
 		publicPort: integer().notNull(),
+		login: text(),
+		password: text(),
+		allowedIps: text().array().notNull().default([]),
 		createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 	},
 	(table) => [

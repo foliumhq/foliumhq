@@ -124,8 +124,23 @@ export const readProjects = Effect.fn("readProjects")(function* (
 					const named = copies.find(
 						({ internalPort }) => internalPort !== null,
 					);
+					const open = ports.filter(
+						({ serviceId }) => serviceId === service.id,
+					);
+					const database = open.find(({ login }) => login !== null);
 					return {
 						...service,
+						publicAccess: Option.match(closest, {
+							onNone: () => null,
+							onSome: ({ host }) =>
+								database === undefined || database.login === null
+									? null
+									: {
+											login: database.login,
+											address: `${host}:${database.publicPort}`,
+											allowedIps: database.allowedIps,
+										},
+						}),
 						internalAddress:
 							named === undefined
 								? null
@@ -153,10 +168,12 @@ export const readProjects = Effect.fn("readProjects")(function* (
 						publicPorts: Option.match(closest, {
 							onNone: () => [],
 							onSome: ({ host }) =>
-								ports
-									.filter(({ serviceId }) => serviceId === service.id)
-									.map(({ publicPort, ...port }) => ({
-										...port,
+								open
+									.filter(({ login }) => login === null)
+									.map(({ id, protocol, port, publicPort }) => ({
+										id,
+										protocol,
+										port,
 										address: `${host}:${publicPort}`,
 									})),
 						}),

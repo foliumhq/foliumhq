@@ -75,6 +75,8 @@ export const findRoutedPorts = Effect.fn("findRoutedPorts")(function* (
 			protocol: publicPorts.protocol,
 			port: publicPorts.port,
 			publicPort: publicPorts.publicPort,
+			login: publicPorts.login,
+			allowedIps: publicPorts.allowedIps,
 			deploymentId: deployments.id,
 			serverId: deployments.serverId,
 		})
@@ -99,9 +101,18 @@ export const findRoutes = Effect.fn("findRoutes")(function* () {
 	for (const { name, serverId } of yield* findRoutedDomains()) {
 		if (serverId !== null) routes.set(name, serverId);
 	}
-	for (const { protocol, publicPort, serverId } of yield* findRoutedPorts()) {
-		if (serverId !== null) routes.set(`${protocol}:${publicPort}`, serverId);
+	for (const port of yield* findRoutedPorts()) {
+		const { protocol, publicPort, serverId, login, allowedIps } = port;
+		if (serverId === null) continue;
+		if (login === null) {
+			routes.set(`${protocol}:${publicPort}`, serverId);
+			continue;
+		}
+		routes.set(`postgres:${publicPort}`, serverId);
+		if (allowedIps.length > 0) {
+			routes.set(`allowed:${publicPort}`, allowedIps.join(" "));
+		}
 	}
 	const sorted = [...routes].sort(([a], [b]) => (a < b ? -1 : 1));
-	return JSON.stringify(Object.fromEntries(sorted));
+	return Object.fromEntries(sorted);
 });

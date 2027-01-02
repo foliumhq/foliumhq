@@ -3,10 +3,11 @@ import { Auth, CurrentUser } from "@foliumhq/api/auth";
 import { PublicPortsRpc } from "@foliumhq/api/public-port";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
-import { eq, sql } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { RpcTest } from "effect/rpc";
 import { createWorkspace } from "../auth/create-workspace";
+import { changeAccess, openAccess } from "../databases/public-access";
 import { members, users } from "../db/auth-tables";
 import { Database } from "../db/database";
 import { deployments, servers } from "../db/deploy-tables";
@@ -138,7 +139,7 @@ test(
 			expect(yield* findPorts("old")).toEqual([]);
 			expect(yield* findPorts("new")).toEqual([29_999]);
 
-			expect(yield* live.read(findRoutes())).toBe('{"tcp:29999":"new"}');
+			expect(yield* live.read(findRoutes())).toEqual({ "tcp:29999": "new" });
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );
@@ -216,6 +217,62 @@ test(
 			expect(yield* findHost).toBe("203.0.113.7");
 			yield* live.mutation(measure("outdated"));
 			expect(yield* findHost).toBe("198.51.100.9");
+		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
+	20_000,
+);
+
+test(
+	"a public database never opens as a plain port, and its port forgets the login",
+	() =>
+		Effect.gen(function* () {
+			const live = yield* Live;
+			const { open, organizationId } = yield* signIn("zoe");
+			yield* live.mutation(
+				deployTo({ serviceId: "zoe", organizationId }, "db"),
+			);
+			const asZoe = Effect.provideService(CurrentUser, {
+				id: "zoe",
+				isAgent: false,
+			});
+			yield* live.mutation(
+				Effect.gen(function* () {
+					const db = yield* Writer;
+					yield* db.delete(publicPorts).where(isNull(publicPorts.userId));
+					yield* db
+						.update(services)
+						.set({ port: 5432 })
+						.where(eq(services.id, "zoe"));
+				}),
+			);
+			const { publicPort } = yield* live.mutation(
+				openAccess("zoe", { login: "folium_1", password: "secret" }).pipe(
+					asZoe,
+				),
+			);
+			const allow = { allowedIps: ["203.0.113.7", "198.51.100.0/24"] };
+			yield* live.mutation(changeAccess("zoe", allow).pipe(asZoe));
+			const findOwn = live
+				.read(findRoutes())
+				.pipe(
+					Effect.map((routes) =>
+						Object.fromEntries(
+							Object.entries(routes).filter(([name]) =>
+								name.endsWith(`:${publicPort}`),
+							),
+						),
+					),
+				);
+			expect(yield* findOwn).toEqual({
+				[`postgres:${publicPort}`]: "db",
+				[`allowed:${publicPort}`]: "203.0.113.7 198.51.100.0/24",
+			});
+
+			yield* live.mutation(
+				changeAccess("zoe", { serviceId: null }).pipe(asZoe),
+			);
+			expect(yield* findOwn).toEqual({});
+			yield* open;
+			expect(yield* findOwn).toEqual({ [`tcp:${publicPort}`]: "db" });
 		}).pipe(Effect.provide(Server), Effect.scoped, Effect.runPromise),
 	20_000,
 );

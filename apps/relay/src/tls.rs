@@ -50,6 +50,15 @@ pub fn accept_visitors(certificates: Arc<dyn ResolvesServerCert>) -> Result<TlsA
     Ok(Arc::new(config).into())
 }
 
+pub fn accept_databases(certificate: Arc<dyn ResolvesServerCert>) -> Result<TlsAcceptor> {
+    let mut config = ServerConfig::builder_with_provider(Arc::new(default_provider()))
+        .with_safe_default_protocol_versions()?
+        .with_no_client_auth()
+        .with_cert_resolver(certificate);
+    config.alpn_protocols = vec![b"postgresql".into()];
+    Ok(Arc::new(config).into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::get_identity;

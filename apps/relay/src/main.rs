@@ -6,6 +6,7 @@ mod memory;
 mod patient;
 mod plain_http;
 mod ports;
+mod postgres;
 mod requests;
 mod routes;
 mod secret;
