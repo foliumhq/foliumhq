@@ -1,7 +1,8 @@
 import * as Action from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Effect, Schema, Stream } from "effect";
+import { deployments } from "../db/deploy-tables";
 import { services, variableScans } from "../db/project-tables";
 import { GitHub } from "../repos/github";
 import { chooseSuggestions } from "./choose-suggestions";
@@ -50,11 +51,13 @@ export const ScanVariablesLive = scanVariables.toLayer({
 	) {
 		if (found === null) return;
 		const db = yield* Writer;
-		const [service] = yield* db
+		const [latest] = yield* db
 			.select()
-			.from(services)
-			.where(eq(services.id, serviceId));
-		if (service === undefined) return;
+			.from(deployments)
+			.where(eq(deployments.serviceId, serviceId))
+			.orderBy(desc(deployments.createdAt))
+			.limit(1);
+		if (latest?.commit?.sha !== sha) return;
 		yield* db
 			.insert(variableScans)
 			.values({ serviceId, sha, found })
