@@ -7,6 +7,7 @@ folium login                       # --url if you host your own Folium
 folium deploy                      # the GitHub repo you're in
 folium add postgres
 folium connect api postgres        # gives api a DATABASE_URL
+folium query postgres "select 1"   # or leave the query out to type them
 folium env set api LOG_LEVEL=debug
 folium logs api
 ```

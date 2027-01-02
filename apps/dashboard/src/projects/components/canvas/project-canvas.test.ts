@@ -1,5 +1,6 @@
 import { test } from "bun:test";
 import { Effect, Layer } from "effect";
+import { AtomRegistry } from "effect/reactivity";
 import { TestClock } from "effect/testing";
 import { Router } from "effect/ui";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
@@ -10,6 +11,7 @@ import { ProjectCanvas } from "./project-canvas";
 
 const TestLayer = Folium.layerDemo.pipe(
 	Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/p/website" })),
+	Layer.provideMerge(AtomRegistry.layer),
 	Layer.provideMerge(TestHost.layer()),
 	Layer.provideMerge(TestClock.layer()),
 );

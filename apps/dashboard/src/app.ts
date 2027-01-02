@@ -1,5 +1,6 @@
 import interUrl from "@foliumhq/ui/assets/inter-latin.woff2?url";
 import { Schema } from "effect";
+import { AtomRegistry } from "effect/reactivity";
 import { Component, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { Folium, isLive } from "#api/services/folium";
@@ -10,6 +11,7 @@ import { InvitePage } from "#pages/invite-page";
 import { NotFoundPage } from "#pages/not-found-page";
 import { NewProjectPage } from "#pages/o/new-project-page";
 import { OrganizationPage } from "#pages/o/organization-page";
+import { DatabasePage } from "#pages/p/database-page";
 import { ProjectPage } from "#pages/p/project-page";
 import { PricingPage } from "#pages/pricing-page";
 import { SignInPage } from "#pages/sign-in-page";
@@ -70,8 +72,15 @@ const AppNoDeps = Html.component({
 				NewProjectPage(h, { key: params.id, props: { id: params.id } }),
 			Project: ({ params }) =>
 				ProjectPage(h, { key: params.id, props: { id: params.id } }),
+			Database: ({ params: { id, serviceId } }) =>
+				DatabasePage(h, {
+					key: serviceId,
+					props: { projectId: id, serviceId },
+				}),
 			NotFound: () => NotFoundPage(h, { key: "not-found" }),
 		}),
 });
 
-export const App = AppNoDeps.pipe(Component.provide(Folium.layer));
+export const App = AppNoDeps.pipe(
+	Component.provide([Folium.layer, AtomRegistry.layer]),
+);

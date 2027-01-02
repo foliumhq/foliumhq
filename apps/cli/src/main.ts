@@ -6,6 +6,7 @@ import { Command } from "effect/cli";
 import packageJson from "../package.json" with { type: "json" };
 import { agent } from "./agent/agent";
 import { api } from "./api/api";
+import { query } from "./databases/query";
 import { add } from "./deployments/add";
 import { cancel } from "./deployments/cancel";
 import { deploy } from "./deployments/deploy";
@@ -56,6 +57,7 @@ const folium = Command.make("folium").pipe(
 			commands: [
 				projects,
 				connect,
+				query,
 				env,
 				settings,
 				domains,

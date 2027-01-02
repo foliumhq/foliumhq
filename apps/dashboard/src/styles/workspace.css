@@ -1854,6 +1854,262 @@ button.dialog-row:disabled {
 	width: 14px;
 }
 
+.connect {
+	display: grid;
+	grid-template-columns: 150px minmax(0, 1fr);
+	align-items: center;
+	max-width: 1080px;
+	padding: 6px 22px;
+}
+.connect :is(dt, dd) {
+	display: flex;
+	align-items: center;
+	min-height: 46px;
+}
+.connect dt {
+	color: var(--muted-foreground);
+	font-weight: 450;
+}
+.copy-line {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	max-width: 100%;
+	height: 32px;
+	color: var(--muted-foreground);
+	cursor: pointer;
+}
+.workspace .copy-line code,
+.connect-popup code {
+	overflow: hidden;
+	color: var(--foreground);
+	font: 13px var(--font-mono);
+	letter-spacing: 0;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.copy-line svg {
+	width: 14px;
+	transition: color 0.2s;
+}
+.copy-line:hover svg {
+	color: var(--foreground);
+}
+.connect-popup {
+	border: 1px solid var(--input);
+	border-radius: 12px;
+	color: var(--card-foreground);
+	background: var(--card);
+	box-shadow: 0 18px 44px #0009;
+	font-size: 13px;
+	max-width: calc(100vw - 24px);
+	animation: reveal 0.2s var(--ease-spring);
+}
+.connect-popup .connect {
+	grid-template-columns: 130px auto;
+	padding: 4px 18px;
+}
+
+.console {
+	display: grid;
+	grid-template: minmax(0, 1fr) / 42% minmax(0, 1fr);
+	height: 100%;
+}
+.console-editor {
+	position: relative;
+	min-height: 0;
+	border-right: 1px solid var(--rule);
+}
+.console-text {
+	height: 100%;
+}
+.console-run {
+	position: absolute;
+	right: 16px;
+	bottom: 14px;
+}
+.console-editor button:disabled {
+	opacity: 0.5;
+}
+.results {
+	min-width: 0;
+	overflow: auto;
+	transition: opacity 0.2s 0.15s;
+}
+.results:focus-visible {
+	outline-offset: -2px;
+}
+.results[aria-busy="true"] {
+	opacity: 0.5;
+}
+.result-table {
+	min-width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	font: 13px var(--font-mono);
+	letter-spacing: 0;
+}
+.result-table :is(th, td) {
+	max-width: 480px;
+	height: 36px;
+	padding: 0 20px;
+	overflow: hidden;
+	border-bottom: 1px solid var(--rule);
+	font-weight: 400;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.result-table th {
+	position: sticky;
+	top: 0;
+	color: var(--muted-foreground);
+	background: var(--panel);
+}
+.result-table tbody tr:hover {
+	background: #ffffff08;
+}
+.result-null {
+	color: #7b7b78;
+}
+.result-text {
+	margin: 0;
+	padding: 11px 20px;
+	font: 13px / 1.7 var(--font-mono);
+	letter-spacing: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.result-note {
+	padding: 10px 20px;
+	color: var(--muted-foreground);
+}
+
+.extensions {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+.extensions > input {
+	flex-shrink: 0;
+	height: 44px;
+	padding: 0 22px;
+	border-bottom: 1px solid var(--rule);
+	outline: 0;
+}
+.extensions > input::placeholder {
+	color: #7b7b78;
+}
+.extensions > .form-error {
+	padding: 10px 22px;
+}
+.extensions ul {
+	flex: 1;
+	min-height: 0;
+	padding: 4px 22px;
+	overflow: auto;
+}
+.extensions li {
+	display: grid;
+	grid-template-columns: 190px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 14px;
+	min-height: 48px;
+}
+.extensions li + li {
+	border-top: 1px solid var(--rule);
+}
+.workspace .extensions code {
+	color: var(--foreground);
+	font-size: 13px;
+}
+.extensions li span {
+	overflow: hidden;
+	color: var(--muted-foreground);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.workspace.database-page {
+	grid-template: auto minmax(0, 1fr) / 236px minmax(0, 1fr);
+	background: var(--panel);
+	font-size: 13px;
+}
+.database-page .workspace-bar {
+	grid-column: 1 / -1;
+}
+.database-page .workspace-bar h1 {
+	font-weight: 540;
+}
+.database-page .project-name > svg {
+	width: 15px;
+	color: var(--muted-foreground);
+}
+.database-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px;
+	overflow: auto;
+	border-right: 1px solid var(--rule);
+}
+.database-nav h2 {
+	margin: 14px 12px 6px;
+	color: var(--muted-foreground);
+	font-size: 12px;
+	font-weight: 450;
+}
+.database-nav button {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 10px;
+	height: 34px;
+	padding: 0 12px;
+	border-radius: 7px;
+	color: var(--secondary-foreground);
+	font-weight: 480;
+	cursor: pointer;
+}
+.database-nav button:is(:hover, [aria-current]) {
+	color: var(--foreground);
+	background: var(--accent);
+}
+.database-nav button:focus-visible {
+	outline-offset: -2px;
+}
+.database-nav svg {
+	flex-shrink: 0;
+	width: 15px;
+	color: var(--muted-foreground);
+}
+.database-nav span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.database-section {
+	min-width: 0;
+	min-height: 0;
+}
+.database-page:not(:has(.database-nav)) .database-section {
+	grid-column: 1 / -1;
+}
+.database-query {
+	height: 100%;
+}
+.database-query .console {
+	grid-template: minmax(140px, 32%) minmax(0, 1fr) / minmax(0, 1fr);
+}
+.database-query .console-editor {
+	border-right: 0;
+	border-bottom: 1px solid var(--rule);
+}
+.database-section .drawer-split {
+	grid-template-columns: 260px minmax(0, 1fr);
+}
+
 .workspace:is([data-stage="lifted"], [data-stage="closing"])
 	:is(.expand, .drawer) {
 	opacity: 0;
@@ -2007,6 +2263,61 @@ button.dialog-row:disabled {
 	.drawer-pane,
 	.drawer-split .drawer-pane {
 		padding: 12px 15px;
+	}
+	.connect,
+	.connect-popup .connect {
+		grid-template-columns: minmax(0, 1fr);
+		padding-inline: 15px;
+	}
+	.connect-popup .connect {
+		grid-template-columns: auto;
+	}
+	.connect dt {
+		align-items: flex-end;
+		min-height: 32px;
+	}
+	.connect dd {
+		min-height: 38px;
+	}
+	.console {
+		grid-template: 45% minmax(0, 1fr) / minmax(0, 1fr);
+	}
+	.console-editor {
+		border-right: 0;
+		border-bottom: 1px solid var(--rule);
+	}
+	.extensions li {
+		grid-template-columns: minmax(0, 1fr) auto;
+		padding-block: 8px;
+	}
+	.extensions li span {
+		grid-row: 2;
+		white-space: normal;
+	}
+	.extensions li button {
+		grid-row: 1 / 3;
+		grid-column: 2;
+	}
+	.extensions > input,
+	.extensions ul {
+		padding-inline: 15px;
+	}
+	.workspace.database-page {
+		grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+	}
+	.database-page .workspace-bar .organization {
+		display: none;
+	}
+	.database-nav {
+		flex-direction: row;
+		border-right: 0;
+		border-bottom: 1px solid var(--rule);
+	}
+	.database-nav h2 {
+		display: none;
+	}
+	.database-section .drawer-split {
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.drawer-actions a span {
 		display: none;

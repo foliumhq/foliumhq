@@ -1,4 +1,5 @@
 import type { Unauthorized } from "@foliumhq/api/auth";
+import type { QueryFailed } from "@foliumhq/api/database";
 import type { DomainTaken } from "@foliumhq/api/domain";
 import type { NotFound } from "@foliumhq/api/not-found";
 import type { ReposUnavailable } from "@foliumhq/api/repo";
@@ -15,6 +16,7 @@ type FoliumError =
 	| Unauthorized
 	| DomainTaken
 	| NotFound
+	| QueryFailed
 	| ReposUnavailable
 	| Unavailable
 	| Config.ConfigError
@@ -49,6 +51,12 @@ export const toFailure = (error: FoliumError) => {
 		case "ReposUnavailable":
 			return new CliFailure({
 				code: "unavailable",
+				message: error.message,
+				next: [],
+			});
+		case "QueryFailed":
+			return new CliFailure({
+				code: "query_failed",
 				message: error.message,
 				next: [],
 			});
