@@ -137,24 +137,9 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			return [workload];
 		},
 	);
-	const ownDomains = addresses.filter(
-		(domain) =>
-			domain.serverId === serverId &&
-			domain.status !== "waiting-dns" &&
-			workloads.some(
-				({ serviceId, isLive }) => isLive && serviceId === domain.serviceId,
-			),
-	);
-	const isLeavingPorts = addresses.some(
-		({ directServerId }) => directServerId === serverId,
-	);
 	return {
 		serverId,
 		workloads,
-		opensPorts:
-			Option.isNone(relay) ||
-			isLeavingPorts ||
-			ownDomains.some(({ isDirect }) => isDirect),
 		relay: yield* findRelay(serverId, serviceIds),
 		tunnelToken: null,
 		mesh: yield* findMesh(serverId),

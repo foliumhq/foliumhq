@@ -100,8 +100,9 @@ puts the app on the internet, so only open one when the user asks. Databases
 can't have one.
 
 Apps from a repo may also get a free address. `folium domains remove` takes it
-off for good: the app stays without it on later deploys, and nobody can use that
-address again.
+off, and the app stays without it on later deploys. For 30 days, only the same
+organization can add it back with `folium domains add`. After that, anyone can
+get it.
 
 ## Delete and restore
 
