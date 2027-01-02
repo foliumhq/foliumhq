@@ -1,21 +1,19 @@
 import { formatServers, type Plan, plans } from "@foliumhq/api/plan";
 import type { Server } from "@foliumhq/api/server";
 import { CloudProvider } from "@foliumhq/api/server";
-import { Button } from "@foliumhq/ui/components/button";
 import { Icon } from "@foliumhq/ui/components/icon";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Check, ChevronRight, Copy } from "lucide";
-import { CopyText } from "#components/copy-text";
+import { ChevronRight } from "lucide";
 import { OpenUrl } from "#components/open-url";
 import { PlanPicker } from "#plans/components/plan-picker";
 import { getRoomierPlans } from "#plans/get-roomier-plans";
 import { WatchPlan } from "#plans/queries/watch-plan";
-import { CreateInstallCommand } from "../commands/create-install-command";
 import { CreateServer } from "../commands/create-server";
 import { ListServerOffers } from "../queries/list-server-offers";
+import { InstallCommand } from "./install-command";
 
 export const providerNames: Record<Server["provider"], string> = {
 	vultr: "Vultr",
@@ -34,33 +32,15 @@ const getNextStep = (plan: Plan) => {
 };
 
 const ServerPickerMessage = UiSchema.TaggedEnum({
-	ClickedRetry: {},
 	ClickedOffer: { provider: CloudProvider },
 	SucceededCreateServer: { authorizeUrl: Schema.NullOr(Schema.String) },
-	SucceededCreateInstallCommand: { command: Schema.String },
-	ClickedCopy: {},
-	CompletedCopy: { isCopied: Schema.Boolean },
 	FailedRequest: { reason: Schema.String },
 });
-
-const createInstallCommand = (organizationId: string) =>
-	CreateInstallCommand.make({ organizationId }).pipe(
-		Command.match({
-			onSuccess: ({ command }) =>
-				ServerPickerMessage.SucceededCreateInstallCommand({ command }),
-			onFailure: () =>
-				ServerPickerMessage.FailedRequest({ reason: "Couldn’t reach Folium" }),
-		}),
-	);
 
 const ServerPickerNoDeps = Html.component({
 	name: "ServerPicker",
 	props: Schema.Struct({ organizationId: Schema.String }),
-	model: Schema.Struct({
-		command: Schema.NullOr(Schema.String),
-		isCopied: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
-	}),
+	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: ServerPickerMessage,
 	queries: {
 		offers: { query: ListServerOffers, args: () => ({}) },
@@ -70,15 +50,8 @@ const ServerPickerNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: ($) =>
-		$.set({ command: null, isCopied: false, error: null }).run(
-			createInstallCommand($.props.organizationId),
-		),
+	init: () => ({ error: null }),
 	update: {
-		ClickedRetry: ($) =>
-			$.evolve({ error: null }).run(
-				createInstallCommand($.props.organizationId),
-			),
 		ClickedOffer: ($, { provider }) =>
 			$.evolve({ error: null }).run(
 				CreateServer.make({
@@ -104,21 +77,9 @@ const ServerPickerNoDeps = Html.component({
 							Command.asNoop,
 						),
 					),
-		SucceededCreateInstallCommand: ($, { command }) => $.evolve({ command }),
-		ClickedCopy: ($) =>
-			$.model.command === null
-				? $.model
-				: $.run(
-						CopyText.make({ text: $.model.command }).pipe(
-							Command.map((isCopied) =>
-								ServerPickerMessage.CompletedCopy({ isCopied }),
-							),
-						),
-					),
-		CompletedCopy: ($, { isCopied }) => $.evolve({ isCopied }),
 		FailedRequest: ($, { reason }) => $.evolve({ error: reason }),
 	},
-	view: (h, { command, isCopied, error }) => {
+	view: (h, { error }) => {
 		const { organizationId } = h.props;
 		const plan = AsyncResult.isSuccess(h.queries.plan)
 			? h.queries.plan.value
@@ -150,23 +111,7 @@ const ServerPickerNoDeps = Html.component({
 					? "Run this to update a server you already added"
 					: "Run this on any Linux machine",
 			),
-			h.div.class("dialog-command").children(
-				h.code(command),
-				command === null && error !== null
-					? Button(h, {
-							variant: "ghost",
-							size: "sm",
-							onPress: ServerPickerMessage.ClickedRetry(),
-						}).children("Try again")
-					: Button(h, {
-							variant: "ghost",
-							size: "icon",
-							disabled: command === null,
-							onPress: ServerPickerMessage.ClickedCopy(),
-						})
-							.attr("aria-label", isCopied ? "Copied" : "Copy the command")
-							.children(Icon(h, { icon: isCopied ? Check : Copy })),
-			),
+			InstallCommand(h, { key: "command", props: { organizationId } }),
 			offers.length > 0 && h.h3.key("create").children("Or create one"),
 			h.div
 				.class("dialog-list")
@@ -202,6 +147,5 @@ export const ServerPicker = ServerPickerNoDeps.pipe(
 		ListServerOffers.layer,
 		WatchPlan.layer,
 		CreateServer.layer,
-		CreateInstallCommand.layer,
 	]),
 );

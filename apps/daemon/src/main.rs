@@ -1,25 +1,33 @@
 mod app_logs;
+mod check;
 mod connection;
 mod containers;
+mod discovery;
 mod folium;
 mod link;
 mod mesh;
+mod peers;
 mod protocol;
 mod proxy;
 mod register;
 
-use std::{env, error::Error, sync::Arc, time::Duration};
+use std::{env, error::Error, process::ExitCode, sync::Arc, time::Duration};
 
 use tokio::sync::{Mutex, watch};
 
 type Result<T, E = Box<dyn Error + Send + Sync>> = std::result::Result<T, E>;
 
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<()> {
+async fn main() -> Result<ExitCode> {
     let url = env::var("FOLIUM_URL")?;
     let state_dir = env::var("FOLIUM_STATE").unwrap_or("/var/lib/folium".into());
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
+    let mut arguments = env::args().skip(1);
+    if arguments.next().is_some_and(|command| command == "check") {
+        let servers: Vec<String> = arguments.collect();
+        return Ok(check::run(&url, &state_dir, &servers));
+    }
     let credential = register::load_credential(&url, &state_dir)?;
     let folium = folium::Folium {
         url,
@@ -31,10 +39,19 @@ async fn main() -> Result<()> {
     let desired = watch::Sender::new(saved.desired);
     tokio::spawn(mesh::keep_applied(saved.key, desired.subscribe()));
     tokio::spawn(mesh::keep_saved(state_dir, desired.subscribe()));
+    let discovered = watch::Sender::new(None);
+    let links = watch::Sender::new(None);
+    let mesh_reports = [discovered.subscribe(), links.subscribe()];
+    tokio::spawn(discovery::keep_discovered(
+        public_key,
+        desired.subscribe(),
+        discovered,
+    ));
+    tokio::spawn(peers::keep_connected(desired.subscribe(), links));
 
     let proxy = Arc::new(Mutex::new(proxy::Proxy::default()));
     loop {
-        if let Err(error) = connection::run(&folium, &public_key, &desired, &proxy).await {
+        if let Err(error) = connection::run(&folium, &mesh_reports, &desired, &proxy).await {
             eprintln!("Disconnected from Folium: {error}");
         }
         tokio::time::sleep(Duration::from_secs(2)).await;

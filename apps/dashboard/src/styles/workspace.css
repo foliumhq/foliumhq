@@ -1384,6 +1384,14 @@ button.dialog-row:disabled {
 	width: 15px;
 	color: var(--muted-foreground);
 }
+.dialog-row > span:not(.row-end),
+.row-end > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.row-end > span {
+	max-width: 24ch;
+}
 .row-end > button:last-child:has(svg) {
 	margin-right: -8px;
 }
@@ -1396,6 +1404,9 @@ button.dialog-row:disabled {
 .dialog-rename {
 	flex-shrink: 0;
 	max-width: 60%;
+}
+.dialog-row:has(.row-end > span) .dialog-rename {
+	max-width: 28%;
 }
 .dialog-rename + small {
 	overflow: hidden;
@@ -1490,6 +1501,98 @@ button.dialog-row:disabled {
 	padding-left: 4px;
 	color: var(--secondary-foreground);
 	font-size: 13px;
+}
+.dialog-status:not(:last-child) {
+	margin-bottom: 16px;
+}
+.dialog-status > a {
+	margin-left: auto;
+}
+.connection-fix,
+.connection-fix :is(ol, li) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.connection-fix {
+	gap: 20px;
+}
+.connection-pair {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	height: 58px;
+	padding: 0 22px;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--panel);
+	font-weight: 500;
+}
+.connection-pair span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.connection-pair > svg {
+	color: var(--muted-foreground);
+}
+.connection-pair i {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 8px;
+	min-width: 56px;
+	margin-inline: 7px;
+	color: var(--destructive);
+}
+.connection-pair i::before,
+.connection-pair i::after {
+	content: "";
+	flex: 1;
+	border-top: 1px dashed var(--wire);
+}
+.connection-pair[data-connected="true"] i {
+	color: var(--success);
+}
+.connection-pair[data-connected="true"] i::before,
+.connection-pair[data-connected="true"] i::after {
+	border-top-style: solid;
+}
+.connection-fix ol {
+	gap: 14px;
+	counter-reset: step;
+}
+.connection-fix li {
+	position: relative;
+	gap: 10px;
+	padding-left: 33px;
+	line-height: 21px;
+	counter-increment: step;
+}
+.connection-fix li::before {
+	content: counter(step);
+	position: absolute;
+	left: 0;
+	width: 21px;
+	border-radius: 50%;
+	background: var(--secondary);
+	color: var(--secondary-foreground);
+	font-size: 12px;
+	text-align: center;
+}
+.connection-fix p {
+	overflow-wrap: anywhere;
+}
+.connection-fix b {
+	font-weight: 560;
+}
+.connection-fix li p code {
+	padding: 2px 6px;
+	border-radius: 5px;
+	background: var(--secondary);
+	color: inherit;
+}
+.connection-fix .dialog-status {
+	margin: 0;
 }
 .drawer-split {
 	display: grid;
@@ -1782,6 +1885,29 @@ button.dialog-row:disabled {
 	}
 }
 @media (max-width: 700px) {
+	.dialog-row:has(.dialog-rename):has(.row-end > span) {
+		flex-wrap: wrap;
+		height: auto;
+		padding-block: 10px;
+		row-gap: 4px;
+	}
+	.dialog-row:has(.row-end > span) small {
+		flex: 1 1 0;
+	}
+	.dialog-rename {
+		max-width: 48%;
+	}
+	.dialog-row:has(.row-end > span) .dialog-rename {
+		max-width: 60%;
+	}
+	.dialog-rename ~ .row-end:has(> span) {
+		width: 100%;
+		padding-left: 27px;
+	}
+	.row-end > span {
+		flex: 1;
+		max-width: none;
+	}
 	.organization:not(:only-child) span,
 	.phases :is(small, time) {
 		display: none;

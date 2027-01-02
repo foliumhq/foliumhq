@@ -33,7 +33,7 @@ Hosted Folium at [app.foliumhq.com](https://app.foliumhq.com) is open to everyon
 
 - Private Docker registries
 - Multi-replica services (running one service on multiple servers at once)
-- Private networking between two servers both behind strict routers
+- Servers behind a [router that uses a new port for every destination](/connection-problems), like a cloud NAT gateway
 - Moving or backing up databases (use your own backups like `pg_dump`)
 - Provisioning cloud servers directly from Folium
 - Custom domains or persistent storage on standalone Docker image services

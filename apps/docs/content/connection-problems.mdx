@@ -1,0 +1,46 @@
+---
+title: Connection problems
+description: What to do when a server can't be added, or when two servers can't connect.
+---
+
+Your servers talk straight to each other, so each one needs a way to be reached. Most networks work without any setup.
+
+In the dashboard, open **Servers** and click **Fix** next to the server. It shows the steps for its cloud, and tells you when it worked. From the CLI or the install command, find the message you got below.
+
+## "It needs a public IP"
+
+The server can reach the internet, but your other servers have no way to reach it. This usually means it's in a private cloud network, behind a **NAT gateway**. Nothing was installed.
+
+Give the server its own public IP, then run the install command again. You can keep every incoming port closed.
+
+- **AWS**: the server must be in a **public subnet**, one that routes to an internet gateway. Adding an Elastic IP in a private subnet isn't enough, and AWS can't move a server to another subnet, so create it again in a public one and run the install command there. The default network already works.
+- **Google Cloud**: edit the VM and set its **External IPv4 address** to **Ephemeral**, or to an address you reserved.
+- **Azure**: add a public IP, and use a subnet **without** a NAT gateway. Otherwise the gateway keeps handling its traffic.
+- **At home or in an office**: ask your internet provider for a public IP. Some share one between many customers. If your router runs pfSense or OPNsense, turn on **static port** for the server's outgoing UDP instead.
+
+## "Open UDP port 51840"
+
+One of the two servers is on a network like the one above, so it has to start the connection. The other server needs to let it in.
+
+Open the port on **the server named in the message**. Opening it on the other one changes nothing.
+
+- **AWS**: in the server's security group, add an inbound rule for **Custom UDP**, port `51840`, from `0.0.0.0/0`.
+- **Google Cloud**: add a VPC firewall rule that allows incoming UDP `51840` from `0.0.0.0/0`.
+- **Azure**: in the server's network security group, add an inbound rule for UDP `51840`.
+- **At home or in an office**: forward UDP port `51840` from your router to the server.
+
+If the server runs its own firewall, such as `ufw`, allow the port there too. Only your own servers can connect through it: WireGuard ignores everyone else.
+
+If the message says to give one of them a public IP first, both servers are on networks like this. Pick one, and do both steps on it.
+
+## "Allow outgoing UDP"
+
+The network's firewall stops the server from sending UDP, which Folium uses to connect your servers. Cloud networks allow it unless someone turned it off, so this is mostly a company or office firewall. Allow outgoing UDP to any address and port. If the server was refused, run the install command again.
+
+## Check that it worked
+
+Two servers connect by themselves, usually within two minutes. To check right away:
+
+```bash
+folium servers connect tokyo-1 home
+```

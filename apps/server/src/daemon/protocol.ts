@@ -6,6 +6,35 @@ const Address = Schema.String.check(
 	Schema.makeFilter((address) => isIPv4(address)),
 );
 
+const Endpoint = Schema.String.check(
+	Schema.makeFilter((endpoint) => {
+		const [address = "", port = "", ...rest] = endpoint.split(":");
+		const isPort = /^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65_535;
+		return isIPv4(address) && isPort && rest.length === 0;
+	}),
+);
+
+const Answers = Schema.Record(Schema.String, Schema.NullOr(Endpoint));
+export type Answers = typeof Answers.Type;
+
+const MeshKey = Schema.String.check(
+	Schema.isPattern(/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/),
+);
+
+export const NetworkCheck = Schema.Struct({
+	token: Schema.String,
+	hostname: Schema.String,
+	vendor: Schema.optional(Schema.String),
+	previousCredentialHash: Schema.optional(Schema.String),
+	address: Schema.optional(Address),
+	answers: Answers,
+});
+export type NetworkCheck = typeof NetworkCheck.Type;
+
+export const NetworkVerdict = Schema.Struct({
+	problem: Schema.NullOr(Schema.String),
+});
+
 export const Workload = Schema.Struct({
 	deploymentId: Schema.String,
 	serviceId: Schema.String,
@@ -47,11 +76,13 @@ export type Registration = typeof Registration.Type;
 
 const Mesh = Schema.Struct({
 	address: Schema.String,
+	discovery: Schema.optional(Schema.Array(Schema.String)),
 	peers: Schema.Array(
 		Schema.Struct({
 			publicKey: Schema.String,
 			address: Schema.String,
 			endpoint: Schema.NullOr(Schema.String),
+			endpoints: Schema.optional(Schema.Array(Schema.String)),
 		}),
 	),
 	networks: Schema.Array(
@@ -108,10 +139,13 @@ export const Report = Schema.Union([
 	Schema.TaggedStruct("Address", { address: Address }),
 	Schema.TaggedStruct("ClosestRelay", { address: Address }),
 	Schema.TaggedStruct("Mesh", {
-		publicKey: Schema.String.check(
-			Schema.isPattern(/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/),
-		),
+		publicKey: MeshKey,
 		localAddress: Address,
+		answers: Schema.optional(Answers),
+	}),
+	Schema.TaggedStruct("Links", {
+		connected: Schema.Array(MeshKey),
+		failed: Schema.Array(MeshKey),
 	}),
 	Schema.TaggedStruct("PortsTaken", {}),
 	Schema.TaggedStruct("VolumeRemoved", { serviceId: Schema.String }),

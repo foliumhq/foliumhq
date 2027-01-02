@@ -30,6 +30,7 @@ Failed [CLI](/cli) commands exit with `1`. In JSON mode, stderr receives single-
 | `not_found`     | Project, service, server, domain, port, or deploy not found.               | List resources (`folium list`, `folium servers list`).                |
 | `unavailable`   | Action not allowed or unsupported (e.g. moving a database, domain in use). | Check the message and [Limits and status](/limits).                   |
 | `deploy_failed` | Import, build, health check, or URL setup failed.                          | Run `folium logs <service>`.                                          |
+| `not_connected` | Two servers can't reach each other directly.                               | See [Connection problems](/connection-problems).                      |
 | `no_server`     | No online server available.                                                | Run `folium servers list` or `folium servers add`.                    |
 | `file_exists`   | `folium env pull` target file already exists.                              | Pass `--force` or use another path.                                   |
 | `has_services`  | Server still has running services.                                         | Review impact and re-run with `--with-services`.                      |
