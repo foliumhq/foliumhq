@@ -49,7 +49,7 @@ Open the app's **Domains** tab, click **New domain**, and add the records it sho
 
 ## What goes through the relay
 
-- **Your visitors' traffic does.** HTTPS stays encrypted on the way, and your server holds the certificate.
+- **Your visitors' traffic does.** The relay handles HTTPS and passes each request to your server over an encrypted connection, so whoever runs the relay can read it.
 - **Traffic between your own servers doesn't.** They connect [straight to each other](/networking#private-network-between-servers).
 - **100 GB a month** per server on each relay, in and out together. Over it, the server's public addresses stop until the next month, so it isn't a fit for streaming video.
 
