@@ -116,7 +116,7 @@ export const Walkthrough = Html.component({
 								CardRow(h).children(
 									Icon(h, { icon: Server, class: "size-[19px]" }),
 									"Deploy API to",
-									CardRowDetail(h).children("app-1 · app-2"),
+									CardRowDetail(h).children("app-1"),
 								),
 							),
 						tabs
@@ -136,7 +136,7 @@ export const Walkthrough = Html.component({
 								CardRow(h).children(
 									Icon(h, { icon: Globe, class: "size-[19px]" }),
 									"api.example.com",
-									CardRowDetail(h).children("2 replicas"),
+									CardRowDetail(h).children("HTTPS"),
 									StatusDot(h, { status: "online" }),
 								),
 							),

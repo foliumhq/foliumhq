@@ -8,6 +8,7 @@ import { Html } from "effect/ui/html";
 import { Plus } from "lucide";
 import { CopyText } from "#components/copy-text";
 import { EditVariables } from "../commands/edit-variables";
+import { WatchSuggestions } from "../queries/watch-suggestions";
 import { WatchVariableList } from "../queries/watch-variable-list";
 import { ValueEditor } from "./value-editor";
 
@@ -17,6 +18,7 @@ const VariablesMessage = UiSchema.TaggedEnum({
 	ChangedVariables: { variables: Schema.Array(Variable) },
 	ClickedVariable: { name: Schema.String },
 	ClickedNew: {},
+	ClickedSuggestion: { name: Schema.String },
 	UpdatedDraft: { name: Schema.String, value: Schema.String },
 	SubmittedVariable: {
 		name: Schema.String,
@@ -54,6 +56,10 @@ const VariablesNoDeps = Html.component({
 				AsyncResult.isSuccess(result)
 					? VariablesMessage.ChangedVariables({ variables: result.value })
 					: undefined,
+		},
+		suggestions: {
+			query: WatchSuggestions,
+			args: ({ props }) => ({ serviceId: props.serviceId }),
 		},
 	},
 }).make({
@@ -105,6 +111,10 @@ const VariablesNoDeps = Html.component({
 			},
 			ClickedVariable: ({ name }) => select(name),
 			ClickedNew: () => select(null),
+			ClickedSuggestion: ({ name }) => ({
+				...select(null),
+				draft: { name, value: "" },
+			}),
 			UpdatedDraft: (draft) =>
 				$.evolve({ draft, isCopied: false, error: null }),
 			SubmittedVariable: ({ name, value, replaces }) =>
@@ -145,6 +155,13 @@ const VariablesNoDeps = Html.component({
 		const variables = h.queries.variables.value;
 		const saved = variables.find(({ name }) => name === selected);
 		const { name, value } = draft ?? saved ?? { name: "", value: "" };
+		const suggestions = AsyncResult.isSuccess(h.queries.suggestions)
+			? h.queries.suggestions.value
+			: [];
+		const suggested =
+			saved === undefined
+				? suggestions.find((suggestion) => suggestion.name === name)
+				: undefined;
 		const hasChanges =
 			draft !== null &&
 			(saved === undefined || name !== saved.name || value !== saved.value);
@@ -174,10 +191,36 @@ const VariablesNoDeps = Html.component({
 					h.button
 						.attrs({
 							type: "button",
-							"aria-current": saved === undefined ? "true" : undefined,
+							"aria-current":
+								saved === undefined && suggested === undefined
+									? "true"
+									: undefined,
 						})
 						.on("click", VariablesMessage.ClickedNew())
 						.children(Icon(h, { icon: Plus }), "New variable"),
+					suggestions.length > 0 &&
+						h.div
+							.class("suggestions")
+							.attrs({ role: "group", "aria-labelledby": h.id("suggestions") })
+							.children(
+								h.p.id(h.id("suggestions")).children("Found in your code"),
+								suggestions.map((suggestion) =>
+									h.button
+										.key(suggestion.name)
+										.attrs({
+											type: "button",
+											"aria-current":
+												suggestion === suggested ? "true" : undefined,
+										})
+										.on(
+											"click",
+											VariablesMessage.ClickedSuggestion({
+												name: suggestion.name,
+											}),
+										)
+										.children(h.code(suggestion.name)),
+								),
+							),
 				),
 			h.form
 				.class("drawer-pane")
@@ -206,6 +249,15 @@ const VariablesNoDeps = Html.component({
 								VariablesMessage.UpdatedDraft({ name: typed, value }),
 							),
 					),
+					suggested !== undefined &&
+						h.a
+							.class("drawer-pane-hint")
+							.attrs({
+								href: suggested.url,
+								target: "_blank",
+								rel: "noreferrer",
+							})
+							.children(suggested.place),
 					h.label.children(
 						"Value",
 						ValueEditor(h, {
@@ -260,5 +312,9 @@ const VariablesNoDeps = Html.component({
 });
 
 export const Variables = VariablesNoDeps.pipe(
-	Component.provide([WatchVariableList.layer, EditVariables.layer]),
+	Component.provide([
+		WatchVariableList.layer,
+		WatchSuggestions.layer,
+		EditVariables.layer,
+	]),
 );

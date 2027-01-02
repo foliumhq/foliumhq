@@ -15,6 +15,7 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { BuildPlan } from "../repos/app";
+import type { Mention } from "../suggestions/scan-text";
 import { organizations, users } from "./auth-tables";
 
 const id = text()
@@ -72,6 +73,14 @@ export const services = snakeCase.table(
 		index().on(table.repoId),
 	],
 );
+
+export const variableScans = snakeCase.table("variable_scans", {
+	serviceId: text()
+		.primaryKey()
+		.references(() => services.id, { onDelete: "cascade" }),
+	sha: text().notNull(),
+	found: jsonb().$type<ReadonlyArray<Mention>>().notNull(),
+});
 
 export const connections = snakeCase.table(
 	"connections",

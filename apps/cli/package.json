@@ -2,6 +2,15 @@
 	"name": "@foliumhq/cli",
 	"version": "0.3.0",
 	"description": "Deploy apps to your own servers",
+	"keywords": [
+		"deploy",
+		"deployment",
+		"docker",
+		"paas",
+		"self-hosted",
+		"vps"
+	],
+	"homepage": "https://docs.foliumhq.com/cli",
 	"license": "AGPL-3.0-only",
 	"repository": {
 		"type": "git",

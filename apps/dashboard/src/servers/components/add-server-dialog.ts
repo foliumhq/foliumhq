@@ -1,4 +1,4 @@
-import type { Server } from "@foliumhq/api/server";
+import type { RefusedServer, Server, ServerLink } from "@foliumhq/api/server";
 import { Button } from "@foliumhq/ui/components/button";
 import { Dialog } from "@foliumhq/ui/components/dialog";
 import { Icon } from "@foliumhq/ui/components/icon";
@@ -15,9 +15,13 @@ import { formatDay } from "#components/format-day";
 import { WatchPlan } from "#plans/queries/watch-plan";
 import { RestoreServer } from "../commands/restore-server";
 import { WatchDeletedServers } from "../queries/watch-deleted-servers";
+import { WatchRefusedServers } from "../queries/watch-refused-servers";
+import { WatchServerLinks } from "../queries/watch-server-links";
 import { WatchServers } from "../queries/watch-servers";
 import { serverStatuses } from "../server-statuses";
+import { ConnectionFix, ServerFix } from "./connection-fix";
 import { DeleteServerDialog, ServerDeletion } from "./delete-server-dialog";
+import { cloudNames } from "./get-fix-steps";
 import { providerNames, ServerPicker } from "./server-picker";
 
 const serverDots: Record<Server["status"], StatusDotProps["status"]> = {
@@ -37,10 +41,46 @@ const leaveServerName = (serverId: string) =>
 		Command.asNoop,
 	);
 
+const getPairFixes = (
+	server: Server,
+	servers: ReadonlyArray<Server>,
+	links: ReadonlyArray<ServerLink>,
+) =>
+	links.flatMap(({ serverIds, problem }) => {
+		const peer = servers.find(
+			({ id }) => id !== server.id && serverIds.includes(id),
+		);
+		return peer === undefined || problem?.serverId !== server.id
+			? []
+			: [
+					ServerFix.Pair({
+						server: server.name,
+						peer: peer.name,
+						cloud: problem.cloud,
+						fix: problem.fix,
+						serverIds,
+					}),
+				];
+	});
+
+const getRefusedFix = ({ id, name, cloud, fix }: RefusedServer) =>
+	ServerFix.Refused({ server: name, cloud, fix, refusedId: id });
+
+const getLatestFix = (
+	fixing: ServerFix | null,
+	refused: ReadonlyArray<RefusedServer>,
+) => {
+	if (fixing?._tag !== "Refused") return fixing;
+	const server = refused.find(({ name }) => name === fixing.server);
+	return server === undefined ? null : getRefusedFix(server);
+};
+
 const AddServerDialogMessage = UiSchema.TaggedEnum({
 	RequestedCloseDialog: {},
 	ClickedDelete: { deletion: ServerDeletion },
 	RequestedCloseDelete: {},
+	ClickedFix: { fixing: ServerFix },
+	ClickedBack: {},
 	ClickedRestore: { serverId: Schema.String },
 	UpdatedServerName: { serverId: Schema.String, name: Schema.String },
 	SubmittedServerName: { serverId: Schema.String },
@@ -63,6 +103,7 @@ const AddServerDialogNoDeps = Html.component({
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
 		deletion: Schema.NullOr(ServerDeletion),
+		fixing: Schema.NullOr(ServerFix),
 		renaming: Schema.NullOr(
 			Schema.Struct({ serverId: Schema.String, name: Schema.String }),
 		),
@@ -72,6 +113,14 @@ const AddServerDialogNoDeps = Html.component({
 	queries: {
 		servers: {
 			query: WatchServers,
+			args: ({ props }) => ({ organizationId: props.organizationId }),
+		},
+		links: {
+			query: WatchServerLinks,
+			args: ({ props }) => ({ organizationId: props.organizationId }),
+		},
+		refused: {
+			query: WatchRefusedServers,
 			args: ({ props }) => ({ organizationId: props.organizationId }),
 		},
 		deleted: {
@@ -84,11 +133,13 @@ const AddServerDialogNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ error: null, deletion: null, renaming: null }),
+	init: () => ({ error: null, deletion: null, fixing: null, renaming: null }),
 	update: {
 		RequestedCloseDialog: ($) => $.emit(AddServerDialogEvents.RequestedClose()),
 		ClickedDelete: ($, { deletion }) => $.evolve({ deletion }),
 		RequestedCloseDelete: ($) => $.evolve({ deletion: null }),
+		ClickedFix: ($, { fixing }) => $.evolve({ fixing, error: null }),
+		ClickedBack: ($) => $.evolve({ fixing: null }),
 		ClickedRestore: ($, { serverId }) =>
 			$.evolve({ error: null }).run(
 				RestoreServer.make({ serverId }).pipe(
@@ -122,7 +173,7 @@ const AddServerDialogNoDeps = Html.component({
 			$.evolve({ renaming: null }).run(leaveServerName(serverId)),
 		FailedRequest: ($, { reason }) => $.evolve({ error: reason }),
 	},
-	view: (h, { error, deletion, renaming }) => {
+	view: (h, { error, deletion, fixing, renaming }) => {
 		if (deletion !== null) {
 			return DeleteServerDialog(h, {
 				key: `delete-${deletion.id}`,
@@ -138,6 +189,32 @@ const AddServerDialogNoDeps = Html.component({
 		const deleted = AsyncResult.isSuccess(h.queries.deleted)
 			? h.queries.deleted.value
 			: [];
+		const links = AsyncResult.isSuccess(h.queries.links)
+			? h.queries.links.value
+			: [];
+		const refused = AsyncResult.isSuccess(h.queries.refused)
+			? h.queries.refused.value
+			: [];
+		const latestFix = getLatestFix(fixing, refused);
+		if (latestFix !== null) {
+			return Dialog(h, {
+				key: "add-server",
+				title:
+					latestFix._tag === "Pair"
+						? `Connect ${latestFix.server} and ${latestFix.peer}`
+						: `Add ${latestFix.server}`,
+				isOpen: true,
+				onRequestClose: AddServerDialogMessage.RequestedCloseDialog(),
+				onBack: AddServerDialogMessage.ClickedBack(),
+				children: [
+					ConnectionFix(h, {
+						organizationId: h.props.organizationId,
+						problem: latestFix,
+						links,
+					}),
+				],
+			});
+		}
 		const plan = AsyncResult.isSuccess(h.queries.plan)
 			? h.queries.plan.value
 			: null;
@@ -150,10 +227,12 @@ const AddServerDialogNoDeps = Html.component({
 			isOpen: true,
 			onRequestClose: AddServerDialogMessage.RequestedCloseDialog(),
 			children: [
-				servers.length > 0 &&
+				servers.length + refused.length > 0 &&
 					h.ul.class("dialog-list").children(
-						servers.map((server) =>
-							h.li
+						servers.map((server) => {
+							const fixes = getPairFixes(server, servers, links);
+							const [fixing] = fixes;
+							return h.li
 								.key(server.id)
 								.class("dialog-row")
 								.children(
@@ -212,8 +291,25 @@ const AddServerDialogNoDeps = Html.component({
 											.join(" · "),
 									),
 									h.span.class("row-end").children(
-										StatusDot(h, { status: serverDots[server.status] }),
-										server.error ?? serverStatuses[server.status],
+										StatusDot(h, {
+											status:
+												fixing === undefined
+													? serverDots[server.status]
+													: "failed",
+										}),
+										fixing === undefined
+											? (server.error ?? serverStatuses[server.status])
+											: h.span(
+													`Can’t reach ${fixes.length > 1 ? `${fixes.length} servers` : fixing.peer}`,
+												),
+										fixing !== undefined &&
+											Button(h, {
+												variant: "outline",
+												size: "sm",
+												onPress: AddServerDialogMessage.ClickedFix({ fixing }),
+											})
+												.attr("aria-label", `Fix ${server.name}`)
+												.children("Fix"),
 										Button(h, {
 											variant: "ghost",
 											size: "icon",
@@ -227,6 +323,29 @@ const AddServerDialogNoDeps = Html.component({
 										})
 											.attr("aria-label", `Delete ${server.name}`)
 											.children(Icon(h, { icon: Trash2 })),
+									),
+								);
+						}),
+						refused.map((server) =>
+							h.li
+								.key(server.id)
+								.class("dialog-row")
+								.children(
+									Icon(h, { icon: ServerIcon }),
+									h.span(server.name),
+									h.small(cloudNames[server.cloud]),
+									h.span.class("row-end").children(
+										StatusDot(h, { status: "failed" }),
+										"Not added",
+										Button(h, {
+											variant: "outline",
+											size: "sm",
+											onPress: AddServerDialogMessage.ClickedFix({
+												fixing: getRefusedFix(server),
+											}),
+										})
+											.attr("aria-label", `Fix ${server.name}`)
+											.children("Fix"),
 									),
 								),
 						),
@@ -292,6 +411,8 @@ const AddServerDialogNoDeps = Html.component({
 export const AddServerDialog = AddServerDialogNoDeps.pipe(
 	Component.provide([
 		WatchServers.layer,
+		WatchServerLinks.layer,
+		WatchRefusedServers.layer,
 		WatchDeletedServers.layer,
 		WatchPlan.layer,
 		RestoreServer.layer,

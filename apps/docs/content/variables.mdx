@@ -31,6 +31,12 @@ folium env push api .env.production
 	pass. Anything missing from the file is removed.
 </Callout>
 
+## Suggested variables
+
+When a service builds from a repo, Folium reads its code for the environment variables it uses. The ones you haven't set show up under **Found in your code**, or with `folium env suggestions api`. Each one links to the line where Folium found it.
+
+It looks at files like `.env.example`, at code that reads the environment in most languages, and at names built from a prefix like `"MYAPP_"`. It never sets a variable for you, and some of what it finds may be optional.
+
 ## Rules
 
 - Standard `.env` syntax (`#` comments, `export`, quotes, multi-line values, `EMPTY=`).

@@ -130,6 +130,13 @@ export const Reference = Schema.Struct({
 });
 export type Reference = typeof Reference.Type;
 
+export const Suggestion = Schema.Struct({
+	name: Schema.String,
+	place: Schema.String,
+	url: Schema.String,
+});
+export type Suggestion = typeof Suggestion.Type;
+
 export const DeletedService = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
@@ -259,6 +266,11 @@ export class ProjectsRpc extends RpcGroup.make(
 	LiveRpc.query("References", {
 		payload: { serviceId: Schema.String },
 		success: Schema.Array(Reference),
+		error: NotFound,
+	}),
+	LiveRpc.query("Suggestions", {
+		payload: { serviceId: Schema.String },
+		success: Schema.Array(Suggestion),
 		error: NotFound,
 	}),
 	Rpc.make("ConnectDatabase", {

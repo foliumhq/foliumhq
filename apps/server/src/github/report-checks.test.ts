@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { makeTestPostgres } from "@foliumhq/live/test-postgres";
 import { eq } from "drizzle-orm";
-import { ConfigProvider, Effect, Layer, Redacted } from "effect";
+import { ConfigProvider, Effect, Layer, Redacted, Stream } from "effect";
 import { createWorkspace } from "../auth/create-workspace";
 import { buildImage } from "../builds/build-image";
 import { users } from "../db/auth-tables";
@@ -37,6 +37,7 @@ const onGitHub = new Map<number, object>();
 
 const Client = Layer.succeed(GitHubClient, {
 	get: () => Effect.die("unused"),
+	download: () => Stream.empty,
 	getUserToken: () => Effect.succeedNone,
 	getRepoToken: () => Effect.succeedNone,
 	getCheckToken: () => Effect.succeedSome(Redacted.make("app")),

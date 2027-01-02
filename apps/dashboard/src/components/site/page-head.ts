@@ -12,6 +12,7 @@ export type PageHeadProps = {
 export function pageHead({ title, description, path }: PageHeadProps) {
 	const url = `${SITE_URL}${path}`;
 	const siteId = `${SITE_URL}/#site`;
+	const organizationId = `${SITE_URL}/#organization`;
 	const softwareId = `${SITE_URL}/#software`;
 
 	return [
@@ -41,7 +42,17 @@ export function pageHead({ title, description, path }: PageHeadProps) {
 					"@type": "WebSite",
 					"@id": siteId,
 					name: "Folium",
+					alternateName: "foliumhq.com",
 					url: `${SITE_URL}/`,
+					publisher: { "@id": organizationId },
+				},
+				{
+					"@type": "Organization",
+					"@id": organizationId,
+					name: "Folium",
+					url: `${SITE_URL}/`,
+					logo: `${SITE_URL}/assets/folium-logo.png`,
+					sameAs: ["https://github.com/foliumhq"],
 				},
 				{
 					"@type": "WebPage",

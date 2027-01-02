@@ -1,4 +1,7 @@
-export const makeInstallScript = (url: string) => `#!/bin/sh
+export const makeInstallScript = (
+	url: string,
+	discovery: ReadonlyArray<string>,
+) => `#!/bin/sh
 set -eu
 
 token="\${1:?Copy the whole command from Folium, including the code at the end}"
@@ -8,6 +11,16 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 if [ "$(uname -m)" != "x86_64" ]; then
 	echo "Folium only runs on x86_64 machines for now" >&2
+	exit 1
+fi
+
+program=/usr/local/bin/foliumd.new
+mkdir -p /usr/local/bin
+curl -fsSL "${url}/install/foliumd" -o "$program"
+chmod 755 "$program"
+discovery="${discovery.join(" ")}"
+if [ -n "$discovery" ] && ! FOLIUM_URL="${url}" FOLIUM_TOKEN="$token" "$program" check $discovery; then
+	rm "$program"
 	exit 1
 fi
 
@@ -21,9 +34,7 @@ if ! command -v tc >/dev/null && command -v dnf >/dev/null; then
 fi
 
 echo "Installing Folium"
-curl -fsSL "${url}/install/foliumd" -o /usr/local/bin/foliumd.new
-chmod 755 /usr/local/bin/foliumd.new
-mv /usr/local/bin/foliumd.new /usr/local/bin/foliumd
+mv "$program" /usr/local/bin/foliumd
 
 mkdir -p /etc/folium
 umask 077

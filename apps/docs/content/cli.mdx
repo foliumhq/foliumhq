@@ -114,6 +114,7 @@ folium logs api
 | ------------------------------------------ | --------------------------------------------------------- |
 | `folium connect <service> <database>`      | Connect an app to a database and redeploy.                |
 | `folium env list <service>`                | List variable names (no values). Alias: `ls`.             |
+| `folium env suggestions <service>`         | List variables the code reads that aren't set yet.        |
 | `folium env references <service>`          | List available service references.                        |
 | `folium env set <service> <NAME=value...>` | Set variables and redeploy.                               |
 | `folium env remove <service> <name...>`    | Remove variables and redeploy. Alias: `rm`.               |
@@ -130,6 +131,7 @@ folium logs api
 | `folium ports close <service> <port>`      | Close a public port (`--udp` for UDP).                    |
 | `folium servers list`                      | List servers, status, and free memory. Alias: `ls`.       |
 | `folium servers add`                       | Print a one-time server install command (24h expiry).     |
+| `folium servers connect <server> <other>`  | Connect two servers directly and check that it works.     |
 | `folium servers rename <server> <name>`    | Rename a server.                                          |
 | `folium servers delete <server>`           | Delete a server (`--with-services` if busy). Alias: `rm`. |
 | `folium servers restore [<server>]`        | Restore a server deleted within 7 days.                   |

@@ -45,10 +45,49 @@ fn load_pending(path: &Path) -> Result<String> {
     Ok(credential)
 }
 
+const AZURE_ASSET_TAG: &str = "7783-7084-3265-9085-8269-3286-77";
+
+fn read_hardware(name: &str) -> Option<String> {
+    let value = fs::read_to_string(Path::new("/sys/class/dmi/id").join(name)).ok()?;
+    Some(value.trim().into())
+}
+
+fn find_vendor() -> Option<String> {
+    if read_hardware("chassis_asset_tag").as_deref() == Some(AZURE_ASSET_TAG) {
+        return Some("Azure".into());
+    }
+    read_hardware("sys_vendor")
+}
+
+pub struct Identity {
+    pub token: String,
+    pub hostname: String,
+    pub vendor: Option<String>,
+    pub previous_credential_hash: Option<String>,
+}
+
+impl Identity {
+    pub fn load(state_dir: &str) -> Self {
+        let previous = fs::read(Path::new(state_dir).join("credential")).ok();
+        Self {
+            token: env::var("FOLIUM_TOKEN").unwrap_or_default(),
+            hostname: System::host_name().unwrap_or("server".into()),
+            vendor: find_vendor(),
+            previous_credential_hash: previous
+                .map(|credential| to_hex(digest(&SHA256, &credential).as_ref())),
+        }
+    }
+}
+
 pub fn load_credential(url: &str, state_dir: &str) -> Result<String> {
     let path = Path::new(state_dir).join("credential");
     let used_token_path = Path::new(state_dir).join("used-token");
-    let token = env::var("FOLIUM_TOKEN").unwrap_or_default();
+    let Identity {
+        token,
+        hostname,
+        vendor,
+        previous_credential_hash,
+    } = Identity::load(state_dir);
     let previous = fs::read_to_string(&path).ok();
     let is_token_used = fs::read_to_string(&used_token_path).is_ok_and(|used| used == token);
     if let Some(credential) = &previous
@@ -66,15 +105,11 @@ pub fn load_credential(url: &str, state_dir: &str) -> Result<String> {
     let registration = ProtocolRegistration {
         token: token.clone(),
         credential: pending.clone(),
-        vendor: fs::read_to_string("/sys/class/dmi/id/sys_vendor")
-            .ok()
-            .map(|vendor| vendor.trim().into()),
-        hostname: System::host_name().unwrap_or("server".into()),
+        vendor,
+        hostname,
         cpus: system.cpus().len() as i64,
         memory_megabytes: (system.total_memory() / 1024 / 1024) as i64,
-        previous_credential_hash: previous
-            .as_ref()
-            .map(|credential| to_hex(digest(&SHA256, credential.as_bytes()).as_ref())),
+        previous_credential_hash,
     };
     let registered = ureq::post(format!("{url}/api/daemon/register")).send_json(&registration);
     let credential = match (registered, previous) {

@@ -28,9 +28,14 @@ const questions = [
 			"No. You provide the servers. Folium doesn't charge by CPU core or memory.",
 	},
 	{
+		title: "Is there a traffic limit?",
+		answer:
+			"Each server gets 100 GB of public traffic a month through each relay, in and out together. Over that, its public addresses stop on that relay until the next month. Private traffic between your servers doesn't count.",
+	},
+	{
 		title: "Does self-hosting cost anything?",
 		answer:
-			"No. Self-hosted Folium is free, with no server limit. You cover the cost of running it on your infrastructure.",
+			"Folium itself is free, with no server limit. You pay for the machine it runs on, and for a Boat account if you build from GitHub.",
 	},
 ];
 

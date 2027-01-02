@@ -16,6 +16,14 @@ export const RelayConfig = Config.option(
 	),
 );
 
+export const DiscoveryConfig = Config.Array(
+	Schema.Trim,
+	"DISCOVERY_ADDRESSES",
+).pipe(
+	Config.withDefault(["stun.cloudflare.com:3478", "stun.l.google.com:19302"]),
+	Config.map((addresses) => addresses.filter((address) => address !== "")),
+);
+
 export const ServerConfig = Config.all({
 	publicUrl: Config.URL("PUBLIC_URL"),
 	apiUrl: Config.URL("API_URL").pipe(

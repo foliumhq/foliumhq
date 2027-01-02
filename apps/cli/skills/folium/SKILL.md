@@ -72,6 +72,10 @@ user pays or confirms: give them the link, and never confirm it for them.
 
 ## Variables
 
+`folium env suggestions` lists the variables a service's code reads that aren't
+set yet, and where. It's a guess from the code: some are optional. Check the
+place before you ask the user for a value.
+
 `folium env list` shows names only. `folium env pull` writes the values to a
 file: don't print them. Changing a variable redeploys the commit that is live,
 and every service that uses the value. Only `folium redeploy` and

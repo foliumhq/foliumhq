@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { ConfigProvider, Effect, Layer, Redacted, Schema } from "effect";
+import {
+	ConfigProvider,
+	Effect,
+	Layer,
+	Redacted,
+	Schema,
+	Stream,
+} from "effect";
 import { GitHubClient } from "../github/github-client";
 import { GitHub } from "./github";
 
@@ -29,6 +36,7 @@ const Client = Layer.succeed(GitHubClient, {
 				? { sha: "abc", commit: { message: "Secret plans" } }
 				: privateRepo,
 		),
+	download: () => Stream.empty,
 	getUserToken: () => Effect.succeedNone,
 	getRepoToken: () => Effect.succeedSome(Redacted.make("app")),
 	getCheckToken: () => Effect.succeedNone,
