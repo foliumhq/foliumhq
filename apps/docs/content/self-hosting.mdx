@@ -125,6 +125,15 @@ docker stop --time 600 folium-relay-old && docker rm folium-relay-old
 
 Public TCP and UDP connections still open after 10 minutes are cut.
 
+### Update from relay 1.x
+
+Relay 2 only works with servers that run the new version, so relayed sites and ports go down until both are updated. Keep this order:
+
+1. Update Folium.
+2. Does Folium's own domain go through the relay? Run the install command on the server that runs it. Folium goes down until the next step.
+3. Update the relay.
+4. Run the install command on every other server.
+
 ### Free addresses from before relays
 
 Free addresses used to go through Cloudflare Tunnel. If you have some from then, move them after you update Folium:
