@@ -51,7 +51,7 @@ export const connectServers = Command.make(
 		if (Option.isNone(connected)) {
 			const link = (yield* readNow(links)).find(isPair);
 			const problem =
-				link?.problem ??
+				link?.problem?.message ??
 				`${names} can’t connect. Check that both are online and up to date`;
 			return yield* new CliFailure({
 				code: "not_connected",

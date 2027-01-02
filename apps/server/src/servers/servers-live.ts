@@ -23,7 +23,7 @@ import { hasServerRoom } from "../billing/has-server-room";
 import { ServerConfig } from "../config";
 import { hashToken } from "../daemon/hash-token";
 import { members } from "../db/auth-tables";
-import { installTokens, servers } from "../db/deploy-tables";
+import { installTokens, networkChecks, servers } from "../db/deploy-tables";
 import { projects, services } from "../db/project-tables";
 import { checkPerson } from "../deletion/check-person";
 import { deleteServer } from "../deletion/delete-server";
@@ -70,14 +70,25 @@ export const ServersLive = LiveHandlers.toLayer(ServersRpc)({
 		new Unavailable({ message: "Creating a server isn’t ready yet" }),
 	CreateInstallCommand: Effect.fn("CreateInstallCommand")(function* ({
 		organizationId,
+		refusedId = "",
 	}) {
 		const db = yield* Writer;
 		yield* checkMember(organizationId);
+		const [refused] = yield* db
+			.select()
+			.from(networkChecks)
+			.where(
+				and(
+					eq(networkChecks.id, refusedId),
+					eq(networkChecks.organizationId, organizationId),
+				),
+			);
 		const { apiUrl } = yield* ServerConfig.pipe(Effect.orDie);
 		const token = SecureRandom.randomHexUnsafe(24);
 		yield* db.insert(installTokens).values({
 			tokenHash: hashToken(token),
 			organizationId,
+			replaces: refused?.tokenHash,
 			expiresAt: sql`now() + interval '1 day'`,
 		});
 		return {

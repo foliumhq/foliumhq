@@ -1,6 +1,6 @@
 import { CONNECTION_HELP_URL } from "@foliumhq/api/server";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { TokenExpired } from "../daemon/daemon-api";
 import { hashToken } from "../daemon/hash-token";
@@ -91,6 +91,13 @@ export const checkNetwork = Effect.fn("checkNetwork")(function* (
 				problem,
 				answers,
 			});
+			const replaced = db
+				.select({ tokenHash: installTokens.replaces })
+				.from(installTokens)
+				.where(eq(installTokens.tokenHash, hashToken(token)));
+			yield* db
+				.delete(installTokens)
+				.where(inArray(installTokens.tokenHash, replaced));
 			if (serverId === null) return;
 			yield* db
 				.update(servers)

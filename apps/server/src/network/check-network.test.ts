@@ -39,11 +39,16 @@ const save = Effect.gen(function* () {
 			createdAt: sql`now()`,
 		})),
 	);
-	yield* db.insert(installTokens).values({
-		tokenHash: hashToken("token"),
-		organizationId: "ana",
-		expiresAt: sql`now() + interval '1 day'`,
-	});
+	yield* db.insert(installTokens).values(
+		[
+			{ tokenHash: hashToken("token") },
+			{ tokenHash: hashToken("fix"), replaces: hashToken("token") },
+		].map((token) => ({
+			...token,
+			organizationId: "ana",
+			expiresAt: sql`now() + interval '1 day'`,
+		})),
+	);
 	yield* db.insert(servers).values(
 		[
 			{ id: "home", organizationId: "ana" },
@@ -88,6 +93,14 @@ test(
 			expect(yield* check(changing, "office")).toBe(true);
 			expect(yield* check({ a: null, b: null })).toBe(false);
 			expect(yield* check(stable)).toBe(false);
+			expect(yield* countRefused).toBe(0);
+
+			expect(yield* check(changing)).toBe(true);
+			yield* checkNetwork({
+				token: "fix",
+				hostname: "nas-2",
+				answers: stable,
+			});
 			expect(yield* countRefused).toBe(0);
 		}).pipe(
 			Effect.provide(Database.pipe(Layer.provideMerge(Config))),

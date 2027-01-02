@@ -1,6 +1,5 @@
-import { CONNECTION_HELP_URL, type Server } from "@foliumhq/api/server";
+import type { Server, ServerLink } from "@foliumhq/api/server";
 import { Button } from "@foliumhq/ui/components/button";
-import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Dialog } from "@foliumhq/ui/components/dialog";
 import { Icon } from "@foliumhq/ui/components/icon";
 import {
@@ -11,7 +10,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
-import { ArrowUpRight, Pencil, Server as ServerIcon, Trash2 } from "lucide";
+import { Pencil, Server as ServerIcon, Trash2 } from "lucide";
 import { formatDay } from "#components/format-day";
 import { WatchPlan } from "#plans/queries/watch-plan";
 import { RestoreServer } from "../commands/restore-server";
@@ -20,7 +19,9 @@ import { WatchRefusedServers } from "../queries/watch-refused-servers";
 import { WatchServerLinks } from "../queries/watch-server-links";
 import { WatchServers } from "../queries/watch-servers";
 import { serverStatuses } from "../server-statuses";
+import { ConnectionFix, ServerFix } from "./connection-fix";
 import { DeleteServerDialog, ServerDeletion } from "./delete-server-dialog";
+import { cloudNames } from "./get-fix-steps";
 import { providerNames, ServerPicker } from "./server-picker";
 
 const serverDots: Record<Server["status"], StatusDotProps["status"]> = {
@@ -40,10 +41,34 @@ const leaveServerName = (serverId: string) =>
 		Command.asNoop,
 	);
 
+const getPairFixes = (
+	server: Server,
+	servers: ReadonlyArray<Server>,
+	links: ReadonlyArray<ServerLink>,
+) =>
+	links.flatMap(({ serverIds, problem }) => {
+		const peer = servers.find(
+			({ id }) => id !== server.id && serverIds.includes(id),
+		);
+		return peer === undefined || problem?.serverId !== server.id
+			? []
+			: [
+					ServerFix.Pair({
+						server: server.name,
+						peer: peer.name,
+						cloud: problem.cloud,
+						fix: problem.fix,
+						serverIds,
+					}),
+				];
+	});
+
 const AddServerDialogMessage = UiSchema.TaggedEnum({
 	RequestedCloseDialog: {},
 	ClickedDelete: { deletion: ServerDeletion },
 	RequestedCloseDelete: {},
+	ClickedFix: { fixing: ServerFix },
+	ClickedBack: {},
 	ClickedRestore: { serverId: Schema.String },
 	UpdatedServerName: { serverId: Schema.String, name: Schema.String },
 	SubmittedServerName: { serverId: Schema.String },
@@ -66,6 +91,7 @@ const AddServerDialogNoDeps = Html.component({
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
 		deletion: Schema.NullOr(ServerDeletion),
+		fixing: Schema.NullOr(ServerFix),
 		renaming: Schema.NullOr(
 			Schema.Struct({ serverId: Schema.String, name: Schema.String }),
 		),
@@ -95,11 +121,13 @@ const AddServerDialogNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ error: null, deletion: null, renaming: null }),
+	init: () => ({ error: null, deletion: null, fixing: null, renaming: null }),
 	update: {
 		RequestedCloseDialog: ($) => $.emit(AddServerDialogEvents.RequestedClose()),
 		ClickedDelete: ($, { deletion }) => $.evolve({ deletion }),
 		RequestedCloseDelete: ($) => $.evolve({ deletion: null }),
+		ClickedFix: ($, { fixing }) => $.evolve({ fixing, error: null }),
+		ClickedBack: ($) => $.evolve({ fixing: null }),
 		ClickedRestore: ($, { serverId }) =>
 			$.evolve({ error: null }).run(
 				RestoreServer.make({ serverId }).pipe(
@@ -133,7 +161,7 @@ const AddServerDialogNoDeps = Html.component({
 			$.evolve({ renaming: null }).run(leaveServerName(serverId)),
 		FailedRequest: ($, { reason }) => $.evolve({ error: reason }),
 	},
-	view: (h, { error, deletion, renaming }) => {
+	view: (h, { error, deletion, fixing, renaming }) => {
 		if (deletion !== null) {
 			return DeleteServerDialog(h, {
 				key: `delete-${deletion.id}`,
@@ -155,12 +183,28 @@ const AddServerDialogNoDeps = Html.component({
 		const refused = AsyncResult.isSuccess(h.queries.refused)
 			? h.queries.refused.value
 			: [];
-		const problems = [
-			...links.flatMap(({ serverIds, problem }) =>
-				problem === null ? [] : [{ key: serverIds.join("-"), problem }],
-			),
-			...refused.map(({ id, problem }) => ({ key: id, problem })),
-		];
+		const isStillRefused = refused.some(
+			({ id }) => fixing?._tag === "Refused" && id === fixing.refusedId,
+		);
+		if (fixing?._tag === "Pair" || (fixing !== null && isStillRefused)) {
+			return Dialog(h, {
+				key: "add-server",
+				title:
+					fixing._tag === "Pair"
+						? `Connect ${fixing.server} and ${fixing.peer}`
+						: `Add ${fixing.server}`,
+				isOpen: true,
+				onRequestClose: AddServerDialogMessage.RequestedCloseDialog(),
+				onBack: AddServerDialogMessage.ClickedBack(),
+				children: [
+					ConnectionFix(h, {
+						organizationId: h.props.organizationId,
+						problem: fixing,
+						links,
+					}),
+				],
+			});
+		}
 		const plan = AsyncResult.isSuccess(h.queries.plan)
 			? h.queries.plan.value
 			: null;
@@ -173,10 +217,12 @@ const AddServerDialogNoDeps = Html.component({
 			isOpen: true,
 			onRequestClose: AddServerDialogMessage.RequestedCloseDialog(),
 			children: [
-				servers.length > 0 &&
+				servers.length + refused.length > 0 &&
 					h.ul.class("dialog-list").children(
-						servers.map((server) =>
-							h.li
+						servers.map((server) => {
+							const fixes = getPairFixes(server, servers, links);
+							const [fixing] = fixes;
+							return h.li
 								.key(server.id)
 								.class("dialog-row")
 								.children(
@@ -235,8 +281,25 @@ const AddServerDialogNoDeps = Html.component({
 											.join(" · "),
 									),
 									h.span.class("row-end").children(
-										StatusDot(h, { status: serverDots[server.status] }),
-										server.error ?? serverStatuses[server.status],
+										StatusDot(h, {
+											status:
+												fixing === undefined
+													? serverDots[server.status]
+													: "failed",
+										}),
+										fixing === undefined
+											? (server.error ?? serverStatuses[server.status])
+											: h.span(
+													`Can’t reach ${fixes.length > 1 ? `${fixes.length} servers` : fixing.peer}`,
+												),
+										fixing !== undefined &&
+											Button(h, {
+												variant: "outline",
+												size: "sm",
+												onPress: AddServerDialogMessage.ClickedFix({ fixing }),
+											})
+												.attr("aria-label", `Fix ${server.name}`)
+												.children("Fix"),
 										Button(h, {
 											variant: "ghost",
 											size: "icon",
@@ -251,26 +314,37 @@ const AddServerDialogNoDeps = Html.component({
 											.attr("aria-label", `Delete ${server.name}`)
 											.children(Icon(h, { icon: Trash2 })),
 									),
+								);
+						}),
+						refused.map(({ id, name, cloud, fix }) =>
+							h.li
+								.key(id)
+								.class("dialog-row")
+								.children(
+									Icon(h, { icon: ServerIcon }),
+									h.span(name),
+									h.small(cloudNames[cloud]),
+									h.span.class("row-end").children(
+										StatusDot(h, { status: "failed" }),
+										"Not added",
+										Button(h, {
+											variant: "outline",
+											size: "sm",
+											onPress: AddServerDialogMessage.ClickedFix({
+												fixing: ServerFix.Refused({
+													server: name,
+													cloud,
+													fix,
+													refusedId: id,
+												}),
+											}),
+										})
+											.attr("aria-label", `Fix ${name}`)
+											.children("Fix"),
+									),
 								),
 						),
 					),
-				...problems.map(({ key, problem }) =>
-					h.p
-						.key(key)
-						.class("dialog-status")
-						.attr("role", "status")
-						.children(
-							StatusDot(h, { status: "failed" }),
-							h.span(problem),
-							ButtonLink(h, {
-								href: CONNECTION_HELP_URL,
-								variant: "outline",
-								size: "sm",
-							})
-								.attrs({ target: "_blank", rel: "noreferrer" })
-								.children("Learn more", Icon(h, { icon: ArrowUpRight })),
-						),
-				),
 				deleted.length > 0 && h.h3.key("deleted").children("Deleted"),
 				deleted.length > 0 &&
 					h.ul

@@ -30,16 +30,35 @@ export type Server = typeof Server.Type;
 export const CONNECTION_HELP_URL =
 	"https://docs.foliumhq.com/connection-problems";
 
+export const Cloud = Schema.Literals(["aws", "google", "azure", "other"]);
+export type Cloud = typeof Cloud.Type;
+
+export const LinkProblem = Schema.Struct({
+	message: Schema.String,
+	serverId: Schema.String,
+	cloud: Cloud,
+	fix: Schema.Literals([
+		"open-port",
+		"allow-udp",
+		"allow-udp-on-both",
+		"add-public-ip",
+	]),
+});
+export type LinkProblem = typeof LinkProblem.Type;
+
 export const ServerLink = Schema.Struct({
 	serverIds: Schema.Array(Schema.String),
 	status: Schema.Literals(["connecting", "connected", "failed"]),
-	problem: Schema.NullOr(Schema.String),
+	problem: Schema.NullOr(LinkProblem),
 });
 export type ServerLink = typeof ServerLink.Type;
 
 export const RefusedServer = Schema.Struct({
 	id: Schema.String,
-	problem: Schema.String,
+	name: Schema.String,
+	message: Schema.String,
+	cloud: Cloud,
+	fix: Schema.Literals(["allow-udp", "add-public-ip"]),
 });
 export type RefusedServer = typeof RefusedServer.Type;
 
@@ -79,7 +98,10 @@ export class ServersRpc extends RpcGroup.make(
 		error: Schema.Union([NotFound, Unavailable]),
 	}),
 	Rpc.make("CreateInstallCommand", {
-		payload: { organizationId: Schema.String },
+		payload: {
+			organizationId: Schema.String,
+			refusedId: Schema.optionalKey(Schema.String),
+		},
 		success: Schema.Struct({
 			command: Schema.String,
 			hasRoom: Schema.Boolean.pipe(

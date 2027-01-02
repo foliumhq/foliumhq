@@ -1,15 +1,27 @@
-import type { ServerLink } from "@foliumhq/api/server";
+import type { LinkProblem, ServerLink } from "@foliumhq/api/server";
 import { Reader } from "@foliumhq/live/live";
 import { and, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { linkRequests, serverLinks, servers } from "../db/deploy-tables";
 import { explainLink } from "./explain-link";
+import { getCloud } from "./get-cloud";
 
+type Server = typeof servers.$inferSelect;
 type Pair = { readonly serverId: string; readonly peerId: string };
 
 const getStatus = (reports: ReadonlyArray<boolean>): ServerLink["status"] => {
 	if (reports.includes(false)) return "failed";
 	return reports.includes(true) ? "connected" : "connecting";
+};
+
+const getProblem = (first: Server, second: Server): LinkProblem => {
+	const { server, fix, message } = explainLink(first, second);
+	return {
+		message: `${first.name} and ${second.name} can’t connect. ${message}`,
+		serverId: server.id,
+		cloud: getCloud(server),
+		fix,
+	};
 };
 
 export const findLinks = Effect.fn("findLinks")(function* (
@@ -49,10 +61,7 @@ export const findLinks = Effect.fn("findLinks")(function* (
 			const status = areOnline
 				? getStatus(own.map(({ isConnected }) => isConnected))
 				: "connecting";
-			const problem =
-				status === "failed"
-					? `${first.name} and ${second.name} can’t connect. ${explainLink(first, second)}`
-					: null;
+			const problem = status === "failed" ? getProblem(first, second) : null;
 			return [{ serverIds: ids, status, problem }];
 		}),
 	);

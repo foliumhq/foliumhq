@@ -38,6 +38,20 @@ fn load_pending(path: &Path) -> Result<String> {
     Ok(credential)
 }
 
+const AZURE_ASSET_TAG: &str = "7783-7084-3265-9085-8269-3286-77";
+
+fn read_hardware(name: &str) -> Option<String> {
+    let value = fs::read_to_string(Path::new("/sys/class/dmi/id").join(name)).ok()?;
+    Some(value.trim().into())
+}
+
+fn find_vendor() -> Option<String> {
+    if read_hardware("chassis_asset_tag").as_deref() == Some(AZURE_ASSET_TAG) {
+        return Some("Azure".into());
+    }
+    read_hardware("sys_vendor")
+}
+
 pub struct Identity {
     pub token: String,
     pub hostname: String,
@@ -48,11 +62,10 @@ pub struct Identity {
 impl Identity {
     pub fn load(state_dir: &str) -> Self {
         let previous = fs::read(Path::new(state_dir).join("credential")).ok();
-        let vendor = fs::read_to_string("/sys/class/dmi/id/sys_vendor").ok();
         Self {
             token: env::var("FOLIUM_TOKEN").unwrap_or_default(),
             hostname: System::host_name().unwrap_or("server".into()),
-            vendor: vendor.map(|vendor| vendor.trim().into()),
+            vendor: find_vendor(),
             previous_credential_hash: previous
                 .map(|credential| to_hex(digest(&SHA256, &credential).as_ref())),
         }

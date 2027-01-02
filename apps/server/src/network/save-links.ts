@@ -47,7 +47,7 @@ export const saveLinks = Effect.fn("saveLinks")(function* (
 			.returning();
 		if (changed.length === 0 || isConnected) continue;
 		yield* Effect.logWarning(
-			`${self.name} can’t connect to ${peer.name}: ${explainLink(self, peer)}`,
+			`${self.name} can’t connect to ${peer.name}: ${explainLink(self, peer).message}`,
 		).pipe(
 			Effect.annotateLogs({
 				"link.clouds": `${self.vendor ?? "unknown"}, ${peer.vendor ?? "unknown"}`,

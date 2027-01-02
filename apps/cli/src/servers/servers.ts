@@ -43,8 +43,8 @@ const list = Command.make(
 						]),
 					);
 		const problems = [
-			...links.flatMap(({ problem }) => problem ?? []),
-			...refused.map(({ problem }) => problem),
+			...links.flatMap(({ problem }) => problem?.message ?? []),
+			...refused.map(({ message }) => message),
 		];
 		const help =
 			problems.length === 0 ? [] : [`Learn more: ${CONNECTION_HELP_URL}`];

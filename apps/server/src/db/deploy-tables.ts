@@ -136,6 +136,7 @@ export const installTokens = snakeCase.table("install_tokens", {
 	organizationId: text()
 		.notNull()
 		.references(() => organizations.id, { onDelete: "cascade" }),
+	replaces: text(),
 	expiresAt: timestamp({ withTimezone: true }).notNull(),
 });
 
