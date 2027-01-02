@@ -89,7 +89,7 @@ Queries run on your server, next to the database, so nothing is opened to the in
 - **It can change data**: queries run as the database's admin, for anyone in your [organization](/organizations#roles).
 - **Limits**: 1,000 rows, 4 MB and 30 seconds per query.
 - **Transactions**: run `begin` and `commit` together. One left open is undone.
-- **No `COPY`**: a plain `pg_dump` file uses it, so dump with `--inserts` to run it here.
+- **No `COPY` or `psql` commands**: so you can’t restore a `pg_dump` file this way.
 
 ### Users and extensions
 
