@@ -133,7 +133,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		if (hasData && isLeaving && !isAutomatic) {
 			return yield* new Unavailable({
 				message:
-					"Moving a database isn’t ready yet. Its data would stay behind",
+					`Moving a service with a volume isn’t ready yet. The files of ${service.name} would stay behind`,
 			});
 		}
 		const placement = {
@@ -244,7 +244,13 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		return rows.flatMap(({ purgeAt, ...service }) =>
 			purgeAt === null
 				? []
-				: [{ ...service, purgeAt: DateTime.fromDateUnsafe(purgeAt) }],
+				: [
+						{
+							...service,
+							hasVolume: service.volumePath !== null,
+							purgeAt: DateTime.fromDateUnsafe(purgeAt),
+						},
+					],
 		);
 	}),
 	DeleteService: Effect.fn("DeleteService")(function* ({ serviceId }) {

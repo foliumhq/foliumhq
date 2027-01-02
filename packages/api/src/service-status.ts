@@ -43,10 +43,10 @@ export function getShownStatus(service: Service): ServiceStatus {
 	return service.isServing ? "live" : status;
 }
 
-export function isPinned({ placement, kind }: Service) {
+export function isPinned({ placement, volume }: Service) {
 	return (
 		!placement.isAutomatic ||
-		(kind === "database" && placement.serverIds.length > 0)
+		(volume !== null && placement.serverIds.length > 0)
 	);
 }
 

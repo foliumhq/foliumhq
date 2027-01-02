@@ -3,6 +3,7 @@ mod check;
 mod connection;
 mod containers;
 mod discovery;
+mod file_requests;
 mod folium;
 mod link;
 mod mesh;
@@ -14,6 +15,7 @@ mod relay_key;
 mod served;
 mod tunnel;
 mod visitor_ips;
+mod volumes;
 
 use std::{env, error::Error, process::ExitCode, sync::Arc, time::Duration};
 
@@ -35,6 +37,10 @@ async fn main() -> Result<ExitCode> {
         return Ok(check::run(&url, &state_dir, &servers));
     }
     let credential = register::load_credential(&url, &state_dir)?;
+    tokio::spawn(file_requests::keep_answered(
+        url.clone(),
+        credential.clone(),
+    ));
     let folium = folium::Folium {
         url,
         credential,

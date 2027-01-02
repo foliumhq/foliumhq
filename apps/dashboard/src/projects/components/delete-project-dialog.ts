@@ -28,10 +28,10 @@ function getConsequences({ services }: Project) {
 			? "Its service stops"
 			: `Its ${services.length} services stop`;
 	const offline = `${domains.join(", ")} ${domains.length === 1 ? "goes" : "go"} offline`;
-	const hasDatabase = services.some(({ kind }) => kind === "database");
+	const hasData = services.some(({ volume }) => volume !== null);
 	return [
 		domains.length === 0 ? `${stop}.` : `${stop} and ${offline}.`,
-		hasDatabase ? "Database files stay on your servers." : "",
+		hasData ? "Its data stays on your servers." : "",
 	].join(" ");
 }
 

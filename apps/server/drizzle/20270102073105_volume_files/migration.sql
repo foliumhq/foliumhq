@@ -1,0 +1,1 @@
+ALTER TABLE "services" ADD COLUMN "is_volume_file" boolean DEFAULT false NOT NULL;

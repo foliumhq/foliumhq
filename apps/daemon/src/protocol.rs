@@ -4,5 +4,8 @@ pub use {
     ProtocolCheck as NetworkCheck, ProtocolDesiredMesh as Mesh,
     ProtocolDesiredMeshNetworksItem as PrivateNetwork, ProtocolDesiredMeshPeersItem as Peer,
     ProtocolDesiredRelay as Relay, ProtocolDesiredWorkloadsItem as Workload,
-    ProtocolReport as Report, ProtocolVerdict as NetworkVerdict,
+    ProtocolFileReply as FileReply, ProtocolFileReplyResult as FileResult,
+    ProtocolFileReplyResultFilesItem as VolumeFile, ProtocolFileRequest as FileRequest,
+    ProtocolFileRequestAction as FileAction, ProtocolReport as Report,
+    ProtocolVerdict as NetworkVerdict,
 };

@@ -38,6 +38,7 @@ use crate::{
         Report, Workload,
     },
     proxy::{Proxy, ensure_network},
+    volumes,
 };
 
 pub const DEPLOYMENT_LABEL: &str = "folium.deployment";
@@ -59,10 +60,6 @@ pub fn get_name(workload: &Workload) -> String {
 
 pub fn get_network(workload: &Workload) -> String {
     format!("folium-{}", workload.project_id)
-}
-
-fn get_volume(service_id: &str) -> String {
-    format!("folium-{service_id}")
 }
 
 pub async fn remove_container(docker: &Docker, id: &str) -> Result<()> {
@@ -172,14 +169,14 @@ async fn remove_volumes(
     reports: &Reports,
 ) -> Result<()> {
     for service_id in desired.removed_volumes.iter().flatten() {
-        let is_running = desired
+        let is_used = desired
             .workloads
             .iter()
-            .any(|workload| workload.service_id == *service_id);
-        if is_running {
+            .any(|workload| workload.service_id == *service_id && workload.volume_path.is_some());
+        if is_used {
             continue;
         }
-        let volume = get_volume(service_id);
+        let volume = volumes::get_name(service_id);
         let options = RemoveVolumeOptionsBuilder::new().force(true).build();
         match docker.remove_volume(&volume, Some(options)).await {
             Ok(()) => reports.send(Report::VolumeRemoved {
@@ -488,6 +485,20 @@ async fn remove_previous(docker: &Docker, workload: &Workload) -> Result<()> {
     Ok(())
 }
 
+async fn find_bind(docker: &Docker, workload: &Workload) -> Result<Option<String>> {
+    let Some(path) = &workload.volume_path else {
+        return Ok(None);
+    };
+    if workload.is_volume_file != Some(true) {
+        let volume = volumes::get_name(&workload.service_id);
+        return Ok(Some(format!("{volume}:{path}")));
+    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let folder = volumes::find_folder(docker, &workload.service_id).await?;
+    volumes::ensure_file(&folder, name)?;
+    Ok(Some(format!("{}/{name}:{path}", folder.display())))
+}
+
 async fn create(
     docker: &Docker,
     workload: &Workload,
@@ -503,7 +514,7 @@ async fn create(
         ..Default::default()
     };
     let environment = workload.environment.iter();
-    let volume = workload.volume_path.as_ref();
+    let volume = find_bind(docker, workload).await?;
     let start_command = workload.start_command.as_ref();
     let body = ContainerCreateBody {
         image: Some(workload.image.clone()),
@@ -523,7 +534,7 @@ async fn create(
         ])),
         host_config: Some(HostConfig {
             extra_hosts: private.map(mesh::get_extra_hosts),
-            binds: volume.map(|path| vec![format!("{}:{path}", get_volume(&workload.service_id))]),
+            binds: volume.map(|bind| vec![bind]),
             log_config: Some(HostConfigLogConfig {
                 typ: Some("json-file".into()),
                 config: Some(HashMap::from([

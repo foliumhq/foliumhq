@@ -18,7 +18,7 @@ export const ServerDeletion = Schema.Struct({
 
 const outcomes: Record<ServerService["outcome"], string> = {
 	deleted: "Deleted too, with its data",
-	stops: "Stops, because its database is here",
+	stops: "Stops, because something it uses is here",
 	moves: "Restarts on another server",
 	waits: "Stops until you add a server",
 };
@@ -104,8 +104,8 @@ const DeleteServerDialogNoDeps = Html.component({
 					.class("dialog-text")
 					.children(
 						isForGood
-							? "You won’t be able to get it or its databases back."
-							: "For 7 days you can restore it from Servers, with its databases.",
+							? "You won’t be able to get it or its data back."
+							: "For 7 days you can restore it from Servers, with its data.",
 					),
 			],
 		});

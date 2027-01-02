@@ -21,7 +21,7 @@ export const deleteServer = Effect.fn("deleteServer")(function* ({
 		.select()
 		.from(services)
 		.where(and(yield* isOnServer(serverId), isNull(services.purgeAt)));
-	const databases = hosted.filter(({ volumePath }) => volumePath !== null);
+	const pinned = hosted.filter(({ volumePath }) => volumePath !== null);
 	const apps = hosted.filter(({ volumePath }) => volumePath === null);
 	const active = yield* db
 		.select()
@@ -38,7 +38,7 @@ export const deleteServer = Effect.fn("deleteServer")(function* ({
 		.orderBy(asc(deployments.createdAt));
 
 	yield* stopDeployments(eq(deployments.serverId, serverId));
-	yield* deleteServices(databases.map(({ id }) => id));
+	yield* deleteServices(pinned.map(({ id }) => id));
 	yield* db
 		.update(servers)
 		.set({ purgeAt: inSevenDays, status: "offline" })

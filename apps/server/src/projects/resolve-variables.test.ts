@@ -21,6 +21,7 @@ const makeService = (
 	environment: {},
 	variables,
 	volumePath: null,
+	isVolumeFile: false,
 	repoId: null,
 	deploysOnPush: false,
 	userId: null,

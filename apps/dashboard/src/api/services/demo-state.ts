@@ -3,6 +3,7 @@ import type { Domain } from "@foliumhq/api/domain";
 import type { Service, ServiceSource } from "@foliumhq/api/project";
 import { DateTime } from "effect";
 import type { DemoState } from "./demo-handlers";
+import { demoFiles } from "./demo-files";
 import { demoOrganizations } from "./demo-organizations";
 
 const deployedAt = DateTime.makeUnsafe("2026-12-17T14:02:00Z");
@@ -73,6 +74,10 @@ function liveService(
 		deploysOnPush: true,
 		domains: service.domains.map(liveDomain),
 		publicPorts: [],
+		volume:
+			service.kind === "database" || demoFiles.has(id)
+				? { path: "/data", isFile: false }
+				: null,
 		internalAddress: toInternalAddress(service),
 		deployment: {
 			id: `${id}-live`,
@@ -349,6 +354,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 	],
 	deletedServices: [],
 	deletedServers: [],
+	files: demoFiles,
 	variables: new Map([
 		[
 			"storefront-api",

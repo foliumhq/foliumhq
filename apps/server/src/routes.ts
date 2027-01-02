@@ -64,6 +64,9 @@ import { CheckHostnameLive } from "./servers/check-hostname";
 import { ServerOffersLive, ServersLive } from "./servers/servers-live";
 import { SessionLive } from "./session/session-live";
 import { ScanVariablesLive } from "./suggestions/scan-variables";
+import { FilesSocket } from "./volumes/files-socket";
+import { VolumeFiles } from "./volumes/volume-files";
+import { VolumesLive } from "./volumes/volumes-live";
 
 const Rpc = RpcServer.layerHttp({
 	group: FoliumRpc,
@@ -81,6 +84,7 @@ const Rpc = RpcServer.layerHttp({
 		ReposLive,
 		DomainsLive,
 		PublicPortsLive,
+		VolumesLive,
 		PlansLive,
 		BillingLive,
 		AuthLive,
@@ -106,6 +110,7 @@ export const Routes = Layer.mergeAll(
 	InstallHttp,
 	DashboardHttp,
 	DaemonSocket.pipe(HttpRouter.provideRequest(DaemonActions)),
+	FilesSocket,
 	GitHubHttp,
 	GitHubChecks,
 	ImageHttp,
@@ -133,6 +138,7 @@ export const Routes = Layer.mergeAll(
 		ImageBucket.layer,
 		Cloudflare.layer,
 		AppLogs.layer,
+		VolumeFiles.layer,
 		Autumn.layer,
 	]),
 	Layer.provide(GitHubClient.layer),

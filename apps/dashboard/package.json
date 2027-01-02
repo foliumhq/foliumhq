@@ -16,6 +16,8 @@
 		"@foliumhq/live": "workspace:*",
 		"@foliumhq/ui": "workspace:*",
 		"effect": "catalog:",
+		"highlight.js": "~11.11.1",
+		"lowlight": "^3.3.0",
 		"lucide": "^1.96.0"
 	},
 	"devDependencies": {

@@ -112,6 +112,8 @@ export const readProjects = Effect.fn("readProjects")(function* (
 					serverIds,
 					startCommand,
 					healthPath,
+					volumePath,
+					isVolumeFile,
 					...service
 				}) => {
 					const copies = serving.filter(
@@ -131,6 +133,10 @@ export const readProjects = Effect.fn("readProjects")(function* (
 								? null
 								: `${toInternalName(service.name)}:${named.internalPort}`,
 						settings: { startCommand, healthPath },
+						volume:
+							volumePath === null
+								? null
+								: { path: volumePath, isFile: isVolumeFile },
 						position: { column, row },
 						placement: { isAutomatic: isPlacementAutomatic, serverIds },
 						domains: addresses

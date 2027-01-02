@@ -2,11 +2,7 @@ import type { Handler } from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { Effect, FileSystem, Option, Predicate, Schema, Stream } from "effect";
-import {
-	HttpRouter,
-	type HttpServerRequest,
-	HttpServerResponse,
-} from "effect/http";
+import { HttpRouter, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { Socket } from "effect/socket";
 import { Api } from "../api";
@@ -19,6 +15,7 @@ import { AppLogs } from "../deployments/app-logs";
 import { checkNetwork } from "../network/check-network";
 import { repeatEvery } from "../repeat-every";
 import { findDesired } from "./find-desired";
+import { findServer, getCredential } from "./find-server";
 import { handleReport } from "./handle-report";
 import { hashToken } from "./hash-token";
 import { Desired, Report } from "./protocol";
@@ -44,20 +41,6 @@ export const RegisterHttp = HttpApiBuilder.group(
 			);
 	}),
 );
-
-const getCredential = ({ headers }: HttpServerRequest.HttpServerRequest) => {
-	const { authorization = "" } = headers;
-	return authorization.replace("Bearer ", "");
-};
-
-const findServer = Effect.fn("findServer")(function* (credential: string) {
-	const db = yield* Reader;
-	const [server] = yield* db
-		.select({ id: servers.id })
-		.from(servers)
-		.where(eq(servers.credentialHash, hashToken(credential)));
-	return server;
-});
 
 export const DaemonSocket = HttpRouter.use((router) =>
 	Effect.gen(function* () {

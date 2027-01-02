@@ -295,11 +295,14 @@ const ProjectCanvasNoDeps = Html.component({
 			ClickedDelete: ({ serviceId }) => {
 				const service = services.find(({ id }) => id === serviceId);
 				if (service === undefined) return model;
-				const { id, name, kind } = service;
-				return $.evolve({ deletion: { id, name, kind, isForGood: false } });
+				const { id, name, kind, volume } = service;
+				const hasVolume = volume !== null;
+				return $.evolve({
+					deletion: { id, name, kind, hasVolume, isForGood: false },
+				});
 			},
-			ClickedPurge: ({ service: { id, name, kind } }) =>
-				$.evolve({ deletion: { id, name, kind, isForGood: true } }),
+			ClickedPurge: ({ service: { id, name, kind, hasVolume } }) =>
+				$.evolve({ deletion: { id, name, kind, hasVolume, isForGood: true } }),
 			RequestedCloseDelete: () => $.evolve({ deletion: null }),
 			ClickedRestore: ({ serviceId }) =>
 				$.evolve({ search: "", error: null }).run(

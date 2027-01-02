@@ -64,6 +64,7 @@ export const services = snakeCase.table(
 		startCommand: text(),
 		healthPath: text(),
 		volumePath: text(),
+		isVolumeFile: boolean().notNull().default(false),
 		plan: jsonb().$type<BuildPlan>(),
 		purgeAt: timestamp({ withTimezone: true }),
 		createdAt,
