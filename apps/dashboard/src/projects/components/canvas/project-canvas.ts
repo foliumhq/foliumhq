@@ -415,6 +415,9 @@ const ProjectCanvasNoDeps = Html.component({
 					({ status }) => status === "failed",
 				);
 				const isEmpty = project.services.length === 0;
+				const selected = project.services.find(
+					({ id }) => id === model.selectedServiceId,
+				);
 				const hasCards = !isEmpty || isReading;
 				const canAdd = hasCards && !isPreview;
 				const screen = model.screen ?? "desktop";
@@ -551,13 +554,14 @@ const ProjectCanvasNoDeps = Html.component({
 									},
 								}),
 						),
-					!isEmpty &&
+					!isPreview &&
+						selected !== undefined &&
+						selected.deployment !== null &&
 						ServiceDrawer(h, {
 							key: "drawer",
 							props: {
-								services: project.services,
-								selectedServiceId: model.selectedServiceId,
-								isPreview,
+								service: selected,
+								deployment: selected.deployment,
 								organizationId: project.organizationId,
 								projectId: project.id,
 								projectHandle: getProjectHandle(project, organizations),
