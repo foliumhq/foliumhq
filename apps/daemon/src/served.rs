@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     convert::Infallible,
     fs, io,
-    net::IpAddr,
+    net::{IpAddr, Ipv4Addr},
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
     time::{Duration, Instant},
@@ -33,6 +33,7 @@ use crate::{
     containers::{get_ip, get_name},
     protocol::{ProtocolDesired, Workload},
     register::replace_private,
+    visitor_ips::VisitorIps,
 };
 
 const CHUNK_SIZE: usize = 16 * 1024;
@@ -50,6 +51,7 @@ pub struct Served {
     desired: Receiver<Option<ProtocolDesired>>,
     addresses: Mutex<Addresses>,
     certificates: PathBuf,
+    visitor_ips: VisitorIps,
 }
 
 fn identify(desired: &ProtocolDesired) -> Option<(String, Vec<String>)> {
@@ -57,6 +59,11 @@ fn identify(desired: &ProtocolDesired) -> Option<(String, Vec<String>)> {
     let live = desired.workloads.iter().filter(|workload| workload.is_live);
     let live = live.map(|workload| workload.deployment_id.clone());
     Some((relay.token.clone(), live.collect()))
+}
+
+fn find_visitor(request: &Request<Incoming>) -> Option<Ipv4Addr> {
+    let visitor = request.uri().query()?.strip_prefix("visitor=")?;
+    visitor.parse().ok()
 }
 
 fn to_body(content: impl Into<Bytes>) -> Body {
@@ -114,6 +121,7 @@ impl Served {
             desired,
             addresses: Mutex::default(),
             certificates,
+            visitor_ips: VisitorIps::keep(),
         })
     }
 
@@ -222,14 +230,15 @@ impl Served {
         let port = port.ok_or("It isn’t here")?;
         let is_owner = |workload: &&Workload| workload.deployment_id == port.deployment_id;
         let workload = self.find_workload(is_owner).ok_or("It isn’t running")?;
-        let app_port = port.port.try_into()?;
+        let ip = timeout(OPEN_TIME, self.find_ip(&workload)).await??;
+        let app = (ip, port.port.try_into()?).into();
+        let visitor = find_visitor(&request);
         if protocol == "tcp" {
-            let app = self.connect(&workload, app_port).await?;
+            let connecting = self.visitor_ips.connect_tcp(visitor, app);
+            let app = timeout(OPEN_TIME, connecting).await??;
             return Ok(exchange(app, request.into_body()));
         }
-        let ip = timeout(OPEN_TIME, self.find_ip(&workload)).await??;
-        let socket = UdpSocket::bind("0.0.0.0:0").await?;
-        socket.connect((ip, app_port)).await?;
+        let socket = self.visitor_ips.connect_udp(visitor, app).await?;
         let (relay, packets) = duplex(BUFFER_SIZE);
         tokio::spawn(exchange_packets(socket, packets));
         Ok(exchange(relay, request.into_body()))

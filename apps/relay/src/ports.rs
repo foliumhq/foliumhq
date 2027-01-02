@@ -52,7 +52,8 @@ async fn serve_tcp(relay: Arc<Relay>, port: u16, listener: TcpListener) {
         let Some(guest) = relay.connections.enter(address.ip()) else {
             continue;
         };
-        let mut app = tunnel.open(&relay, format!("/ports/tcp/{port}"));
+        let path = format!("/ports/tcp/{port}?visitor={}", address.ip());
+        let mut app = tunnel.open(&relay, path);
         let mut visitor = Patient::new(relay.clone(), visitor);
         relay.visits.spawn(async move {
             let _guest = guest;
@@ -124,7 +125,8 @@ async fn serve_udp(relay: Arc<Relay>, port: u16, socket: UdpSocket) {
                 continue;
             }
             let (sender, packets) = mpsc::channel(PACKETS_AHEAD);
-            let app = tunnel.open(&relay, format!("/ports/udp/{port}"));
+            let path = format!("/ports/udp/{port}?visitor={}", visitor.ip());
+            let app = tunnel.open(&relay, path);
             tokio::spawn(exchange_packets(app, socket.clone(), visitor, packets));
             let seen_at = Instant::now();
             visitors.insert(
