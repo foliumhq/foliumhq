@@ -101,7 +101,7 @@ can't have one.
 
 Apps from a repo may also get a free address. `folium domains remove` takes it
 off, and the app stays without it on later deploys. For 30 days, only the same
-organization can add it back with `folium domains add`. After that, anyone can
+organization can add it back with `folium domains add`; after that, anyone can
 get it.
 
 ## Delete and restore
