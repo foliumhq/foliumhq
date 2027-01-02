@@ -150,6 +150,7 @@ pub async fn run(
             _ = load.tick() => {
                 reports.send(get_load(&mut system))?;
             }
+            Some(_) = tasks.join_next() => {}
             Some(report) = outbox.recv() => {
                 let message = serde_json::to_string(&report)?;
                 writer.send(Message::text(message)).await?;

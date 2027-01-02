@@ -20,6 +20,7 @@ use crate::{
 const MAX_ROWS: i64 = 1_000;
 const MAX_BYTES: usize = 4_000_000;
 const TIMEOUT: Duration = Duration::from_secs(30);
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(35);
 
 fn describe(error: &tokio_postgres::Error) -> String {
     let Some(error) = error.as_db_error() else {
@@ -56,7 +57,7 @@ async fn connect(docker: &Docker, workload: &Workload) -> Result<(Client, JoinSe
         .application_name("folium")
         .options(format!(
             "-c statement_timeout={} -c client_connection_check_interval=1000",
-            TIMEOUT.as_millis()
+            CLEANUP_TIMEOUT.as_millis()
         ))
         .connect_raw(stream, NoTls)
         .await?;
@@ -127,7 +128,7 @@ async fn query_postgres(docker: &Docker, workload: &Workload, text: &str) -> Res
 
 async fn query_redis(docker: &Docker, workload: &Workload, text: &str) -> Result<Vec<Answer>> {
     let password = get_variable(workload, "REDIS_PASSWORD")?;
-    let seconds = TIMEOUT.as_secs().to_string();
+    let seconds = CLEANUP_TIMEOUT.as_secs().to_string();
     let command = ["timeout", &seconds, "redis-cli", "--no-raw"];
     let exec = ExecConfig {
         attach_stdin: Some(true),
@@ -172,7 +173,7 @@ pub async fn run(
             QueryEngine::Redis => query_redis(&docker, &workload, &query.text).await,
         }
     };
-    let answer = timeout(TIMEOUT + Duration::from_secs(5), answering).await;
+    let answer = timeout(TIMEOUT, answering).await;
     let answer = answer.unwrap_or_else(|_| Err("It took more than 30 seconds.".into()));
     let _ = reports.send(match answer {
         Ok(results) => Report::QueryDone {
