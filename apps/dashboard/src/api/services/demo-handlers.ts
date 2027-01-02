@@ -628,7 +628,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				source: {
 					_tag: "Database",
 					engine,
-					version: engine === "postgres" ? "17.2" : "7.4",
+					version: engine === "postgres" ? "18" : "8",
 				},
 				port: engine === "postgres" ? 5432 : 6379,
 			});
