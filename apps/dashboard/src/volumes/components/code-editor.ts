@@ -2,6 +2,7 @@ import type { Html } from "effect/ui/html";
 import { highlightCode } from "./highlight-code";
 
 export type CodeEditorProps<M> = {
+	label: string;
 	path: string;
 	text: string;
 	hasLineNumbers: boolean;
@@ -10,7 +11,7 @@ export type CodeEditorProps<M> = {
 
 export function CodeEditor<M>(
 	h: Html.H<M>,
-	{ path, text, hasLineNumbers, onInput }: CodeEditorProps<M>,
+	{ label, path, text, hasLineNumbers, onInput }: CodeEditorProps<M>,
 ) {
 	return h.div.class("code-editor").children(
 		hasLineNumbers &&
@@ -31,7 +32,7 @@ export function CodeEditor<M>(
 		),
 		h.textarea
 			.attrs({
-				"aria-label": path === "" ? "New file" : path,
+				"aria-label": label,
 				autocomplete: "off",
 				autocapitalize: "off",
 				spellcheck: "false",

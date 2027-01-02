@@ -27,6 +27,7 @@ Hosted Folium at [app.foliumhq.com](https://app.foliumhq.com) is open to everyon
 | [Custom domain HTTPS](/domains)                                         | Fails if not live within 5 minutes of DNS; auto-retries when fixed.                                                                                                                                                              |
 | [Moving a service with domains](/domains#moving-a-service-with-domains) | Free addresses and custom domains are usually down for a few seconds.                                                                                                                                                            |
 | [Public ports](/ports)                                                  | 20 per organization.                                                                                                                                                                                                             |
+| [Volumes](/volumes)                                                     | One per service. Text files up to 1 MB open in the browser, uploads and downloads up to 10 MB.                                                                                                                                   |
 | [Relay traffic](/domains#your-own-domain)                               | 100 GB in and out per server each month on each relay, on hosted Folium. Over it, free addresses, custom domains and public ports stop until the next month (UTC).                                                               |
 | [Relay visitors](/domains#your-own-domain)                              | 256 open requests and 1,024 connections per visitor IP on each relay, and 1,024 UDP visitors per IP on each public port. Visitors who stop reading are disconnected after a minute, or sooner when the relay runs low on memory. |
 
@@ -35,6 +36,6 @@ Hosted Folium at [app.foliumhq.com](https://app.foliumhq.com) is open to everyon
 - Private Docker registries
 - Multi-replica services (running one service on multiple servers at once)
 - Servers behind a [router that uses a new port for every destination](/connection-problems), like a cloud NAT gateway
-- Moving or backing up databases (use your own backups like `pg_dump`)
+- Moving or backing up databases and [volumes](/volumes) (use your own backups like `pg_dump`)
 - Provisioning cloud servers directly from Folium
-- Custom domains or persistent storage on standalone Docker image services
+- Custom domains on standalone Docker image services

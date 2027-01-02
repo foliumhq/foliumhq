@@ -157,9 +157,7 @@ const ServiceDrawerNoDeps = Html.component({
 				isFolded: false,
 				isExpanded: false,
 				deploymentId: null,
-			}).emit(
-				ServiceDrawerEvents.Selected({ serviceId }),
-			),
+			}).emit(ServiceDrawerEvents.Selected({ serviceId })),
 		ClickedDeployment: ($, { deploymentId, serviceId }) =>
 			$.evolve({ deploymentId }).emit(
 				ServiceDrawerEvents.Selected({ serviceId }),
@@ -169,9 +167,7 @@ const ServiceDrawerNoDeps = Html.component({
 				tab: "deployments" as const,
 				isExpanded: false,
 				deploymentId: null,
-			}).emit(
-				ServiceDrawerEvents.RequestedRedeploy({ serviceId }),
-			),
+			}).emit(ServiceDrawerEvents.RequestedRedeploy({ serviceId })),
 		ClickedDelete: ($, { serviceId }) =>
 			$.emit(ServiceDrawerEvents.RequestedDelete({ serviceId })),
 		ClickedCancel: ($, { deploymentId }) =>

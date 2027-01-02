@@ -3,7 +3,7 @@ import { Unavailable } from "@foliumhq/api/unavailable";
 import { MAX_FILE_BYTES, VolumesRpc } from "@foliumhq/api/volume";
 import type { Handler } from "@foliumhq/live/action";
 import { Live, Reader, Writer } from "@foliumhq/live/live";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 import type { FileRequest } from "../daemon/protocol";
 import { servers, volumeRemovals } from "../db/deploy-tables";
@@ -13,9 +13,23 @@ import { findService } from "../projects/find-owned";
 import { setVolume } from "./set-volume";
 import { VolumeFiles } from "./volume-files";
 
+const findOnline = Effect.fn("findOnline")(function* (serviceId: string) {
+	const db = yield* Reader;
+	const { serverIds } = yield* findService(serviceId);
+	return yield* db
+		.select()
+		.from(servers)
+		.where(and(inArray(servers.id, serverIds), eq(servers.status, "online")));
+});
+
 const findHome = Effect.fn("findHome")(function* (serviceId: string) {
 	const db = yield* Reader;
-	const { name, volumePath, serverIds } = yield* findService(serviceId);
+	const { name, kind, volumePath, serverIds } = yield* findService(serviceId);
+	if (kind === "database") {
+		return yield* new Unavailable({
+			message: "Changing a database’s files would break it",
+		});
+	}
 	if (volumePath === null) {
 		return yield* new Unavailable({ message: `${name} has no volume yet` });
 	}
@@ -77,14 +91,19 @@ export const VolumesLive = VolumesRpc.toLayer(
 		});
 
 		return {
-			SetVolume: ({ serviceId, volume }) =>
-				live
+			SetVolume: Effect.fnUntraced(function* ({ serviceId, volume }) {
+				const online = yield* live.read(findOnline(serviceId));
+				if (volume.isFile) {
+					yield* Effect.forEach(online, volumeFiles.findConnection);
+				}
+				return yield* live
 					.mutation(
 						Effect.flatMap(findService(serviceId), (service) =>
 							setVolume(service, volume),
 						),
 					)
-					.pipe(Effect.provideContext(actions)),
+					.pipe(Effect.provideContext(actions));
+			}),
 			DeleteVolume: ({ serviceId }) =>
 				live
 					.mutation(deleteVolume(serviceId))

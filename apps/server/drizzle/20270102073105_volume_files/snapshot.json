@@ -1,47 +1,37 @@
 {
-  "type": "diff",
-  "version": "10",
-  "dialect": "postgres",
-  "id": "fe59d41b-0523-4079-843e-3396b55b4d46",
-  "prevIds": [
-    "8af99b84-4ed9-4c31-8cdb-9f435f2c2d25"
-  ],
-  "footprints": [
-    {
-      "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "services",
-        "is_volume_file"
-      ],
-      "writes": [
-        "s|col|public.services.is_volume_file",
-        "n|col|public.services.is_volume_file",
-        "e|col|public.services.is_volume_file"
-      ],
-      "reads": [
-        "n|tbl|public.services",
-        "n|sch|public"
-      ]
-    }
-  ],
-  "deltas": [
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "services",
-        "name": "is_volume_file",
-        "type": "boolean",
-        "typeSchema": null,
-        "notNull": true,
-        "dimensions": 0,
-        "default": "false",
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    }
-  ]
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "fe59d41b-0523-4079-843e-3396b55b4d46",
+	"prevIds": ["8af99b84-4ed9-4c31-8cdb-9f435f2c2d25"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "services", "is_volume_file"],
+			"writes": [
+				"s|col|public.services.is_volume_file",
+				"n|col|public.services.is_volume_file",
+				"e|col|public.services.is_volume_file"
+			],
+			"reads": ["n|tbl|public.services", "n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "services",
+				"name": "is_volume_file",
+				"type": "boolean",
+				"typeSchema": null,
+				"notNull": true,
+				"dimensions": 0,
+				"default": "false",
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		}
+	]
 }

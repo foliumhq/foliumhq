@@ -8,8 +8,9 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use bollard::{Docker, models::VolumeCreateRequest};
 use cap_std::{
     ambient_authority,
-    fs::{Dir, MetadataExt, OpenOptions},
+    fs::{Dir, MetadataExt, OpenOptions, OpenOptionsExt},
 };
+use nix::libc::O_NONBLOCK;
 
 use crate::{
     Result,
@@ -82,14 +83,12 @@ fn list_folder(root: &Dir, folder: &str) -> Result<Vec<VolumeFile>> {
 }
 
 fn read(root: &Dir, path: &str) -> Result<Vec<u8>> {
-    let metadata = root.metadata(path)?;
-    if !metadata.is_file() {
+    let file = root.open_with(path, OpenOptions::new().read(true).custom_flags(O_NONBLOCK))?;
+    if !file.metadata()?.is_file() {
         return Err("That isn’t a file.".into());
     }
     let mut content = Vec::new();
-    root.open(path)?
-        .take(MAX_FILE_BYTES + 1)
-        .read_to_end(&mut content)?;
+    file.take(MAX_FILE_BYTES + 1).read_to_end(&mut content)?;
     if content.len() as u64 > MAX_FILE_BYTES {
         return Err("It’s bigger than 10 MB, so copy it from the server instead.".into());
     }
@@ -150,7 +149,7 @@ fn write(root: &Dir, path: &Path, content: &[u8]) -> Result<()> {
 
 fn delete(root: &Dir, path: &str) -> Result<()> {
     if root.symlink_metadata(path)?.is_dir() {
-        root.remove_dir_all(path)?;
+        root.remove_dir(path)?;
     } else {
         root.remove_file(path)?;
     }
@@ -186,6 +185,8 @@ fn apply(folder: &Path, action: FileAction) -> Result<FileResult> {
 fn explain(error: &(dyn std::error::Error + Send + Sync + 'static)) -> String {
     match error.downcast_ref::<Error>().map(Error::kind) {
         Some(ErrorKind::NotFound) => "That file isn’t there anymore.".into(),
+        Some(ErrorKind::PermissionDenied) => "That leads outside the volume.".into(),
+        Some(ErrorKind::DirectoryNotEmpty) => "Delete the files in that folder first.".into(),
         Some(ErrorKind::StorageFull) => "The server’s disk is full.".into(),
         _ => error.to_string(),
     }

@@ -1,0 +1,58 @@
+---
+title: Volumes
+metaTitle: Keep files and edit config on your own server
+description: Keep an app's files when it redeploys, and edit its config files in the browser.
+---
+
+Each deploy starts your app from a clean copy, so files it wrote are gone. A volume keeps a folder or a file on your server. Use one for uploads, SQLite, or a config file that can't be in your repo.
+
+## Add a volume
+
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Open the service's **Volumes** tab, type the path your app uses, pick **Folder** or **File**, and click **Add and redeploy**.
+
+</Tab>
+<Tab value="CLI">
+
+```bash
+folium volumes set api /data
+folium volumes set api /app/config.yml --file
+```
+
+</Tab>
+</Tabs>
+
+- **Folder**: everything your app writes there stays. For code from a repo, pick a folder without code, like `/app/data`.
+- **File**: only that file stays, so it can sit next to your code. It starts empty.
+
+Each service has one volume. Postgres and Redis come with [their own](/databases-and-images#storage-and-recovery).
+
+## Edit files
+
+The **Volumes** tab lists the files. Open one to edit it, then click **Save and redeploy**. You can also add, upload, download and delete files, or use the full screen.
+
+```bash
+folium volumes files api
+folium volumes pull api config.yml
+folium volumes push api config.yml
+folium volumes remove api old.log
+```
+
+- You can edit text files up to 1 MB, and upload or download files up to 10 MB.
+- An upload in the browser doesn't redeploy the app. Saving and `push` do.
+- Files you open, upload or download pass through Folium, which doesn't store them.
+
+Can't see the files? [Run the install command again](/servers) on a server you connected before volumes existed.
+
+## Good to know
+
+- **Stays on its server**: a service with a volume can't move to another server yet, and stops while that server is offline.
+- **Short stop on redeploy**: the old version stops before the new one starts, so two never write at once.
+- **Apps that don't run as root**: a folder that isn't in the image belongs to root. Create it in your `Dockerfile` with the right owner.
+- **Deleting**: a deleted service keeps its files for 7 days. Deleting only the volume deletes its files right away, and only a person can do it.
+
+<Callout type="warn" title="No automatic backups">
+	Your server holds the only copy. Back up anything important yourself.
+</Callout>

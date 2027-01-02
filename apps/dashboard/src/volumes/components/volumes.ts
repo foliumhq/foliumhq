@@ -2,7 +2,7 @@ import { Service } from "@foliumhq/api/project";
 import { MAX_LISTED_FILES, VolumeFile } from "@foliumhq/api/volume";
 import { Button } from "@foliumhq/ui/components/button";
 import { Icon } from "@foliumhq/ui/components/icon";
-import { Cause, Option, Schema } from "effect";
+import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html, HtmlFiles } from "effect/ui/html";
@@ -17,7 +17,7 @@ import {
 	Upload,
 } from "lucide";
 import { UploadFiles } from "../commands/upload-files";
-import { getFailure } from "../get-failure";
+import { getCauseFailure } from "../get-failure";
 import { GetFiles } from "../queries/get-files";
 import { FilePane } from "./file-pane";
 import { formatSize, getFileRows, getParents } from "./get-file-rows";
@@ -123,6 +123,7 @@ const VolumesNoDeps = Html.component({
 			$.evolve({
 				pane: "file",
 				file: { path, isFolder: false, size: 0 },
+				folder: getParents(path).at(-1) ?? "",
 				folders: (folders) => [...new Set([...folders, ...getParents(path)])],
 			}),
 		RequestedClosePane: ($) => $.evolve({ pane: "list", file: null }),
@@ -138,10 +139,7 @@ const VolumesNoDeps = Html.component({
 			? getFileRows(files.value, folders)
 			: [];
 		const failure = AsyncResult.isFailure(files)
-			? Option.match(Cause.findErrorOption(files.cause), {
-					onNone: () => "Couldn’t list the files. Try again.",
-					onSome: getFailure,
-				})
+			? getCauseFailure(files.cause)
 			: null;
 		const problem = error ?? failure;
 		const tools = [
@@ -227,7 +225,13 @@ const VolumesNoDeps = Html.component({
 				pane === "file" || pane === "new"
 					? FilePane(h, {
 							key: file?.path ?? "new",
-							props: { serviceId: service.id, folder, file, isExpanded },
+							props: {
+								serviceId: service.id,
+								folder,
+								file,
+								canDelete: !volume.isFile,
+								isExpanded,
+							},
 							onEmit: {
 								Saved: ({ path }) => VolumesMessage.SavedFile({ path }),
 								RequestedClose: () => VolumesMessage.RequestedClosePane(),

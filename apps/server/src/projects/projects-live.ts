@@ -132,8 +132,7 @@ export const ProjectsLive = LiveHandlers.toLayer(ProjectsRpc)({
 		const hasData = service.volumePath !== null;
 		if (hasData && isLeaving && !isAutomatic) {
 			return yield* new Unavailable({
-				message:
-					`Moving a service with a volume isn’t ready yet. The files of ${service.name} would stay behind`,
+				message: `Moving a service with a volume isn’t ready yet. The files of ${service.name} would stay behind`,
 			});
 		}
 		const placement = {

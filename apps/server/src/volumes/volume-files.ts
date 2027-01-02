@@ -5,6 +5,8 @@ import type { FileReply, FileRequest } from "../daemon/protocol";
 
 type Result = FileReply["result"];
 
+type Server = { readonly id: string; readonly name: string };
+
 type Connection = {
 	readonly send: (request: FileRequest) => Effect.Effect<void>;
 	readonly waiting: Map<string, Deferred.Deferred<Result, Unavailable>>;
@@ -56,17 +58,22 @@ const make = Effect.gen(function* () {
 		};
 	});
 
-	const request = Effect.fn("VolumeFiles.request")(function* (
-		server: { readonly id: string; readonly name: string },
-		serviceId: string,
-		action: FileRequest["action"],
-	) {
+	const findConnection = Effect.fnUntraced(function* (server: Server) {
 		const connection = (yield* Ref.get(connections)).get(server.id);
 		if (connection === undefined) {
 			return yield* new Unavailable({
-				message: `Update ${server.name} first: run the install command on it again`,
+				message: `${server.name} can’t share its files yet. Run the install command on it again to update it`,
 			});
 		}
+		return connection;
+	});
+
+	const request = Effect.fn("VolumeFiles.request")(function* (
+		server: Server,
+		serviceId: string,
+		action: FileRequest["action"],
+	) {
+		const connection = yield* findConnection(server);
 		const id = SecureRandom.uuidV4Unsafe();
 		const reply = yield* Deferred.make<Result, Unavailable>();
 		connection.waiting.set(id, reply);
@@ -87,7 +94,7 @@ const make = Effect.gen(function* () {
 		return result;
 	});
 
-	return { connect, request };
+	return { connect, findConnection, request };
 });
 
 export class VolumeFiles extends Context.Service<

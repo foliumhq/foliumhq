@@ -24,10 +24,7 @@ export const FilesSocket = HttpRouter.use((router) =>
 				const { write } = yield* socket.writer;
 				const pull = yield* Socket.readerString(socket);
 				const finish = yield* volumeFiles.connect(server.id, (request) =>
-					encodeRequest(request).pipe(
-						Effect.flatMap(write),
-						Effect.ignore,
-					),
+					encodeRequest(request).pipe(Effect.flatMap(write), Effect.ignore),
 				);
 				yield* Effect.flatMap(pull, (messages) =>
 					Effect.forEach(

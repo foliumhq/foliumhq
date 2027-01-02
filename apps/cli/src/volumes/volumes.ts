@@ -1,3 +1,4 @@
+import { MAX_FILE_BYTES } from "@foliumhq/api/volume";
 import { Effect, FileSystem, Option, Path } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { CliFailure } from "../cli-failure";
@@ -93,7 +94,9 @@ const files = Command.make(
 	{
 		service: serviceArgument,
 		folder: Argument.String("folder").pipe(
-			Argument.withDescription("Folder in the volume. Leave it out for all of it"),
+			Argument.withDescription(
+				"Folder in the volume. Leave it out for all of it",
+			),
 			Argument.withDefault(""),
 		),
 		project: projectFlag,
@@ -187,12 +190,20 @@ const push = Command.make(
 		const folium = yield* Folium;
 		const fs = yield* FileSystem.FileSystem;
 		const paths = yield* Path.Path;
+		const content = yield* fs.readFile(from);
+		if (content.length > MAX_FILE_BYTES) {
+			return yield* new CliFailure({
+				code: "unavailable",
+				message: `${from} is bigger than 10 MB. Copy it to the server instead`,
+				next: [],
+			});
+		}
 		const project = yield* openProject(wanted);
 		const { id: serviceId } = yield* findService(project, service);
 		yield* folium.SaveFile({
 			serviceId,
 			path: Option.getOrElse(file, () => paths.basename(from)),
-			content: yield* fs.readFile(from),
+			content,
 			isRedeploying: true,
 		});
 		yield* finishDeploy(wait, {

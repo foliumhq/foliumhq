@@ -104,6 +104,14 @@ off, and the app stays without it on later deploys. For 30 days, only the same
 organization can add it back with `folium domains add`; after that, anyone can
 get it.
 
+## Keep files
+
+Each deploy starts from a clean copy. `folium volumes set <service> /data` keeps
+a folder, and `--file` keeps one file, like a config file that can't be in the
+repo. Then `folium volumes push <service> <file>` puts a file there and redeploys,
+and `pull` copies one back. Files can have secrets: don't print them. `push`
+replaces a file and `remove` deletes it for good, so ask first.
+
 ## Delete and restore
 
 `folium delete` and `folium servers delete` can be undone for 7 days with

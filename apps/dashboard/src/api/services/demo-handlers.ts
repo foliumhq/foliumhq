@@ -23,8 +23,8 @@ import {
 	SubscriptionRef,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { listDemoFiles } from "./demo-files";
 import { demoDeployments, phaseLogs } from "./demo-deployments";
+import { listDemoFiles } from "./demo-files";
 import {
 	type DemoOrganizations,
 	demoUser,
@@ -1043,7 +1043,9 @@ export const DemoHandlers = FoliumRpc.toLayer(
 				if (volume.isFile) {
 					const name = volume.path.slice(volume.path.lastIndexOf("/") + 1);
 					yield* changeFiles(serviceId, (files) =>
-						files.has(name) ? files : new Map(files).set(name, new Uint8Array()),
+						files.has(name)
+							? files
+							: new Map(files).set(name, new Uint8Array()),
 					);
 				}
 				yield* redeploy(serviceId);
@@ -1168,9 +1170,7 @@ export const DemoHandlers = FoliumRpc.toLayer(
 								kind,
 								project: project.name,
 								outcome:
-									volume !== null
-										? ("deleted" as const)
-										: ("moves" as const),
+									volume !== null ? ("deleted" as const) : ("moves" as const),
 							})),
 					),
 				),

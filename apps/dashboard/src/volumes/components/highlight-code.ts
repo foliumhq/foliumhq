@@ -68,7 +68,9 @@ const colors: Partial<Record<string, LogToken["color"]>> = {
 
 function getLanguage(path: string) {
 	const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
-	return name.startsWith(".env") ? "env" : name.slice(name.lastIndexOf(".") + 1);
+	return name.startsWith(".env")
+		? "env"
+		: name.slice(name.lastIndexOf(".") + 1);
 }
 
 function readNode(

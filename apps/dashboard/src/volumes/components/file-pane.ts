@@ -10,7 +10,7 @@ import { ConfirmDialog } from "#components/confirm-dialog";
 import { DeleteFile } from "../commands/delete-file";
 import { DownloadFile } from "../commands/download-file";
 import { SaveFile } from "../commands/save-file";
-import { getFailure } from "../get-failure";
+import { getCauseFailure, getFailure } from "../get-failure";
 import { GetFile } from "../queries/get-file";
 import { CodeEditor } from "./code-editor";
 
@@ -41,6 +41,7 @@ const FilePaneNoDeps = Html.component({
 		serviceId: Schema.String,
 		folder: Schema.String,
 		file: Schema.NullOr(VolumeFile),
+		canDelete: Schema.Boolean,
 		isExpanded: Schema.Boolean,
 	}),
 	model: Schema.Struct({
@@ -87,8 +88,7 @@ const FilePaneNoDeps = Html.component({
 				),
 			);
 		},
-		SucceededSaveFile: ($, { path }) =>
-			$.emit(FilePaneEvents.Saved({ path })),
+		SucceededSaveFile: ($, { path }) => $.emit(FilePaneEvents.Saved({ path })),
 		ClickedDownload: ($, { path }) =>
 			$.evolve({ error: null }).run(
 				DownloadFile.make({ serviceId: $.props.serviceId, path }).pipe(
@@ -115,16 +115,17 @@ const FilePaneNoDeps = Html.component({
 		FailedRequest: ($, { reason }) => $.evolve({ error: reason }),
 	},
 	view: (h, { name, draft, isDeleting, error }) => {
-		const { file, isExpanded } = h.props;
+		const { file, canDelete, isExpanded } = h.props;
 		const loaded = AsyncResult.isSuccess(h.queries.file)
 			? h.queries.file.value.text
 			: null;
 		const isLoading = file !== null && AsyncResult.isInitial(h.queries.file);
 		const isTooBig = file !== null && file.size > MAX_TEXT_BYTES;
-		const isUnreadable = AsyncResult.isSuccess(h.queries.file) && loaded === null;
+		const isUnreadable =
+			AsyncResult.isSuccess(h.queries.file) && loaded === null;
 		const text = draft ?? loaded ?? (file === null ? "" : null);
 		const failure = AsyncResult.isFailure(h.queries.file)
-			? "Couldn’t open this file. Try again."
+			? getCauseFailure(h.queries.file.cause)
 			: null;
 		const problem = error ?? failure;
 
@@ -159,6 +160,7 @@ const FilePaneNoDeps = Html.component({
 				),
 				text !== null &&
 					CodeEditor(h, {
+						label: file?.path ?? "New file",
 						path: file?.path ?? name,
 						text,
 						hasLineNumbers: isExpanded,
@@ -168,9 +170,7 @@ const FilePaneNoDeps = Html.component({
 					h.p
 						.class("file-empty")
 						.children(
-							isTooBig
-								? "Too big to edit here"
-								: "This isn’t a text file",
+							isTooBig ? "Too big to edit here" : "This isn’t a text file",
 						),
 				h.div.class("drawer-pane-actions").children(
 					text !== null &&
@@ -190,11 +190,12 @@ const FilePaneNoDeps = Html.component({
 								disabled: h.isRunning(DownloadFile),
 								onPress: FilePaneMessage.ClickedDownload({ path: file.path }),
 							}).children("Download"),
-							Button(h, {
-								variant: "ghost",
-								size: "sm",
-								onPress: FilePaneMessage.ClickedDelete(),
-							}).children("Delete"),
+							canDelete &&
+								Button(h, {
+									variant: "ghost",
+									size: "sm",
+									onPress: FilePaneMessage.ClickedDelete(),
+								}).children("Delete"),
 						],
 					problem !== null &&
 						!isDeleting &&

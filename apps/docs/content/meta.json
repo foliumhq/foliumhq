@@ -14,6 +14,7 @@
 		"builds",
 		"deployments",
 		"databases-and-images",
+		"volumes",
 		"---Configure & network---",
 		"variables",
 		"networking",

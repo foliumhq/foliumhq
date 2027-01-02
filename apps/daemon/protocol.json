@@ -1,14 +1,614 @@
 {
 	"title": "Protocol",
 	"type": "object",
-	"required": ["registration", "check", "verdict", "desired", "report", "fileRequest", "fileReply"],
+	"required": [
+		"registration",
+		"check",
+		"verdict",
+		"desired",
+		"report",
+		"fileRequest",
+		"fileReply"
+	],
 	"properties": {
-		"registration": {"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"token":{"type":"string"},"credential":{"type":"string"},"hostname":{"type":"string"},"vendor":{"anyOf":[{"type":"string"},{"type":"null"}]},"cpus":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},"memoryMegabytes":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},"previousCredentialHash":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["token","credential","hostname","cpus","memoryMegabytes"],"additionalProperties":true},
-		"check": {"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"token":{"type":"string"},"hostname":{"type":"string"},"vendor":{"anyOf":[{"type":"string"},{"type":"null"}]},"previousCredentialHash":{"anyOf":[{"type":"string"},{"type":"null"}]},"address":{"anyOf":[{"type":"string"},{"type":"null"}]},"answers":{"type":"object","additionalProperties":{"anyOf":[{"type":"string"},{"type":"null"}]}}},"required":["token","hostname","answers"],"additionalProperties":true},
-		"verdict": {"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"problem":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["problem"],"additionalProperties":true},
-		"desired": {"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"serverId":{"type":"string"},"workloads":{"type":"array","items":{"type":"object","properties":{"deploymentId":{"type":"string"},"serviceId":{"type":"string"},"projectId":{"type":"string"},"name":{"type":"string"},"internalName":{"anyOf":[{"type":"string"},{"type":"null"}]},"image":{"type":"string"},"downloadPath":{"anyOf":[{"type":"string"},{"type":"null"}]},"port":{"anyOf":[{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]},"isLive":{"type":"boolean"},"command":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]},"startCommand":{"anyOf":[{"type":"string"},{"type":"null"}]},"healthCheck":{"anyOf":[{"type":"object","properties":{"path":{"type":"string"},"host":{"type":"string"},"mustSucceed":{"type":"boolean"},"mustAnswer":{"type":"boolean"}},"required":["path","host","mustSucceed","mustAnswer"],"additionalProperties":true},{"type":"null"}]},"environment":{"type":"object","additionalProperties":{"type":"string"}},"volumePath":{"anyOf":[{"type":"string"},{"type":"null"}]},"isVolumeFile":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"tunnelDomains":{"type":"array","items":{"type":"string"}},"publicDomains":{"type":"array","items":{"type":"string"}},"directDomains":{"type":"array","items":{"type":"string"}},"privateAddress":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["deploymentId","serviceId","projectId","name","image","downloadPath","port","isLive","environment","volumePath","tunnelDomains","publicDomains","directDomains","privateAddress"],"additionalProperties":true}},"tunnelToken":{"anyOf":[{"type":"string"},{"type":"null"}]},"mesh":{"type":"object","properties":{"address":{"type":"string"},"discovery":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]},"peers":{"type":"array","items":{"type":"object","properties":{"publicKey":{"type":"string"},"address":{"type":"string"},"endpoint":{"anyOf":[{"type":"string"},{"type":"null"}]},"endpoints":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]}},"required":["publicKey","address","endpoint"],"additionalProperties":true}},"networks":{"type":"array","items":{"type":"object","properties":{"projectId":{"type":"string"},"number":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},"subnet":{"type":"string"},"peers":{"type":"array","items":{"type":"string"}},"hosts":{"type":"object","additionalProperties":{"type":"string"}},"proxyAddress":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["projectId","number","subnet","peers","hosts"],"additionalProperties":true}},"domains":{"anyOf":[{"type":"array","items":{"type":"object","properties":{"projectId":{"type":"string"},"name":{"type":"string"},"proxyAddress":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["projectId","name"],"additionalProperties":true}},{"type":"null"}]}},"required":["address","peers","networks"],"additionalProperties":true},"opensPorts":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"relay":{"anyOf":[{"type":"object","properties":{"addresses":{"type":"array","items":{"type":"string"}},"publicKey":{"type":"string"},"token":{"type":"string"},"domains":{"type":"array","items":{"type":"string"}},"ports":{"type":"array","items":{"type":"object","properties":{"protocol":{"type":"string","enum":["tcp","udp"]},"port":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},"publicPort":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},"deploymentId":{"type":"string"}},"required":["protocol","port","publicPort","deploymentId"],"additionalProperties":true}}},"required":["addresses","publicKey","token","domains","ports"],"additionalProperties":true},{"type":"null"}]},"removedVolumes":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]},"watchedLogs":{"anyOf":[{"type":"array","items":{"type":"string"}},{"type":"null"}]}},"required":["serverId","workloads","tunnelToken","mesh"],"additionalProperties":true},
-		"report": {"$schema":"http://json-schema.org/draft-07/schema#","oneOf":[{"type":"object","properties":{"_tag":{"type":"string","enum":["Load"]},"freePercent":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991}},"required":["_tag","freePercent"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Address"]},"address":{"type":"string"}},"required":["_tag","address"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["ClosestRelay"]},"address":{"type":"string"}},"required":["_tag","address"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Mesh"]},"publicKey":{"type":"string"},"localAddress":{"type":"string"},"answers":{"oneOf":[{"type":"object","additionalProperties":{"oneOf":[{"type":"string"},{"type":"null"}]}},{"type":"null"}]}},"required":["_tag","publicKey","localAddress"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Links"]},"connected":{"type":"array","items":{"type":"string"}},"failed":{"type":"array","items":{"type":"string"}}},"required":["_tag","connected","failed"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["PortsTaken"]}},"required":["_tag"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["VolumeRemoved"]},"serviceId":{"type":"string"}},"required":["_tag","serviceId"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Progress"]},"deploymentId":{"type":"string"},"step":{"type":"string","enum":["pulling","starting","live"]},"internalPort":{"oneOf":[{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]}},"required":["_tag","deploymentId","step"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Received"]},"deploymentId":{"type":"string"},"megabytes":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},"totalMegabytes":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991}},"required":["_tag","deploymentId","megabytes","totalMegabytes"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Failed"]},"deploymentId":{"type":"string"},"error":{"type":"string"}},"required":["_tag","deploymentId","error"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Log"]},"deploymentId":{"type":"string"},"phase":{"type":"string","enum":["deploy","start"]},"text":{"type":"string"}},"required":["_tag","deploymentId","phase","text"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["AppLogs"]},"deploymentId":{"type":"string"},"lines":{"type":"array","items":{"type":"object","properties":{"at":{"type":"string"},"text":{"type":"string"}},"required":["at","text"],"additionalProperties":false}}},"required":["_tag","deploymentId","lines"],"additionalProperties":false}]},
-		"fileRequest": {"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"id":{"type":"string"},"serviceId":{"type":"string"},"action":{"oneOf":[{"type":"object","properties":{"_tag":{"type":"string","enum":["List"]},"folders":{"type":"array","items":{"type":"string"}}},"required":["_tag","folders"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Read"]},"path":{"type":"string"}},"required":["_tag","path"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Write"]},"path":{"type":"string"},"content":{"type":"string","format":"byte","contentEncoding":"base64"}},"required":["_tag","path","content"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Delete"]},"path":{"type":"string"}},"required":["_tag","path"],"additionalProperties":false}]}},"required":["id","serviceId","action"],"additionalProperties":false},
-		"fileReply": {"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"id":{"type":"string"},"result":{"oneOf":[{"type":"object","properties":{"_tag":{"type":"string","enum":["Listed"]},"files":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"isFolder":{"type":"boolean"},"size":{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991}},"required":["path","isFolder","size"],"additionalProperties":false}}},"required":["_tag","files"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Content"]},"content":{"type":"string","format":"byte","contentEncoding":"base64"}},"required":["_tag","content"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Done"]}},"required":["_tag"],"additionalProperties":false},{"type":"object","properties":{"_tag":{"type":"string","enum":["Failed"]},"error":{"type":"string"}},"required":["_tag","error"],"additionalProperties":false}]}},"required":["id","result"],"additionalProperties":false}
+		"registration": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"token": { "type": "string" },
+				"credential": { "type": "string" },
+				"hostname": { "type": "string" },
+				"vendor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"cpus": {
+					"type": "integer",
+					"minimum": -9007199254740991,
+					"maximum": 9007199254740991
+				},
+				"memoryMegabytes": {
+					"type": "integer",
+					"minimum": -9007199254740991,
+					"maximum": 9007199254740991
+				},
+				"previousCredentialHash": {
+					"anyOf": [{ "type": "string" }, { "type": "null" }]
+				}
+			},
+			"required": [
+				"token",
+				"credential",
+				"hostname",
+				"cpus",
+				"memoryMegabytes"
+			],
+			"additionalProperties": true
+		},
+		"check": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"token": { "type": "string" },
+				"hostname": { "type": "string" },
+				"vendor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"previousCredentialHash": {
+					"anyOf": [{ "type": "string" }, { "type": "null" }]
+				},
+				"address": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"answers": {
+					"type": "object",
+					"additionalProperties": {
+						"anyOf": [{ "type": "string" }, { "type": "null" }]
+					}
+				}
+			},
+			"required": ["token", "hostname", "answers"],
+			"additionalProperties": true
+		},
+		"verdict": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"problem": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+			},
+			"required": ["problem"],
+			"additionalProperties": true
+		},
+		"desired": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"serverId": { "type": "string" },
+				"workloads": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"deploymentId": { "type": "string" },
+							"serviceId": { "type": "string" },
+							"projectId": { "type": "string" },
+							"name": { "type": "string" },
+							"internalName": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"image": { "type": "string" },
+							"downloadPath": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"port": {
+								"anyOf": [
+									{
+										"type": "integer",
+										"minimum": -9007199254740991,
+										"maximum": 9007199254740991
+									},
+									{ "type": "null" }
+								]
+							},
+							"isLive": { "type": "boolean" },
+							"command": {
+								"anyOf": [
+									{ "type": "array", "items": { "type": "string" } },
+									{ "type": "null" }
+								]
+							},
+							"startCommand": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"healthCheck": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"path": { "type": "string" },
+											"host": { "type": "string" },
+											"mustSucceed": { "type": "boolean" },
+											"mustAnswer": { "type": "boolean" }
+										},
+										"required": ["path", "host", "mustSucceed", "mustAnswer"],
+										"additionalProperties": true
+									},
+									{ "type": "null" }
+								]
+							},
+							"environment": {
+								"type": "object",
+								"additionalProperties": { "type": "string" }
+							},
+							"volumePath": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							},
+							"isVolumeFile": {
+								"anyOf": [{ "type": "boolean" }, { "type": "null" }]
+							},
+							"tunnelDomains": {
+								"type": "array",
+								"items": { "type": "string" }
+							},
+							"publicDomains": {
+								"type": "array",
+								"items": { "type": "string" }
+							},
+							"directDomains": {
+								"type": "array",
+								"items": { "type": "string" }
+							},
+							"privateAddress": {
+								"anyOf": [{ "type": "string" }, { "type": "null" }]
+							}
+						},
+						"required": [
+							"deploymentId",
+							"serviceId",
+							"projectId",
+							"name",
+							"image",
+							"downloadPath",
+							"port",
+							"isLive",
+							"environment",
+							"volumePath",
+							"tunnelDomains",
+							"publicDomains",
+							"directDomains",
+							"privateAddress"
+						],
+						"additionalProperties": true
+					}
+				},
+				"tunnelToken": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"mesh": {
+					"type": "object",
+					"properties": {
+						"address": { "type": "string" },
+						"discovery": {
+							"anyOf": [
+								{ "type": "array", "items": { "type": "string" } },
+								{ "type": "null" }
+							]
+						},
+						"peers": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"publicKey": { "type": "string" },
+									"address": { "type": "string" },
+									"endpoint": {
+										"anyOf": [{ "type": "string" }, { "type": "null" }]
+									},
+									"endpoints": {
+										"anyOf": [
+											{ "type": "array", "items": { "type": "string" } },
+											{ "type": "null" }
+										]
+									}
+								},
+								"required": ["publicKey", "address", "endpoint"],
+								"additionalProperties": true
+							}
+						},
+						"networks": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"projectId": { "type": "string" },
+									"number": {
+										"type": "integer",
+										"minimum": -9007199254740991,
+										"maximum": 9007199254740991
+									},
+									"subnet": { "type": "string" },
+									"peers": { "type": "array", "items": { "type": "string" } },
+									"hosts": {
+										"type": "object",
+										"additionalProperties": { "type": "string" }
+									},
+									"proxyAddress": {
+										"anyOf": [{ "type": "string" }, { "type": "null" }]
+									}
+								},
+								"required": ["projectId", "number", "subnet", "peers", "hosts"],
+								"additionalProperties": true
+							}
+						},
+						"domains": {
+							"anyOf": [
+								{
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"projectId": { "type": "string" },
+											"name": { "type": "string" },
+											"proxyAddress": {
+												"anyOf": [{ "type": "string" }, { "type": "null" }]
+											}
+										},
+										"required": ["projectId", "name"],
+										"additionalProperties": true
+									}
+								},
+								{ "type": "null" }
+							]
+						}
+					},
+					"required": ["address", "peers", "networks"],
+					"additionalProperties": true
+				},
+				"opensPorts": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+				"relay": {
+					"anyOf": [
+						{
+							"type": "object",
+							"properties": {
+								"addresses": { "type": "array", "items": { "type": "string" } },
+								"publicKey": { "type": "string" },
+								"token": { "type": "string" },
+								"domains": { "type": "array", "items": { "type": "string" } },
+								"ports": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"protocol": { "type": "string", "enum": ["tcp", "udp"] },
+											"port": {
+												"type": "integer",
+												"minimum": -9007199254740991,
+												"maximum": 9007199254740991
+											},
+											"publicPort": {
+												"type": "integer",
+												"minimum": -9007199254740991,
+												"maximum": 9007199254740991
+											},
+											"deploymentId": { "type": "string" }
+										},
+										"required": [
+											"protocol",
+											"port",
+											"publicPort",
+											"deploymentId"
+										],
+										"additionalProperties": true
+									}
+								}
+							},
+							"required": [
+								"addresses",
+								"publicKey",
+								"token",
+								"domains",
+								"ports"
+							],
+							"additionalProperties": true
+						},
+						{ "type": "null" }
+					]
+				},
+				"removedVolumes": {
+					"anyOf": [
+						{ "type": "array", "items": { "type": "string" } },
+						{ "type": "null" }
+					]
+				},
+				"watchedLogs": {
+					"anyOf": [
+						{ "type": "array", "items": { "type": "string" } },
+						{ "type": "null" }
+					]
+				}
+			},
+			"required": ["serverId", "workloads", "tunnelToken", "mesh"],
+			"additionalProperties": true
+		},
+		"report": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Load"] },
+						"freePercent": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991
+						}
+					},
+					"required": ["_tag", "freePercent"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Address"] },
+						"address": { "type": "string" }
+					},
+					"required": ["_tag", "address"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["ClosestRelay"] },
+						"address": { "type": "string" }
+					},
+					"required": ["_tag", "address"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Mesh"] },
+						"publicKey": { "type": "string" },
+						"localAddress": { "type": "string" },
+						"answers": {
+							"oneOf": [
+								{
+									"type": "object",
+									"additionalProperties": {
+										"oneOf": [{ "type": "string" }, { "type": "null" }]
+									}
+								},
+								{ "type": "null" }
+							]
+						}
+					},
+					"required": ["_tag", "publicKey", "localAddress"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Links"] },
+						"connected": { "type": "array", "items": { "type": "string" } },
+						"failed": { "type": "array", "items": { "type": "string" } }
+					},
+					"required": ["_tag", "connected", "failed"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["PortsTaken"] }
+					},
+					"required": ["_tag"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["VolumeRemoved"] },
+						"serviceId": { "type": "string" }
+					},
+					"required": ["_tag", "serviceId"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Progress"] },
+						"deploymentId": { "type": "string" },
+						"step": {
+							"type": "string",
+							"enum": ["pulling", "starting", "live"]
+						},
+						"internalPort": {
+							"oneOf": [
+								{
+									"type": "integer",
+									"minimum": -9007199254740991,
+									"maximum": 9007199254740991
+								},
+								{ "type": "null" }
+							]
+						}
+					},
+					"required": ["_tag", "deploymentId", "step"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Received"] },
+						"deploymentId": { "type": "string" },
+						"megabytes": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991
+						},
+						"totalMegabytes": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991
+						}
+					},
+					"required": ["_tag", "deploymentId", "megabytes", "totalMegabytes"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Failed"] },
+						"deploymentId": { "type": "string" },
+						"error": { "type": "string" }
+					},
+					"required": ["_tag", "deploymentId", "error"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["Log"] },
+						"deploymentId": { "type": "string" },
+						"phase": { "type": "string", "enum": ["deploy", "start"] },
+						"text": { "type": "string" }
+					},
+					"required": ["_tag", "deploymentId", "phase", "text"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"_tag": { "type": "string", "enum": ["AppLogs"] },
+						"deploymentId": { "type": "string" },
+						"lines": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"at": { "type": "string" },
+									"text": { "type": "string" }
+								},
+								"required": ["at", "text"],
+								"additionalProperties": false
+							}
+						}
+					},
+					"required": ["_tag", "deploymentId", "lines"],
+					"additionalProperties": false
+				}
+			]
+		},
+		"fileRequest": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"id": { "type": "string" },
+				"serviceId": { "type": "string" },
+				"action": {
+					"oneOf": [
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["List"] },
+								"folders": { "type": "array", "items": { "type": "string" } }
+							},
+							"required": ["_tag", "folders"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Read"] },
+								"path": { "type": "string" }
+							},
+							"required": ["_tag", "path"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Write"] },
+								"path": { "type": "string" },
+								"content": {
+									"type": "string",
+									"format": "byte",
+									"contentEncoding": "base64"
+								}
+							},
+							"required": ["_tag", "path", "content"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Delete"] },
+								"path": { "type": "string" }
+							},
+							"required": ["_tag", "path"],
+							"additionalProperties": false
+						}
+					]
+				}
+			},
+			"required": ["id", "serviceId", "action"],
+			"additionalProperties": false
+		},
+		"fileReply": {
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"type": "object",
+			"properties": {
+				"id": { "type": "string" },
+				"result": {
+					"oneOf": [
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Listed"] },
+								"files": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"path": { "type": "string" },
+											"isFolder": { "type": "boolean" },
+											"size": {
+												"type": "integer",
+												"minimum": -9007199254740991,
+												"maximum": 9007199254740991
+											}
+										},
+										"required": ["path", "isFolder", "size"],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": ["_tag", "files"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Content"] },
+								"content": {
+									"type": "string",
+									"format": "byte",
+									"contentEncoding": "base64"
+								}
+							},
+							"required": ["_tag", "content"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": { "_tag": { "type": "string", "enum": ["Done"] } },
+							"required": ["_tag"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"_tag": { "type": "string", "enum": ["Failed"] },
+								"error": { "type": "string" }
+							},
+							"required": ["_tag", "error"],
+							"additionalProperties": false
+						}
+					]
+				}
+			},
+			"required": ["id", "result"],
+			"additionalProperties": false
+		}
 	}
 }
