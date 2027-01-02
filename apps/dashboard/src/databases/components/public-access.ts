@@ -236,13 +236,14 @@ const PublicAccessNoDeps = Html.component({
 								.on("input", ({ value }) =>
 									PublicAccessMessage.UpdatedIp({ ip: value }),
 								),
-							access.allowedIps.length === 0 &&
-								h.button
-									.class("text-link")
-									.attr("type", "button")
-									.disabled(h.isRunning(FindMyIp))
-									.on("click", PublicAccessMessage.ClickedOnlyMine())
-									.children("Only mine"),
+							h.button
+								.class("text-link")
+								.attr("type", "button")
+								.disabled(h.isRunning(FindMyIp))
+								.on("click", PublicAccessMessage.ClickedOnlyMine())
+								.children(
+									access.allowedIps.length === 0 ? "Only mine" : "Add mine",
+								),
 						),
 					alert,
 				),

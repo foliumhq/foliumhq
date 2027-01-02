@@ -5,13 +5,13 @@ use rustls::{
     ServerConfig,
     crypto::aws_lc_rs::{Ticketer, default_provider, sign::any_eddsa_type},
     pki_types::{CertificateDer, PrivatePkcs8KeyDer},
-    server::{AlwaysResolvesServerRawPublicKeys, ClientHello, ResolvesServerCert},
+    server::{AlwaysResolvesServerRawPublicKeys, ResolvesServerCert},
     sign::CertifiedKey,
     version::TLS13,
 };
 use tokio_rustls::TlsAcceptor;
 
-use crate::{Result, certificates::Certificates, secret::Secret};
+use crate::{Result, secret::Secret};
 
 pub const TUNNEL_PROTOCOL: &[u8] = b"folium-tunnel";
 const PRIVATE_KEY_PREFIX: &[u8] =
@@ -50,24 +50,11 @@ pub fn accept_visitors(certificates: Arc<dyn ResolvesServerCert>) -> Result<TlsA
     Ok(Arc::new(config).into())
 }
 
-#[derive(Debug)]
-struct HostCertificate {
-    certificates: Arc<Certificates>,
-    host: String,
-}
-
-impl ResolvesServerCert for HostCertificate {
-    fn resolve(&self, _: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
-        self.certificates.get(&self.host)
-    }
-}
-
-pub fn accept_databases(certificates: Arc<Certificates>, host: String) -> Result<TlsAcceptor> {
-    let resolver = HostCertificate { certificates, host };
+pub fn accept_databases(certificate: Arc<dyn ResolvesServerCert>) -> Result<TlsAcceptor> {
     let mut config = ServerConfig::builder_with_provider(Arc::new(default_provider()))
         .with_safe_default_protocol_versions()?
         .with_no_client_auth()
-        .with_cert_resolver(Arc::new(resolver));
+        .with_cert_resolver(certificate);
     config.alpn_protocols = vec![b"postgresql".into()];
     Ok(Arc::new(config).into())
 }

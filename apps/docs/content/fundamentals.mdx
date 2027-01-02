@@ -16,7 +16,7 @@ description: Core concepts, how deploys work, and what keeps running if Folium i
 
 - **GitHub repos**: built on push and deployed to your server with zero downtime.
 - **Databases and Docker images**: pulled and started directly on your server.
-- **Networking**: services in the same project reach each other at `<service>.folium.internal` (including [across servers](/networking#private-network-between-servers)). Apps from a repo get a public [free address](/domains#free-folium-addresses). Databases and Docker images stay private, unless you open a [public port](/ports) for an image.
+- **Networking**: services in the same project reach each other at `<service>.folium.internal` (including [across servers](/networking#private-network-between-servers)). Apps from a repo get a public [free address](/domains#free-folium-addresses). Databases and Docker images stay private, unless you turn on [public access](/databases-and-images#connect-from-outside) for Postgres or open a [public port](/ports) for an image.
 
 ## If Folium goes down
 

@@ -121,7 +121,7 @@ folium public off postgres
 </Tabs>
 
 - **Its own login**: a random name and password that can read and write data, but not change tables. **New login** replaces it, and the old URL stops working.
-- **Encrypted**: it needs TLS, and the certificate is a real one, so Node.js accepts it with no extra settings. The relay decrypts the traffic to pass it on.
+- **Encrypted**: it needs TLS, and the certificate is a real one, so Node.js accepts it with no extra settings. For `psql` 16 or newer to check it too, change `sslmode=require` to `sslmode=verify-full&sslrootcert=system`. The relay decrypts the traffic to pass it on.
 - **Allowed IPs**: list IPv4 addresses or ranges to keep everyone else out. With none, any IP can try to log in.
 - **Turning it off** closes open connections right away. Your apps stay connected.
 

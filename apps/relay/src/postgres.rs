@@ -1,5 +1,9 @@
-use std::{net::IpAddr, sync::Arc, time::Duration};
+use std::{fmt, net::IpAddr, sync::Arc, time::Duration};
 
+use rustls::{
+    server::{ClientHello, ResolvesServerCert},
+    sign::CertifiedKey,
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional},
     net::{TcpListener, TcpStream},
@@ -24,6 +28,20 @@ const WANTS_TLS: u32 = 80_877_103;
 const WANTS_KERBEROS: u32 = 80_877_104;
 const NEEDS_TLS: &[u8] =
     b"SFATAL\0VFATAL\0C28000\0MThis database needs TLS. Add sslmode=require to its URL\0\0";
+
+struct HostCertificate(Arc<Relay>);
+
+impl fmt::Debug for HostCertificate {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("HostCertificate")
+    }
+}
+
+impl ResolvesServerCert for HostCertificate {
+    fn resolve(&self, _: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+        self.0.certificates.get(&self.0.routes.get_host()?)
+    }
+}
 
 async fn accept_tls(tls: &TlsAcceptor, stream: Patient) -> Result<AnyStream> {
     Ok(Box::pin(tls.accept(stream).await?))
@@ -97,7 +115,7 @@ async fn welcome(
 pub async fn serve(relay: Arc<Relay>, port: u16, listener: TcpListener) -> Result<()> {
     let name = format!("postgres:{port}");
     let host = relay.routes.get_host().ok_or("Folium gave it no name")?;
-    let tls = tls::accept_databases(relay.certificates.clone(), host.clone())?;
+    let tls = tls::accept_databases(Arc::new(HostCertificate(relay.clone())))?;
     if let Some(tunnel) = relay.routes.get(&name) {
         let certificates = relay.certificates.clone();
         tokio::spawn(async move {
