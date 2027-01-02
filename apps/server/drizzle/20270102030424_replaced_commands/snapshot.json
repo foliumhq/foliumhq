@@ -1,0 +1,37 @@
+{
+	"type": "diff",
+	"version": "10",
+	"dialect": "postgres",
+	"id": "a4164438-0f63-406f-aaf3-59f74004800c",
+	"prevIds": ["4c4d2f7c-7562-4fea-91ee-5a204a3c906a"],
+	"footprints": [
+		{
+			"statementType": "add_column",
+			"statementTarget": ["column", "public", "install_tokens", "replaces"],
+			"writes": [
+				"s|col|public.install_tokens.replaces",
+				"n|col|public.install_tokens.replaces",
+				"e|col|public.install_tokens.replaces"
+			],
+			"reads": ["n|tbl|public.install_tokens", "n|sch|public"]
+		}
+	],
+	"deltas": [
+		{
+			"op": "create",
+			"row": {
+				"schema": "public",
+				"table": "install_tokens",
+				"name": "replaces",
+				"type": "text",
+				"typeSchema": null,
+				"notNull": false,
+				"dimensions": 0,
+				"default": null,
+				"generated": null,
+				"identity": null,
+				"entityType": "columns"
+			}
+		}
+	]
+}

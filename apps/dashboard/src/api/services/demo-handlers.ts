@@ -46,6 +46,10 @@ export type DemoState = DemoOrganizations & {
 	pastDeployments: ReadonlyArray<Deployment>;
 	logs: ReadonlyMap<string, ReadonlyArray<LogLine>>;
 	variables: ReadonlyMap<string, string>;
+	suggestions: ReadonlyMap<
+		string,
+		ReadonlyArray<{ name: string; place: string }>
+	>;
 	deploymentCount: number;
 };
 
@@ -843,6 +847,18 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							})),
 						),
 				),
+			Suggestions: ({ serviceId }) =>
+				watch(({ suggestions, variables }) => {
+					const saved = parseDemoVariables(variables.get(serviceId) ?? "");
+					return (suggestions.get(serviceId) ?? [])
+						.filter(({ name }) =>
+							saved.every((variable) => variable.name !== name),
+						)
+						.map((suggestion) => ({
+							...suggestion,
+							url: "https://github.com/foliumhq/foliumhq",
+						}));
+				}),
 			ConnectDatabase: Effect.fnUntraced(function* ({ serviceId, databaseId }) {
 				const { service, project } = yield* findService(serviceId);
 				const { service: database } = yield* findService(databaseId);
@@ -1088,6 +1104,9 @@ export const DemoHandlers = FoliumRpc.toLayer(
 							})),
 					),
 				),
+			ServerLinks: () => Stream.succeed([]),
+			ConnectServers: () => Effect.void,
+			RefusedServers: () => Stream.succeed([]),
 			DeletedServers: ({ organizationId }) =>
 				watch(({ deletedServers }) =>
 					deletedServers

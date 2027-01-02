@@ -4,10 +4,14 @@ import { Effect } from "effect";
 import { deployments, servers } from "../db/deploy-tables";
 import { services } from "../db/project-tables";
 import { assignPrivateAddresses } from "../deployments/assign-private-addresses";
+import { saveRouter } from "../network/save-router";
+import type { Report } from "./protocol";
+
+type MeshReport = Omit<Extract<Report, { _tag: "Mesh" }>, "_tag">;
 
 export const saveMesh = Effect.fn("saveMesh")(function* (
 	serverId: string,
-	mesh: { readonly meshKey: string; readonly localAddress: string },
+	{ publicKey: meshKey, localAddress, answers }: MeshReport,
 ) {
 	const db = yield* Writer;
 	const ownOrganization = db
@@ -20,7 +24,7 @@ export const saveMesh = Effect.fn("saveMesh")(function* (
 		.where(
 			and(
 				inArray(servers.organizationId, ownOrganization),
-				eq(servers.meshKey, mesh.meshKey),
+				eq(servers.meshKey, meshKey),
 				ne(servers.id, serverId),
 			),
 		);
@@ -29,7 +33,11 @@ export const saveMesh = Effect.fn("saveMesh")(function* (
 		return;
 	}
 
-	yield* db.update(servers).set(mesh).where(eq(servers.id, serverId));
+	yield* db
+		.update(servers)
+		.set({ meshKey, localAddress })
+		.where(eq(servers.id, serverId));
+	if (answers !== undefined) yield* saveRouter(serverId, answers);
 	const active = yield* db
 		.selectDistinct({ projectId: services.projectId })
 		.from(deployments)

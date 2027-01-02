@@ -1,4 +1,4 @@
-use std::{collections::HashMap, net::UdpSocket, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use bollard::Docker;
 use futures_util::{SinkExt, StreamExt, future::join_all};
@@ -34,17 +34,11 @@ fn get_load(system: &mut System) -> Report {
     }
 }
 
-fn get_public_address() -> Option<String> {
+pub fn get_public_address() -> Option<String> {
     let mut response = ureq::get("https://1.1.1.1/cdn-cgi/trace").call().ok()?;
     let trace = response.body_mut().read_to_string().ok()?;
     let address = trace.lines().find_map(|line| line.strip_prefix("ip="));
     address.map(String::from)
-}
-
-fn get_local_address() -> Option<String> {
-    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
-    socket.connect("1.1.1.1:53").ok()?;
-    Some(socket.local_addr().ok()?.ip().to_string())
 }
 
 async fn measure(address: &str) -> Option<Duration> {
@@ -88,26 +82,34 @@ async fn report_closest_relay(
     }
 }
 
-async fn report_address(public_key: String, reports: UnboundedSender<Report>) {
+async fn report_address(reports: UnboundedSender<Report>) {
     let mut every = interval(Duration::from_secs(600));
     loop {
         every.tick().await;
-        if let Some(local_address) = get_local_address() {
-            let public_key = public_key.clone();
-            let _ = reports.send(Report::Mesh {
-                local_address,
-                public_key,
-            });
-        }
         if let Ok(Some(address)) = spawn_blocking(get_public_address).await {
             let _ = reports.send(Report::Address { address });
         }
     }
 }
 
+async fn report_latest(
+    mut latest: watch::Receiver<Option<Report>>,
+    reports: UnboundedSender<Report>,
+) {
+    loop {
+        let report = latest.borrow_and_update().clone();
+        if let Some(report) = report {
+            let _ = reports.send(report);
+        }
+        if latest.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
 pub async fn run(
     folium: &Folium,
-    public_key: &str,
+    mesh_reports: &[watch::Receiver<Option<Report>>],
     saved: &watch::Sender<Option<ProtocolDesired>>,
     proxy: &Arc<Mutex<Proxy>>,
 ) -> Result<()> {
@@ -125,7 +127,10 @@ pub async fn run(
     let mut deploys: HashMap<String, AbortHandle> = HashMap::new();
     let mut followed: HashMap<String, AbortHandle> = HashMap::new();
     let mut system = System::new().map_err(|error| error.to_string())?;
-    tasks.spawn(report_address(public_key.into(), reports.clone()));
+    tasks.spawn(report_address(reports.clone()));
+    for latest in mesh_reports {
+        tasks.spawn(report_latest(latest.clone(), reports.clone()));
+    }
     let mut load = interval(Duration::from_secs(10));
 
     loop {

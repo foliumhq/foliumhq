@@ -7,6 +7,9 @@
 	@www host www.foliumhq.com
 	redir @www https://foliumhq.com{uri} permanent
 
+	@slash path_regexp slash ^((/[\w-]+)+)/$
+	redir @slash {re.slash.1}{?query} permanent
+
 	root * {{.DIST_DIR}}
 	encode zstd gzip
 	header {
@@ -15,7 +18,17 @@
 		X-Frame-Options DENY
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		?Cache-Control no-cache
 	}
+
+	@hashed {
+		path_regexp ^/(_next/static/.+|assets/.+-[\w-]{8}\.(js|css|woff2))$
+		file
+	}
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	@copies path *.md *.txt /api/search
+	header @copies X-Robots-Tag noindex
 
 	try_files {path} {path}.html {path}/index.html
 	file_server
