@@ -25,6 +25,7 @@ Failed [CLI](/cli) commands exit with `1`. In JSON mode, stderr receives single-
 | --------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `bad_usage`     | Invalid args, flags, or ambiguous project/org.                             | Run `folium <command> --help` or pass `--project` / `--organization`. |
 | `not_logged_in` | Missing or expired login.                                                  | Run `folium login`.                                                   |
+| `query_failed`  | SQL or Redis command failed, timed out, or returned too much data.         | Fix the query or add a `limit`.                                       |
 | `login_failed`  | Device code expired or already used.                                       | Run `folium login` again.                                             |
 | `unreachable`   | Can't reach Folium or disconnected while waiting.                          | Retry or check server availability.                                   |
 | `not_found`     | Project, service, server, domain, port, or deploy not found.               | List resources (`folium list`, `folium servers list`).                |
