@@ -22,6 +22,27 @@ test("a first deploy goes from a repo to a live site with its own domain", async
 	).toBeVisible({ timeout: 20_000 });
 });
 
+test("an app goes private when its free address is removed", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/app");
+	await screen.getByRole("button", /foliumhq\/foliumhq/).tap();
+	await screen.getByRole("button", /Vultr/).tap();
+	await expect(
+		screen.getByRole("button", /^site Live website\.folium\.run/),
+	).toBeVisible({ timeout: 30_000 });
+
+	await screen.getByRole("tab", "Domains").tap();
+	await screen.getByRole("button", /^website\.folium\.run/).tap();
+	await screen.getByRole("button", "Remove").tap();
+	await screen
+		.getByRole("dialog", "Remove website.folium.run?")
+		.getByRole("button", "Remove")
+		.tap();
+	await expect(screen.getByRole("button", /^site Live Private/)).toBeVisible();
+});
+
 test("a visitor opens the workspace, redeploys a service and goes back", async ({
 	app,
 	screen,
@@ -90,6 +111,28 @@ test("everything in a service's panel can be reached", async ({
 	}
 });
 
+test("a failed deployment and an empty project can be copied for an agent", async ({
+	app,
+	screen,
+	browser,
+}) => {
+	await app.open("/p/analytics");
+	await screen.getByRole("button", /^ingest Failed/).tap();
+	await expect(screen.getByRole("alert")).toHaveText(
+		"It stopped before opening port 8080",
+	);
+	await expect.poll(() => getCutOff(browser)).toEqual([]);
+	await screen.getByRole("button", "Copy for your agent to fix").tap();
+	await expect(screen.getByRole("button", "Copied")).toBeVisible();
+
+	await app.open("/p/website");
+	await screen.getByRole("button", /^Deploy with the CLI/).tap();
+	await expect(
+		screen.getByRole("button", "Deploy with the CLI Copied"),
+	).toBeVisible();
+	await expect.poll(() => getCutOff(browser)).toEqual([]);
+});
+
 test("a public port opens at an address and closes again", async ({
 	app,
 	screen,
@@ -137,6 +180,31 @@ test("saved variables redeploy the app and are there next time", async ({
 	await expect(screen.getByRole("textbox", "Value")).toHaveValue("sk_test_51N");
 });
 
+test("a variable the code reads is suggested until it has a value", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/storefront");
+	await screen.getByRole("button", /^api Live/).tap();
+	await screen.getByRole("tab", "Variables").tap();
+	const suggestions = screen.getByRole("group", "Found in your code");
+	await suggestions.getByRole("button", "STRIPE_SECRET_KEY").tap();
+	await expect(screen.getByRole("textbox", "Name")).toHaveValue(
+		"STRIPE_SECRET_KEY",
+	);
+	await expect(screen.getByRole("link", ".env.example:4")).toBeVisible();
+	await screen.getByRole("textbox", "Value").fill("sk_test_51N");
+	await screen.getByRole("button", "Save and redeploy").tap();
+	await expect(
+		suggestions.getByRole("button", "STRIPE_SECRET_KEY"),
+	).toBeHidden();
+	await expect(
+		screen
+			.getByRole("group", "Variables")
+			.getByRole("button", "STRIPE_SECRET_KEY"),
+	).toBeVisible();
+});
+
 test("a deleted database and a deleted server come back", async ({
 	app,
 	screen,
@@ -151,7 +219,7 @@ test("a deleted database and a deleted server come back", async ({
 		.tap();
 	await expect(screen.getByRole("button", /^redis/)).toBeHidden();
 
-	await screen.getByRole("button", "Add").tap();
+	await screen.getByRole("combobox", "Add a service or paste an image").tap();
 	await screen.getByRole("button", "Restore redis").tap();
 	await expect(screen.getByRole("button", /^redis Live/)).toBeVisible({
 		timeout: 30_000,
@@ -168,6 +236,35 @@ test("a deleted database and a deleted server come back", async ({
 	await expect(screen.getByRole("button", /^postgres Live/)).toBeVisible({
 		timeout: 30_000,
 	});
+});
+
+test("a repo, a database and a pasted image join the open project", async ({
+	app,
+	screen,
+}) => {
+	await app.open("/p/blog");
+	const add = screen.getByRole("combobox", "Add a service or paste an image");
+	await add.tap();
+	await screen.getByRole("option", "Database").tap();
+	await screen.getByRole("option", "Redis").tap();
+	await expect(screen.getByRole("button", /^redis/)).toBeVisible();
+
+	await add.fill("ghcr.io/acme/worker:2");
+	await add.press("Enter");
+	await expect(screen.getByRole("button", /^worker/)).toBeVisible();
+
+	await add.tap();
+	await screen.getByRole("option", "Repo").tap();
+	await expect(
+		screen.getByRole("button", /^Deploy with the CLI/),
+	).toBeVisible();
+	await screen.getByRole("combobox", "Find a repo").fill("docs");
+	await screen.getByRole("option", "foliumhq/docs").tap();
+	await expect(screen.getByRole("status")).toContainText(
+		"Reading foliumhq/docs",
+	);
+	await expect(screen.getByRole("button", /^site/)).toBeVisible();
+	await expect(screen.getByRole("button", "Blog")).toBeVisible();
 });
 
 test("a typed reference to another service is completed", async ({

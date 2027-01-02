@@ -1,0 +1,3 @@
+ALTER TABLE "removed_addresses" ADD COLUMN "organization_id" text;--> statement-breakpoint
+ALTER TABLE "removed_addresses" ADD COLUMN "release_at" timestamp with time zone DEFAULT now() + interval '30 days' NOT NULL;--> statement-breakpoint
+ALTER TABLE "removed_addresses" ADD CONSTRAINT "removed_addresses_organization_id_organizations_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE SET NULL;

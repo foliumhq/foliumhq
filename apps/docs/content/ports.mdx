@@ -1,5 +1,6 @@
 ---
 title: Public ports
+metaTitle: Public TCP and UDP ports with no port forwarding
 description: Give game servers, brokers and other TCP or UDP apps a public address, with no open ports on your server.
 ---
 
@@ -28,9 +29,8 @@ folium ports open voice 9987 --udp
 You get an address like `br.relay.foliumhq.com:20417`. It works within seconds once the service is live, and keeps working when you redeploy or [move the service](/placement#pinning-and-moving-a-service). After a move to a far away server, Folium may show a new address on a closer relay.
 
 - **Not encrypted by Folium**: traffic between your visitors and the relay is only encrypted if your app does it, for example with TLS.
-- **Visitor IPs are hidden**: your app sees a private address as the source.
+- **Your app sees the visitor's IP** as the source of each connection. The port number is different. Don't use it to decide who gets in over UDP, where a sender can fake their IP. Websites and APIs on a [domain](/domains#visitor-ips) get the IP in a header.
 - **Databases stay private**: Postgres and Redis can't have a public port.
-- **UDP packets** fit up to 4,000 bytes.
 
 Doesn't connect? Run the install command again on a server you connected before ports existed.
 

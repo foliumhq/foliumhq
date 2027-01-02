@@ -40,7 +40,7 @@ Running `folium deploy` again on an existing repo redeploys all services from th
 
 Click a service card:
 
-- **Deployments** shows the last 50 deploys with build logs and errors.
+- **Deployments** shows the last 50 deploys with build logs and errors. On a failed one, **Copy for your agent to fix** copies the error, the log and the CLI commands to paste into your coding agent.
 - **Logs** streams live app output (opens on the last 500 lines).
 
 </Tab>
@@ -53,7 +53,7 @@ folium logs api --follow
 folium logs api --deployment <id>
 ```
 
-`folium logs` follows an active deploy until it finishes, then prints recent app logs. Use `--follow` to keep streaming, or `folium logs` to view lines older than the canvas's 500-line window.
+`folium logs` follows an active deploy until it finishes, then prints recent app logs, or why the deploy failed. Use `--follow` to keep streaming, or `folium logs` to view lines older than the canvas's 500-line window.
 
 </Tab>
 </Tabs>

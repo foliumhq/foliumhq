@@ -1,5 +1,6 @@
 ---
 title: Domains and HTTPS
+metaTitle: Custom domains and HTTPS with no open ports
 description: Route HTTPS traffic to your services with free Folium addresses or your own custom domains.
 ---
 
@@ -8,10 +9,11 @@ description: Route HTTPS traffic to your services with free Folium addresses or 
 On hosted Folium (or self-hosted instances with [`APPS_DOMAIN`](/self-hosting-config#optional) and [a relay](/self-hosting#relay)), every app deployed from a repo gets a free HTTPS URL, including APIs and `Dockerfile` apps. No public IP or open ports needed.
 
 - An app gets its address on its first deploy. Apps that were already live without one stay private.
-- It works like [your own domain](#your-own-domain): traffic goes through a Folium relay, and your server holds the certificate.
+- It works like [your own domain](#your-own-domain): traffic goes through a Folium relay, which handles HTTPS for your app.
 - HTTP redirects to HTTPS (`308`).
 - The subdomain comes from the repo name (with a random suffix if taken or reserved). In a monorepo, APIs add their service name, like `shop-api`.
-- Free addresses can't be removed.
+- To make an app private, remove its address in the **Domains** tab or with `folium domains remove shop.folium.run`. It stays private on later deploys.
+- For 30 days after you remove an address or its app is gone for good, only your organization can use it again, with `folium domains add shop shop.folium.run`. After that, anyone can get it.
 - The address is public, so protect anything that shouldn't be open to everyone with a login or a token.
 - Databases stay private. Standalone Docker images don't support domains yet.
 
@@ -19,7 +21,9 @@ On hosted Folium (or self-hosted instances with [`APPS_DOMAIN`](/self-hosting-co
 
 Attach a custom domain to any deployed repo service (not databases or standalone Docker images). HTTPS certificates are provisioned and renewed automatically.
 
-No public IP or open ports needed. Your domain points at the Folium relay closest to your server, and your server connects out to it. Traffic stays encrypted through the relay and your server holds the certificate, so Folium can't read what your visitors send.
+No public IP or open ports needed. Your domain points at the Folium relay closest to your server, and your server connects out to it. The relay handles HTTPS and passes each request on over an encrypted connection.
+
+Because HTTPS ends at the relay, hosted Folium can technically read the traffic of your sites. If that's not okay for an app, run [your own relay](/self-hosting#relay).
 
 Self-hosting? Set up [your own relay](/self-hosting#relay). Without one, domains point straight at your server, which then needs a public IPv4 address with ports `80` and `443` open and free.
 
@@ -46,13 +50,19 @@ The `TXT` record proves the domain is yours, so nobody else can serve it. Withou
 
 Folium checks DNS and issues the HTTPS certificate automatically. If it doesn't go live within 5 minutes, the status switches to **Failed** with the reason—once fixed, it retries automatically.
 
-Calls from other services in the same project to your custom domain stay private. See [Calls between your own services](/networking#calls-between-your-own-services).
+Services in the same project can skip the relay. See [Calls between your own services](/networking#calls-between-your-own-services).
 
 ### Domains on open ports
 
 A domain that points straight at your server keeps working. To stop needing open ports, point its `A` record at the relay's address, the one Folium shows when you add a new domain. Folium switches it within a minute, and the server closes its ports an hour later.
 
 If someone else added the same domain to their Folium, it also needs the `TXT` record. Add that one first to avoid downtime: it has the same value for all your domains.
+
+### Visitor IPs
+
+Your app gets the visitor's IP in the `X-Forwarded-For` and `X-Real-IP` headers. Visitors can't fake them: Folium replaces whatever they send. `X-Forwarded-Proto` and `X-Forwarded-Host` are set too.
+
+Many frameworks ignore these headers until you turn them on, like `app.set("trust proxy", true)` in Express.
 
 ### List and remove domains
 
@@ -67,5 +77,5 @@ You can also remove a domain from the service's **Domains** tab.
 
 When you [move a service](/placement#pinning-and-moving-a-service) to another server:
 
-- **Free Folium addresses** follow the service. They're usually down for a few seconds, and up to a minute, while the new server gets a certificate.
+- **Free Folium addresses** follow the service. They're usually down for a few seconds, and up to a minute, while the new server takes over.
 - **Custom domains** follow the service with no DNS change. If the new server is far away, point the `A` record at the relay closest to it for a faster site: `folium domains list --json` has its IP. The site is usually down for a few seconds, and up to a minute, while the new server takes over. Without a relay, update your `A` record to the new server's IP; the old server keeps serving for 1 hour after the domain goes live on the new one.

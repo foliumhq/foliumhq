@@ -1,4 +1,4 @@
-import type { Server } from "@foliumhq/api/server";
+import { CONNECTION_HELP_URL, type Server } from "@foliumhq/api/server";
 import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { Folium, readNow } from "../folium";
@@ -9,6 +9,7 @@ import {
 } from "../organizations/find-organization";
 import { Output } from "../output";
 import { projectFlag } from "../projects/open-project";
+import { connectServers } from "./connect";
 import { deleteServer } from "./delete";
 import { findServer } from "./find-server";
 import { restoreServer } from "./restore";
@@ -29,8 +30,9 @@ const list = Command.make(
 		const output = yield* Output;
 		const organizationId = yield* findOrganizationId(organization, project);
 		const servers = yield* readNow(folium.Servers({ organizationId }));
-		yield* output.print(
-			{ servers },
+		const links = yield* readNow(folium.ServerLinks({ organizationId }));
+		const refused = yield* readNow(folium.RefusedServers({ organizationId }));
+		const table =
 			servers.length === 0
 				? "No servers yet. Run folium servers add"
 				: formatTable(
@@ -39,7 +41,16 @@ const list = Command.make(
 							error ?? labels[status],
 							`${Math.round(freePercent)}% free`,
 						]),
-					),
+					);
+		const problems = [
+			...links.flatMap(({ problem }) => problem?.message ?? []),
+			...refused.map(({ message }) => message),
+		];
+		const help =
+			problems.length === 0 ? [] : [`Learn more: ${CONNECTION_HELP_URL}`];
+		yield* output.print(
+			{ servers, links, refused },
+			[table, ...problems, ...help].join("\n"),
 		);
 	}),
 ).pipe(
@@ -119,5 +130,12 @@ const rename = Command.make(
 
 export const servers = Command.make("servers").pipe(
 	Command.withDescription("See, connect, rename and delete servers"),
-	Command.withSubcommands([list, add, rename, deleteServer, restoreServer]),
+	Command.withSubcommands([
+		list,
+		add,
+		connectServers,
+		rename,
+		deleteServer,
+		restoreServer,
+	]),
 );

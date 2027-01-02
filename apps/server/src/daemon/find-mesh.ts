@@ -1,12 +1,23 @@
 import { Reader } from "@foliumhq/live/live";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	getTableColumns,
+	gt,
+	inArray,
+	isNull,
+	sql,
+} from "drizzle-orm";
 import { Effect } from "effect";
-import { deployments, servers } from "../db/deploy-tables";
+import { DiscoveryConfig } from "../config";
+import { deployments, linkRequests, servers } from "../db/deploy-tables";
 import { domains, privateProxies } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
 import { toInternalName } from "./to-internal-name";
 
 const HOSTS_PER_NETWORK = 4_096;
+const MESH_PORT = 51_840;
 const FIRST_PRIVATE_ADDRESS = 192 * 65_536;
 
 const toAddress = (number: number) =>
@@ -14,6 +25,34 @@ const toAddress = (number: number) =>
 
 export const toPrivateAddress = (network: number, host: number) =>
 	toAddress(FIRST_PRIVATE_ADDRESS + network * HOSTS_PER_NETWORK + host);
+
+type Server = typeof servers.$inferSelect;
+
+const getPublicAddress = ({ meshEndpoint, address }: Server) =>
+	meshEndpoint?.split(":")[0] ?? address;
+
+const toPeer = (
+	self: Server | undefined,
+	server: Server & { readonly meshKey: string },
+) => {
+	const { meshKey, meshNumber, address, localAddress, meshEndpoint } = server;
+	const isBehindSameRouter =
+		self !== undefined && getPublicAddress(self) === getPublicAddress(server);
+	const toOpen = (ip: string | null) =>
+		ip === null ? null : `${ip}:${MESH_PORT}`;
+	const endpoints = [
+		isBehindSameRouter ? toOpen(localAddress) : null,
+		meshEndpoint,
+		toOpen(getPublicAddress(server)),
+		toOpen(address),
+	];
+	return {
+		publicKey: meshKey,
+		address: toAddress(meshNumber),
+		endpoint: isBehindSameRouter ? localAddress : address,
+		endpoints: [...new Set(endpoints.filter((endpoint) => endpoint !== null))],
+	};
+};
 
 export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 	const db = yield* Reader;
@@ -74,6 +113,7 @@ export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 				isNull(services.purgeAt),
 				eq(domains.isFolium, false),
 				eq(domains.status, "live"),
+				eq(domains.isDirect, true),
 				eq(domains.pointsHere, true),
 			),
 		)
@@ -89,15 +129,24 @@ export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 		.filter(({ server, status }) => server.id === serverId && status === "live")
 		.map(({ projectId, name }) => `${projectId}/${name}`);
 
+	const requested = yield* db
+		.select(getTableColumns(servers))
+		.from(linkRequests)
+		.innerJoin(servers, eq(servers.id, linkRequests.peerId))
+		.where(
+			and(
+				eq(linkRequests.serverId, serverId),
+				gt(linkRequests.expiresAt, sql`now()`),
+				isNull(servers.purgeAt),
+			),
+		)
+		.orderBy(asc(servers.createdAt));
 	const peers = new Map(
-		remote.map(({ server }) => {
-			const { id, meshKey, meshNumber, address, localAddress } = server;
-			const isBehindSameRouter = address === self?.address;
-			const endpoint = isBehindSameRouter ? localAddress : address;
-			return [
-				id,
-				{ publicKey: meshKey, address: toAddress(meshNumber), endpoint },
-			];
+		[...remote.map(({ server }) => server), ...requested].flatMap((server) => {
+			const { id, meshKey } = server;
+			return meshKey === null
+				? []
+				: [[id, toPeer(self, { ...server, meshKey })]];
 		}),
 	);
 	const networks = new Map(
@@ -153,6 +202,7 @@ export const findMesh = Effect.fn("findMesh")(function* (serverId: string) {
 	);
 	return {
 		address: toAddress(self?.meshNumber ?? 0),
+		discovery: yield* DiscoveryConfig.pipe(Effect.orDie),
 		peers: [...peers.values()],
 		networks: [...networks.values()],
 		domains: privateDomains,

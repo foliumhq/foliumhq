@@ -171,7 +171,9 @@ const waitForServices = Effect.fn("waitForServices")(function* ({
 			message: broken
 				.map((service) => `${service.name}: ${getProblem(service)}`)
 				.join("\n"),
-			next: broken.map(({ name }) => `folium logs ${name}`),
+			next: broken.map(
+				({ name }) => `folium logs ${name} --project ${projectId}`,
+			),
 		});
 	}
 	yield* output.print(

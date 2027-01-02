@@ -72,6 +72,10 @@ user pays or confirms: give them the link, and never confirm it for them.
 
 ## Variables
 
+`folium env suggestions` lists the variables a service's code reads that aren't
+set yet, and where. It's a guess from the code: some are optional. Check the
+place before you ask the user for a value.
+
 `folium env list` shows names only. `folium env pull` writes the values to a
 file: don't print them. Changing a variable redeploys the commit that is live,
 and every service that uses the value. Only `folium redeploy` and
@@ -98,6 +102,10 @@ Websites and APIs get a domain: `folium domains add`. Anything else that speaks
 TCP or UDP gets a public address with `folium ports open <service> <port>`. It
 puts the app on the internet, so only open one when the user asks. Databases
 can't have one.
+
+Apps from a repo may also get a free address. `folium domains remove` takes it
+off for good: the app stays without it on later deploys, and nobody can use that
+address again.
 
 ## Delete and restore
 

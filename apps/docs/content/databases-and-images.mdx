@@ -1,5 +1,6 @@
 ---
 title: Databases and images
+metaTitle: Run Postgres, Redis and Docker images on your server
 description: Run Postgres or Redis with persistent storage on your servers, or deploy any public Docker image.
 ---
 
@@ -17,7 +18,7 @@ Folium runs **Postgres** and **Redis** privately on your servers with persistent
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
 <Tab value="Canvas">
 
-Click **Add** in the top bar (or open an empty project) and pick **Postgres** or **Redis**.
+In the bar at the bottom of the canvas, pick **Database**, then **Postgres** or **Redis**. In an empty project, pick one from the list.
 
 </Tab>
 <Tab value="CLI">
@@ -37,7 +38,7 @@ Duplicate names are numbered automatically (`postgres-2`, `postgres-3`).
 - **Stays on its server**: database files live on the server where it was created. Moving a database to another server isn't supported yet.
 - **Brief restart on redeploy**: databases restart briefly when redeployed. If a redeploy fails or is cancelled, the previous version comes back within a minute (re-run the install command on older servers to enable this).
 - **Private only**: databases never get public URLs, custom domains or [public ports](/ports).
-- **7-day restore**: deleting a database keeps its data for 7 days. Restore it from **Add** or `folium restore`. Apps pointing to a deleted database wait until you restore or replace it.
+- **7-day restore**: deleting a database keeps its data for 7 days. Restore it from the bar at the bottom of the canvas or with `folium restore`. Apps pointing to a deleted database wait until you restore or replace it.
 
 <Callout type="warn" title="No automatic backups">
 	Your server holds the only copy of your data. Back up anything important
@@ -102,12 +103,21 @@ Postgres has two more tabs:
 
 ## Docker images
 
-Deploy any public Docker image from the CLI:
+<Tabs groupId="interface" items={["Canvas", "CLI"]} persist>
+<Tab value="Canvas">
+
+Paste any public image, like `ghcr.io/acme/worker:2`, in the bar at the bottom of the canvas and press Enter. In an empty project, use the CLI.
+
+</Tab>
+<Tab value="CLI">
 
 ```bash
 folium add nginx:latest
 folium add ghcr.io/acme/worker:2
 ```
+
+</Tab>
+</Tabs>
 
 Omitting a tag defaults to `:latest`. The service name comes from the image name (`worker` for `ghcr.io/acme/worker:2`).
 

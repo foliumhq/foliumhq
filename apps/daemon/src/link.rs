@@ -1,23 +1,21 @@
 use std::{
     fs::{self, File},
-    net::IpAddr,
     path::Path,
     process::Command,
     thread,
-    time::{Duration, SystemTime},
 };
 
 use nix::sched::{CloneFlags, setns};
-use wireguard_control::{Backend, Device, DeviceUpdate, InterfaceName, Key, PeerConfigBuilder};
+use wireguard_control::{Backend, Device, DeviceUpdate, InterfaceName, Key};
 
 use crate::{
     Result,
-    protocol::{Mesh, Peer, PrivateNetwork},
+    protocol::{Mesh, PrivateNetwork},
 };
 
-const NAMESPACE: &str = "folium";
-const LINK: &str = "folium";
-const LISTEN_PORT: u16 = 51_840;
+pub const NAMESPACE: &str = "folium";
+pub const LINK: &str = "folium";
+pub const LISTEN_PORT: u16 = 51_840;
 const EVERYONE: &str = "00:00:00:00:00:00";
 const SKIPS_BRIDGE: &str = "01:80:c2:00:00:00/ff:ff:ff:ff:ff:f0";
 pub const MTU: &str = "1300";
@@ -30,10 +28,11 @@ fn get_tunnel(number: i64) -> String {
     format!("folium-{number}-vx")
 }
 
-fn run(program: &str, arguments: &str) -> Result<String> {
+pub fn run(program: &str, arguments: &str) -> Result<String> {
     let output = Command::new(program)
         .args(arguments.split_whitespace())
-        .output()?;
+        .output()
+        .map_err(|error| format!("{program}: {error}"))?;
     if !output.status.success() {
         let reason = String::from_utf8_lossy(&output.stderr);
         return Err(format!("{program} {arguments}: {}", reason.trim()).into());
@@ -82,11 +81,10 @@ pub fn apply(mesh: &Mesh, key: &Key) -> Result<()> {
     ip(&format!("-n {NAMESPACE} link set {LINK} up"))?;
 
     let key = key.clone();
-    let peers = mesh.peers.clone();
-    let connecting = thread::spawn(move || connect(&key, &peers));
-    connecting
+    let setting = thread::spawn(move || set_key(&key));
+    setting
         .join()
-        .map_err(|_| "Connecting to the other servers crashed")??;
+        .map_err(|_| "Setting this server’s key crashed")??;
 
     for network in &mesh.networks {
         if let Err(error) = ensure_tunnel(mesh, network) {
@@ -96,19 +94,7 @@ pub fn apply(mesh: &Mesh, key: &Key) -> Result<()> {
     Ok(())
 }
 
-fn get_config(peer: &Peer) -> Result<PeerConfigBuilder> {
-    let config = PeerConfigBuilder::new(&Key::from_base64(&peer.public_key)?)
-        .replace_allowed_ips()
-        .add_allowed_ip(peer.address.parse()?, 32)
-        .set_persistent_keepalive_interval(25);
-    let Some(endpoint) = &peer.endpoint else {
-        return Ok(config);
-    };
-    let endpoint: IpAddr = endpoint.parse()?;
-    Ok(config.set_endpoint((endpoint, LISTEN_PORT).into()))
-}
-
-fn connect(key: &Key, peers: &[Peer]) -> Result<()> {
+fn set_key(key: &Key) -> Result<()> {
     let namespace = File::open(Path::new("/run/netns").join(NAMESPACE))?;
     setns(namespace, CloneFlags::CLONE_NEWNET)?;
     fs::write("/proc/sys/net/ipv4/ip_forward", "0")?;
@@ -121,30 +107,6 @@ fn connect(key: &Key, peers: &[Peer]) -> Result<()> {
     }
     if device.listen_port != Some(LISTEN_PORT) {
         update = update.set_listen_port(LISTEN_PORT);
-    }
-    for known in &device.peers {
-        let public_key = &known.config.public_key;
-        let is_wanted = peers
-            .iter()
-            .any(|peer| peer.public_key == public_key.to_base64());
-        if !is_wanted {
-            update = update.remove_peer_by_key(public_key);
-        }
-    }
-    for peer in peers {
-        let is_connected = device.peers.iter().any(|known| {
-            let handshake = known.stats.last_handshake_time;
-            let oldest = SystemTime::now() - Duration::from_secs(180);
-            known.config.public_key.to_base64() == peer.public_key
-                && handshake.is_some_and(|time| time > oldest)
-        });
-        if is_connected {
-            continue;
-        }
-        match get_config(peer) {
-            Ok(config) => update = update.add_peer(config),
-            Err(error) => eprintln!("Couldn’t connect to {}: {error}", peer.address),
-        }
     }
     update.apply(&link, Backend::Kernel)?;
     Ok(())

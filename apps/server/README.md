@@ -9,6 +9,7 @@
 - `BUILD_EMAILS`: limits who can deploy a repo to these emails, separated by commas. Without it, everyone who signs in can, and their builds run on your Boat key. A listed email also has to be verified, which GitHub sign-in does and email sign-up doesn't
 - `APPS_DOMAIN` and `CLOUDFLARE_API_TOKEN`: give each app deployed from a repo a free address, like `my-repo.<APPS_DOMAIN>`. It needs a relay, and a DNS-only `A` record for `*.<APPS_DOMAIN>` pointing at the first one. The domain has to be on Cloudflare, because Browser Run takes the picture on each site's card. The token needs Zone Read on that domain and Browser Run Edit on the account
 - `RELAY_ADDRESS` and `RELAY_SECRET`: send free addresses, people's own domains and public TCP and UDP ports through a relay, so their servers need no open ports. `RELAY_HOST` is the name shown in those ports' addresses, the relay's IP without it. With several relays, both take a list separated by commas, in the same order
+- `DISCOVERY_ADDRESSES`: two STUN servers at different IPs, separated by a comma. Cloudflare's and Google's by default. They see each server's public IP and port. Set it empty to turn off discovery and the network check on install
 - `GITHUB_TOKEN`: raises GitHub's limit from 60 to 5,000 requests an hour, for public repos
 - `OPENROUTER_API_KEY`: lets [Jev](https://typesafe.ai) spot hostnames a machine made up, like `vps-3f2a1b9c`, so the server is named after its host instead. It sends the hostname of each new server to OpenRouter. Without it, only AWS's own hostnames, `localhost` and numbers are replaced
 - `AUTUMN_SECRET_KEY` and `AUTUMN_WEBHOOK_SECRET`: turn on plans and server limits, for hosted Folium. Without them, nothing is limited. The plans get to [Autumn](https://useautumn.com) with `bun run plans:push`, and its webhook has to send `billing.updated` to `/api/billing/webhook`
@@ -26,9 +27,19 @@ On a new Folium, press **Continue with GitHub**: GitHub asks you to create the a
 - Every deploy is a check on its commit (`src/github/report-checks.ts`), if whoever deployed the service last can write to the repo. Checks can be public, so they only contain text from `src/github/describe-check.ts`, never an error or a log as it is
 - GitHub can't reach `localhost`, so pushes deploy nothing there. Set `PUBLIC_URL` to a tunnel to try it
 
-Free addresses and people's own domains point at the relay (`apps/relay`), and each server connects out to it with [frp](https://github.com/fatedier/frp), so servers need no public IP and no open ports. The relay passes HTTPS through without decrypting it, and the server gets the certificate itself. Folium signs a permission for each domain and server with `RELAY_SECRET`, so the relay checks it without asking Folium. Without a relay there are no free addresses, and a person's domain points straight at the server, which needs ports 80 and 443 open.
+Free addresses and people's own domains point at the relay (`apps/relay`), and each server connects out to it (`apps/daemon/src/tunnel.rs`), so servers need no public IP and no open ports. The connection is HTTP/2 over TLS 1.3, and the server only accepts the key Folium derives from `RELAY_SECRET`. The relay gets the certificates and handles HTTPS. It keeps them on the server, encrypted with a key only relays have. Folium signs the list of domains and ports each server may serve with `RELAY_SECRET`, so the relay checks it without asking Folium. Without a relay there are no free addresses, and a person's domain points straight at the server, which needs ports 80 and 443 open.
 
-When a project has apps on more than one server, their daemons connect over WireGuard and each app finds the others by name. Folium only tells servers about each other (`src/daemon/find-mesh.ts`). WireGuard runs in its own Linux network namespace. Each project gets a separate Docker bridge on top, which drops everything sent to the server itself (`apps/daemon/src/link.rs`).
+When a project has apps on more than one server, their daemons connect over WireGuard and each app finds the others by name. Folium only tells servers about each other (`src/daemon/find-mesh.ts`). To get through routers, each daemon asks two public STUN servers which address and port it has, from WireGuard's own port (`apps/daemon/src/discovery.rs`), and Folium passes that to the others. The daemon then tries each address until the other server answers (`apps/daemon/src/peers.rs`). WireGuard runs in its own Linux network namespace. Each project gets a separate Docker bridge on top, which drops everything sent to the server itself (`apps/daemon/src/link.rs`).
+
+The install command first checks the server's network (`src/network/check-network.ts`) and refuses a new server that couldn't connect to the others. To see which clouds that happens on, and whether servers that passed really connect:
+
+```sql
+select vendor, router, count(*), count(problem) as refused from network_checks group by 1, 2 order by 3 desc;
+
+select a.vendor, a.router, b.vendor, b.router, l.is_connected, count(*)
+from server_links l join servers a on a.id = l.server_id join servers b on b.id = l.peer_id
+group by 1, 2, 3, 4, 5 order by 6 desc;
+```
 
 Servers download the daemon from here, so build it first: `cargo build --release` in `apps/daemon`.
 

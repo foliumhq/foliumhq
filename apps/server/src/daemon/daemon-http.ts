@@ -17,6 +17,7 @@ import { ServerConfig } from "../config";
 import { Queries } from "../databases/queries";
 import { deployments, serverHeartbeats, servers } from "../db/deploy-tables";
 import { AppLogs } from "../deployments/app-logs";
+import { checkNetwork } from "../network/check-network";
 import { repeatEvery } from "../repeat-every";
 import { findDesired } from "./find-desired";
 import { handleReport } from "./handle-report";
@@ -33,11 +34,15 @@ export const RegisterHttp = HttpApiBuilder.group(
 	Effect.fnUntraced(function* (handlers) {
 		const live = yield* Live;
 		const actions = yield* Effect.context<Handler<"BuildImage">>();
-		return handlers.handle("register", ({ payload }) =>
-			live
-				.mutation(registerServer(payload))
-				.pipe(Effect.provideContext(actions)),
-		);
+		return handlers
+			.handle("check", ({ payload }) =>
+				checkNetwork(payload).pipe(Effect.provideService(Live, live)),
+			)
+			.handle("register", ({ payload }) =>
+				live
+					.mutation(registerServer(payload))
+					.pipe(Effect.provideContext(actions)),
+			);
 	}),
 );
 

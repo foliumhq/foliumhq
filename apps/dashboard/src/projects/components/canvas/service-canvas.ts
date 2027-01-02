@@ -8,6 +8,7 @@ import { Mount } from "effect/ui";
 import { Html, HtmlMount } from "effect/ui/html";
 import type { ServerWait } from "#servers/get-server-wait";
 import type { CanvasCard, Screen } from "./canvas-layout";
+import { ImportCard } from "./import-card";
 import { ServerMenu } from "./server-menu";
 import { ServiceCard } from "./service-card";
 import { ServiceWires } from "./service-wires";
@@ -19,6 +20,8 @@ export type ServiceCanvasProps<M> = {
 	servers: ReadonlyArray<Server>;
 	serverWaits: ReadonlyMap<string, ServerWait>;
 	cards: ReadonlyMap<string, FlowNode>;
+	importCards: ReadonlyMap<string, FlowNode>;
+	bottomInset: number;
 	screen: Screen | null;
 	interaction: FlowArgs["interaction"];
 	selectedServiceId: string | null;
@@ -54,6 +57,8 @@ export function ServiceCanvas<M>(
 		servers,
 		serverWaits,
 		cards,
+		importCards,
+		bottomInset,
 		screen,
 		interaction,
 		selectedServiceId,
@@ -107,6 +112,10 @@ export function ServiceCanvas<M>(
 				})
 			);
 		}),
+		project.imports.map((repoImport) => {
+			const node = importCards.get(repoImport.id);
+			return node !== undefined && ImportCard(h, { repoImport, node });
+		}),
 		menuService !== undefined &&
 			menuNode !== undefined &&
 			ServerMenu(h, {
@@ -128,10 +137,11 @@ export function ServiceCanvas<M>(
 			screen === null
 				? h.div.key("unmeasured").class("flow-pane").children(viewport)
 				: FlowPane(h, {
-						nodes: [...cards.values()],
+						nodes: [...cards.values(), ...importCards.values()],
 						layout: screen,
 						interaction,
 						isDraggable: true,
+						bottomInset,
 						onEvent: (event) =>
 							event._tag === "Dragged" ? onDragCard(event) : onDropCard(event),
 					})

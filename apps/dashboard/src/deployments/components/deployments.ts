@@ -18,16 +18,21 @@ const deploymentDots: Record<Deployment["status"], StatusDotProps["status"]> = {
 	replaced: "idle",
 };
 
-export type DeploymentsProps<M, Picker> = {
+export type DeploymentsProps<M, Picker, Failure> = {
 	deployments: ReadonlyArray<Deployment>;
 	selected: Deployment;
 	lines: ReadonlyArray<LogLine>;
 	serverWait: ServerWait;
 	picker: Picker;
+	failure: Failure;
 	onPressDeployment: (deploymentId: string) => M;
 };
 
-export function Deployments<M, Picker extends View.Children<M>>(
+export function Deployments<
+	M,
+	Picker extends View.Children<M>,
+	Failure extends View.Children<M>,
+>(
 	h: Html.H<M>,
 	{
 		deployments,
@@ -35,8 +40,9 @@ export function Deployments<M, Picker extends View.Children<M>>(
 		lines,
 		serverWait,
 		picker,
+		failure,
 		onPressDeployment,
-	}: DeploymentsProps<M, Picker>,
+	}: DeploymentsProps<M, Picker, Failure>,
 ) {
 	return h.div.class("drawer-split").children(
 		h.div
@@ -76,6 +82,7 @@ export function Deployments<M, Picker extends View.Children<M>>(
 			lines,
 			serverWait,
 			picker,
+			failure,
 		}),
 	);
 }

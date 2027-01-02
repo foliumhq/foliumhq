@@ -145,9 +145,9 @@ export const HomePage = Html.component({
 	],
 	head: () =>
 		pageHead({
-			title: "Folium | Deploy apps to your own servers",
+			title: "Deploy apps to your own servers | Folium",
 			description:
-				"Folium is a deployment platform for your own servers. Try a GitHub deployment, inspect services and see how to keep your database private.",
+				"Connect a VPS or a server at home and deploy GitHub repos, Postgres, Redis and Docker images to it. No open ports. Open source, and your first server is free.",
 			path: "/",
 		}),
 	view: (h, { stage, slot, deployRequests }) => {
@@ -246,7 +246,11 @@ export const HomePage = Html.component({
 						AccordionItem(h, {
 							title: "Can I use it from my terminal, or with an agent?",
 							children: [
-								"Yes. The CLI does what the canvas does, and answers coding agents in JSON. Install it with:",
+								"Yes. The CLI does almost everything the canvas does, and ",
+								h.a
+									.attr("href", "https://docs.foliumhq.com/agents")
+									.children("coding agents"),
+								" get JSON. Install it with:",
 								h.code
 									.class("mt-3 block text-foreground text-sm")
 									.children("curl -fsSL https://foliumhq.com/cli.sh | sh"),
@@ -259,21 +263,35 @@ export const HomePage = Html.component({
 							],
 						}),
 						AccordionItem(h, {
-							title: "Where does my code run?",
+							title: "Do I need a public IP or open ports?",
 							children: [
-								"Your apps and databases run on your machines. In the demo, switch to Servers to see which machine runs each service. The API runs on two.",
+								"Not on hosted Folium. Your server connects out to it, so ",
+								h.a
+									.attr("href", "https://docs.foliumhq.com/home-server")
+									.children("a server at home"),
+								" works too. The install command checks your network first.",
 							],
 						}),
 						AccordionItem(h, {
-							title: "What happens during a rolling deploy?",
+							title: "Where does my code run?",
 							children: [
-								"In the demo, the first API replica updates while the second keeps serving traffic. Once the first passes its health check, the second updates.",
+								"Your apps and databases run on your machines. Repos are built on a temporary machine, so builds don’t slow your server down.",
+							],
+						}),
+						AccordionItem(h, {
+							title: "What happens during a deploy?",
+							children: [
+								"The new version of your app starts next to the old one, and gets traffic once it passes its health check. If it fails, the old version stays live.",
 							],
 						}),
 						AccordionItem(h, {
 							title: "Can I self-host Folium?",
 							children: [
-								"Free self-hosting is planned. You’ll run the Folium control plane yourself and cover your infrastructure costs.",
+								"Yes. Folium is open source and free to self-host, with no server limit. You need Docker and a Postgres database, plus a Boat account to build from GitHub. ",
+								h.a
+									.attr("href", "https://docs.foliumhq.com/self-hosting")
+									.children("Read the guide"),
+								".",
 							],
 						}),
 					],

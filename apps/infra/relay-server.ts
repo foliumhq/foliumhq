@@ -1,5 +1,5 @@
 import * as lightsail from "@distilled.cloud/aws/lightsail";
-import { signPermission } from "@foliumhq/api/relay-permission";
+import { signText } from "@foliumhq/api/relay-keys";
 import * as Alchemy from "alchemy";
 import { Effect, Redacted, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -15,6 +15,7 @@ const getStartScript = (image: string, secret: Redacted.Redacted) => `#!/bin/sh
 set -e
 fallocate -l 1G /swap && chmod 600 /swap && mkswap /swap && swapon /swap
 echo '/swap none swap sw 0 0' >> /etc/fstab
+echo 'net.ipv4.tcp_mem = 16384 32768 65536' > /etc/sysctl.d/99-relay.conf && sysctl --system
 apt-get update && apt-get install -y docker.io
 docker run -d --name folium-relay --restart unless-stopped --network host \\
   --log-opt max-size=10m --log-opt max-file=3 \\
@@ -85,7 +86,7 @@ const runRelay = Effect.fnUntraced(function* ({
 	readonly image: string;
 	readonly secret: Redacted.Redacted;
 }) {
-	const fingerprint = yield* signPermission(secret, { serverId: name, name });
+	const fingerprint = yield* signText(secret, name);
 	const instanceName = `${name}-${version}-${fingerprint.slice(0, 8)}`;
 	if ((yield* findInstance(region, instanceName)) === undefined) {
 		yield* lightsail.createInstances({

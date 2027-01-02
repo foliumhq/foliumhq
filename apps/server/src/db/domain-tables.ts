@@ -9,6 +9,7 @@ import {
 	text,
 	timestamp,
 } from "drizzle-orm/pg-core";
+import { organizations } from "./auth-tables";
 import { servers } from "./deploy-tables";
 import { projects, services } from "./project-tables";
 
@@ -37,6 +38,16 @@ export const domains = snakeCase.table(
 	},
 	(table) => [index().on(table.serviceId), index().on(table.name)],
 );
+
+export const removedAddresses = snakeCase.table("removed_addresses", {
+	name: text().primaryKey(),
+	organizationId: text().references(() => organizations.id, {
+		onDelete: "set null",
+	}),
+	releaseAt: timestamp({ withTimezone: true })
+		.notNull()
+		.default(sql`now() + interval '30 days'`),
+});
 
 export const tunnels = snakeCase.table("tunnels", {
 	serverId: text()

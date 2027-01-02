@@ -1,4 +1,7 @@
-export const makeInstallScript = (url: string) => `#!/bin/sh
+export const makeInstallScript = (
+	url: string,
+	discovery: ReadonlyArray<string>,
+) => `#!/bin/sh
 set -eu
 
 token="\${1:?Copy the whole command from Folium, including the code at the end}"
@@ -11,6 +14,16 @@ if [ "$(uname -m)" != "x86_64" ]; then
 	exit 1
 fi
 
+program=/usr/local/bin/foliumd.new
+mkdir -p /usr/local/bin
+curl -fsSL "${url}/install/foliumd" -o "$program"
+chmod 755 "$program"
+discovery="${discovery.join(" ")}"
+if [ -n "$discovery" ] && ! FOLIUM_URL="${url}" FOLIUM_TOKEN="$token" "$program" check $discovery; then
+	rm "$program"
+	exit 1
+fi
+
 if ! command -v docker >/dev/null; then
 	echo "Installing Docker"
 	curl -fsSL https://get.docker.com | sh
@@ -19,11 +32,17 @@ if ! command -v tc >/dev/null && command -v dnf >/dev/null; then
 	echo "Installing tc, for the network between your servers"
 	dnf install -y iproute-tc || true
 fi
+if ! command -v nft >/dev/null; then
+	echo "Installing nftables, so apps on public ports see who's visiting"
+	if command -v dnf >/dev/null; then
+		dnf install -y nftables || true
+	else
+		apt-get update && apt-get install -y nftables || true
+	fi
+fi
 
 echo "Installing Folium"
-curl -fsSL "${url}/install/foliumd" -o /usr/local/bin/foliumd.new
-chmod 755 /usr/local/bin/foliumd.new
-mv /usr/local/bin/foliumd.new /usr/local/bin/foliumd
+mv "$program" /usr/local/bin/foliumd
 
 mkdir -p /etc/folium
 umask 077

@@ -114,6 +114,7 @@ export const demoRepos = [
 	...repo,
 	pushedAt: DateTime.makeUnsafe(`2026-12-${day}T10:00:00Z`),
 	isPrivate: false,
+	isOwn: true,
 }));
 
 export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
@@ -361,5 +362,15 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 	]),
 	databaseUsers: new Map(),
 	extensions: new Map(),
+	suggestions: new Map([
+		[
+			"storefront-api",
+			[
+				{ name: "STRIPE_SECRET_KEY", place: ".env.example:4" },
+				{ name: "RESEND_API_KEY", place: "src/email/send-receipt.ts:9" },
+				{ name: "SENTRY_DSN", place: "src/main.ts:12" },
+			],
+		],
+	]),
 	deploymentCount: 0,
 };

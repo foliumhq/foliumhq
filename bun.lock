@@ -92,15 +92,7 @@
     },
     "apps/relay": {
       "name": "relay",
-      "version": "1.0.0",
-      "dependencies": {
-        "@effect/platform-bun": "catalog:",
-        "@foliumhq/api": "workspace:*",
-        "effect": "catalog:",
-      },
-      "devDependencies": {
-        "@foliumhq/config": "workspace:*",
-      },
+      "version": "2.0.0",
     },
     "apps/server": {
       "name": "server",

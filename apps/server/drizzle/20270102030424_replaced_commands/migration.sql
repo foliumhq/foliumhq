@@ -1,0 +1,1 @@
+ALTER TABLE "install_tokens" ADD COLUMN "replaces" text;

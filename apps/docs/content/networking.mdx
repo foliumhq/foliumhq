@@ -1,6 +1,7 @@
 ---
 title: Private networking
-description: Reach services in the same project by internal address, across servers, and over private custom-domain calls.
+metaTitle: Private networking between servers
+description: Reach services in the same project by internal address, on the same server or across servers.
 ---
 
 ## Internal addresses
@@ -16,16 +17,28 @@ If a service was running before internal addresses were added, re-run the instal
 
 ## Private network between servers
 
-When a project spans multiple servers, Folium connects them automatically over an encrypted peer-to-peer link. Nothing to configure—traffic goes straight between your servers and never through Folium.
+When a project spans multiple servers, Folium connects them automatically over an encrypted peer-to-peer link (WireGuard). Nothing to configure, and no ports to open: traffic goes straight between your servers and never through Folium.
 
-- Inbound ports can stay closed as long as servers have a public IP, share a local network, or allow outbound UDP `51840`.
-- Two servers both behind strict routers can't connect yet. See [Server requirements](/servers#requirements).
+Each server asks two public STUN servers which address and port its router gave it, and Folium passes that to your other servers. Both sides then send at the same time, which opens the way through their routers and firewalls. If an address changes or a router restarts, they find each other again by themselves, usually within a minute.
+
+### Connect two servers early
+
+Servers connect once a project runs on both. To connect them before that, for example to check that they can reach each other:
+
+```bash
+folium servers connect tokyo-1 home
+```
+
+Folium keeps them connected for an hour, or for as long as a project runs on both.
+
+### When two servers can't connect
+
+Folium shows it in the **Servers** dialog, with a **Fix** button that opens the steps, and in `folium servers list`. Direct connections work through home routers, cloud firewalls that block everything incoming, and two servers behind the same router. For the rest, see [Connection problems](/connection-problems).
 
 ## Calls between your own services
 
-When a service calls the [custom domain](/domains#your-own-domain) of another service in the same project (like `https://api.example.com`), Folium routes the request privately instead of over the public internet. Same URL and HTTPS—no code changes needed.
+Use [internal addresses](#internal-addresses), like `http://api.folium.internal:3000`. They're private, faster, and don't count toward [relay traffic](/limits).
 
-- Works while DNS points where Folium told you to (not behind Cloudflare's proxy), on ports `80` and `443`.
-- Falls back to public DNS automatically if the private path fails or DNS changes.
-- Free Folium addresses and domains from other projects always route over the public internet.
-- Both servers need an up-to-date install command.
+A call to a service's domain, like `https://api.example.com`, works too, but goes out through the relay like any visitor's request.
+
+The exception is a domain that [points straight at your server](/domains#domains-on-open-ports). Calls to it from the same project stay private, with the same URL and HTTPS. They use public DNS again if the private path fails.

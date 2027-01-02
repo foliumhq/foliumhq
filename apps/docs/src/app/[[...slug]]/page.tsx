@@ -1,5 +1,5 @@
 import { Step, Steps } from "fumadocs-ui/components/steps";
-import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { Tabs } from "fumadocs-ui/components/tabs";
 import {
 	DocsBody,
 	DocsDescription,
@@ -11,7 +11,17 @@ import {
 import defaultMdxComponents, { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Tab } from "@/components/tab";
+import { SITE_URL } from "@/lib/site-url";
 import { source } from "@/lib/source";
+
+const websiteJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "WebSite",
+	name: "Folium docs",
+	alternateName: "docs.foliumhq.com",
+	url: `${SITE_URL}/`,
+};
 
 export const dynamicParams = false;
 
@@ -26,8 +36,8 @@ export async function generateMetadata({
 	const page = source.getPage(slug);
 	if (!page) notFound();
 
-	const { title, description } = page.data;
-	return { title, description, alternates: { canonical: page.url } };
+	const { title, metaTitle = title, description } = page.data;
+	return { title: metaTitle, description, alternates: { canonical: page.url } };
 }
 
 export default async function Page({ params }: PageProps<"/[[...slug]]">) {
@@ -41,6 +51,11 @@ export default async function Page({ params }: PageProps<"/[[...slug]]">) {
 
 	return (
 		<DocsPage toc={toc} full={full} breadcrumb={{ includeSeparator: true }}>
+			{page.url === "/" && (
+				<script type="application/ld+json">
+					{JSON.stringify(websiteJsonLd)}
+				</script>
+			)}
 			<DocsTitle>{title}</DocsTitle>
 			<DocsDescription className="mb-0">{description}</DocsDescription>
 			<div className="flex items-center gap-2 border-b pb-6">

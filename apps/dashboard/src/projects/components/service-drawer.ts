@@ -1,31 +1,22 @@
-import type { Deployment } from "@foliumhq/api/deployment";
-import { type DatabaseEngine, Service } from "@foliumhq/api/project";
+import { Deployment } from "@foliumhq/api/deployment";
+import { Service } from "@foliumhq/api/project";
 import { Server } from "@foliumhq/api/server";
-import {
-	getServiceDomain,
-	getServiceStatus,
-	isDeploying,
-} from "@foliumhq/api/service-status";
+import { getServiceDomain, isDeploying } from "@foliumhq/api/service-status";
 import { Button } from "@foliumhq/ui/components/button";
 import { ButtonLink } from "@foliumhq/ui/components/button-link";
 import { Icon } from "@foliumhq/ui/components/icon";
-import { StatusDot } from "@foliumhq/ui/components/status-dot";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { makeTabs } from "effect/ui/kit";
-import {
-	ArrowUpRight,
-	ChevronDown,
-	GitCommitHorizontal,
-	Maximize2,
-} from "lucide";
+import { ArrowUpRight, ChevronDown, Maximize2 } from "lucide";
 import { Connect } from "#databases/components/connect";
 import { DatabaseUsers } from "#databases/components/database-users";
 import { Extensions } from "#databases/components/extensions";
 import { QueryConsole } from "#databases/components/query-console";
 import { CancelDeployment } from "#deployments/commands/cancel-deployment";
+import { DeploymentFailure } from "#deployments/components/deployment-failure";
 import { Deployments } from "#deployments/components/deployments";
 import { Log } from "#deployments/components/log";
 import { WatchDeploymentLogs } from "#deployments/queries/watch-deployment-logs";
@@ -70,9 +61,8 @@ const tabLabels: Record<DrawerTab, string> = {
 };
 
 const ServiceDrawerMessage = UiSchema.TaggedEnum({
-	ChangedSelection: {},
+	ChangedService: {},
 	ClickedFold: {},
-	ClickedService: { serviceId: Schema.String },
 	SelectedTab: { tab: DrawerTab, serviceId: Schema.String },
 	ClickedDeployment: { deploymentId: Schema.String, serviceId: Schema.String },
 	ClickedRedeploy: { serviceId: Schema.String },
@@ -86,13 +76,6 @@ const ServiceDrawerEvents = UiSchema.TaggedEnum({
 	RequestedRedeploy: { serviceId: Schema.String },
 	RequestedDelete: { serviceId: Schema.String },
 });
-
-function getShown(
-	services: ReadonlyArray<Service>,
-	selectedServiceId: string | null,
-) {
-	return services.find(({ id }) => id === selectedServiceId);
-}
 
 const databaseTabs: Record<DatabaseEngine, ReadonlyArray<DrawerTab>> = {
 	postgres: ["connect", "query", "users", "extensions"],
@@ -115,6 +98,10 @@ function getTab(service: Service, tab: DrawerTab | null) {
 		: "deployments";
 }
 
+function getFirstTab(service: Service) {
+	return isDeploying(service) ? "deployments" : null;
+}
+
 function getLoggedDeployment(
 	deployments: ReadonlyArray<Deployment>,
 	latest: Deployment,
@@ -131,11 +118,11 @@ function getLoggedDeployment(
 const ServiceDrawerNoDeps = Html.component({
 	name: "ServiceDrawer",
 	props: Schema.Struct({
-		projectId: Schema.String,
-		services: Schema.Array(Service),
-		selectedServiceId: Schema.NullOr(Schema.String),
-		isPreview: Schema.Boolean,
+		service: Service,
+		deployment: Deployment,
 		organizationId: Schema.String,
+		projectId: Schema.String,
+		projectHandle: Schema.String,
 		servers: Schema.NullOr(Schema.Array(Server)),
 	}),
 	model: Schema.Struct({
@@ -150,24 +137,18 @@ const ServiceDrawerNoDeps = Html.component({
 		deployments: {
 			query: WatchDeployments,
 			dropPrevious: true,
-			args: ({ props }) => {
-				const shown = getShown(props.services, props.selectedServiceId);
-				return shown === undefined ? undefined : { serviceId: shown.id };
-			},
+			args: ({ props }) => ({ serviceId: props.service.id }),
 		},
 		logs: {
 			query: WatchDeploymentLogs,
 			dropPrevious: true,
 			args: ({ model, props, queries }) => {
-				const { services, selectedServiceId } = props;
-				const shown = getShown(services, selectedServiceId);
-				if (shown === undefined || shown.deployment === null) return undefined;
 				const { id } = getLoggedDeployment(
 					AsyncResult.isSuccess(queries.deployments)
 						? queries.deployments.value
 						: [],
-					shown.deployment,
-					getTab(shown, model.tab),
+					props.deployment,
+					getTab(props.service, model.tab),
 					model.deploymentId,
 				);
 				return { deploymentId: id };
@@ -175,29 +156,20 @@ const ServiceDrawerNoDeps = Html.component({
 		},
 	},
 }).make({
-	init: () => ({
+	init: ({ props }) => ({
 		isFolded: false,
-		tab: null,
+		tab: getFirstTab(props.service),
 		deploymentId: null,
 		isRawEditor: false,
 	}),
-	onPropsChange: ({ selectedServiceId }, previous) =>
-		selectedServiceId !== previous.selectedServiceId
-			? ServiceDrawerMessage.ChangedSelection()
+	onPropsChange: ({ service }, previous) =>
+		service.id !== previous.service.id
+			? ServiceDrawerMessage.ChangedService()
 			: undefined,
 	update: {
-		ChangedSelection: ($) => {
-			const shown = getShown($.props.services, $.props.selectedServiceId);
-			if (shown === undefined) {
-				return $.evolve({ tab: null, deploymentId: null });
-			}
-			return $.model.tab === null && isDeploying(shown)
-				? $.evolve({ tab: "deployments" as const })
-				: $.model;
-		},
+		ChangedService: ($) =>
+			$.evolve({ tab: $.model.tab ?? getFirstTab($.props.service) }),
 		ClickedFold: ($) => $.evolve({ isFolded: (isFolded) => !isFolded }),
-		ClickedService: ($, { serviceId }) =>
-			$.emit(ServiceDrawerEvents.Selected({ serviceId })),
 		SelectedTab: ($, { tab, serviceId }) =>
 			$.evolve({ tab, isFolded: false, deploymentId: null }).emit(
 				ServiceDrawerEvents.Selected({ serviceId }),
@@ -225,10 +197,15 @@ const ServiceDrawerNoDeps = Html.component({
 			$.evolve({ isRawEditor: (isRawEditor) => !isRawEditor }),
 	},
 	view: (h, model) => {
-		const { services, selectedServiceId, isPreview, organizationId, servers } =
-			h.props;
-		const isFolded = model.isFolded || isPreview;
-		const shown = getShown(services, selectedServiceId);
+		const {
+			service,
+			deployment,
+			organizationId,
+			projectId,
+			projectHandle,
+			servers,
+		} = h.props;
+		const { isFolded } = model;
 		const fold = Button(h, {
 			variant: "ghost",
 			size: "none",
@@ -241,69 +218,22 @@ const ServiceDrawerNoDeps = Html.component({
 			})
 			.children(Icon(h, { icon: ChevronDown }));
 
-		if (shown === undefined || shown.deployment === null) {
-			return h.section
-				.class("drawer", isFolded && "folded")
-				.attr("aria-label", "Deployments")
-				.children(
-					h.div
-						.class("drawer-bar")
-						.children(
-							h.h2(Icon(h, { icon: GitCommitHorizontal }), "Deployments"),
-							h.div.class("drawer-actions").children(fold),
-						),
-					h.div
-						.class("drawer-body drawer-list")
-						.attr("inert", isFolded ? "" : undefined)
-						.children(
-							services.map(
-								(service) =>
-									service.deployment !== null &&
-									h.button
-										.key(service.id)
-										.class("drawer-row")
-										.attr("type", "button")
-										.on(
-											"click",
-											ServiceDrawerMessage.ClickedService({
-												serviceId: service.id,
-											}),
-										)
-										.children(
-											Icon(h, { icon: serviceIcons[service.kind] }),
-											service.name,
-											h.code(service.deployment.commit?.sha.slice(0, 7)),
-											h.span
-												.class("drawer-message")
-												.children(service.deployment.commit?.message),
-											isDeploying(service) &&
-												StatusDot(h, { status: "pending", class: "ml-auto" }),
-											getServiceStatus(service) === "live" &&
-												!service.isServerOffline &&
-												StatusDot(h, { status: "online", class: "ml-auto" }),
-										),
-							),
-						),
-				);
-		}
-
-		const deployment = shown.deployment;
-		const tabs = getTabs(shown);
-		const tab = getTab(shown, model.tab);
+		const tabs = getTabs(service);
+		const tab = getTab(service, model.tab);
 		const deployments = AsyncResult.isSuccess(h.queries.deployments)
 			? h.queries.deployments.value
 			: [deployment];
 		const lines = AsyncResult.isSuccess(h.queries.logs)
 			? h.queries.logs.value
 			: [];
-		const domain = getServiceDomain(shown);
+		const domain = getServiceDomain(service);
 		const selected = getLoggedDeployment(
 			deployments,
 			deployment,
 			tab,
 			model.deploymentId,
 		);
-		const serverWait = getServerWait(shown, selected, servers);
+		const serverWait = getServerWait(service, selected, servers);
 
 		return DrawerTabs(h, {
 			props: {
@@ -314,16 +244,16 @@ const ServiceDrawerNoDeps = Html.component({
 				Selected: ({ value }) =>
 					ServiceDrawerMessage.SelectedTab({
 						tab: value,
-						serviceId: shown.id,
+						serviceId: service.id,
 					}),
 			},
 			view: (parts) =>
 				parts
 					.root(h.section.class("drawer", isFolded && "folded"))
-					.attr("aria-label", shown.name)
+					.attr("aria-label", service.name)
 					.children(
 						h.div.class("drawer-bar").children(
-							h.h2(Icon(h, { icon: serviceIcons[shown.kind] }), shown.name),
+							h.h2(Icon(h, { icon: serviceIcons[service.kind] }), service.name),
 							parts
 								.list(h.div.class("drawer-tabs"))
 								.children(
@@ -352,7 +282,7 @@ const ServiceDrawerNoDeps = Html.component({
 								tab === "query" &&
 									ButtonLink(h, {
 										href: AppRoute.Database.href({
-											params: { id: h.props.projectId, serviceId: shown.id },
+											params: { id: projectId, serviceId: service.id },
 										}),
 										variant: "ghost",
 										size: "icon",
@@ -362,15 +292,15 @@ const ServiceDrawerNoDeps = Html.component({
 											title: "Open full page",
 										})
 										.children(Icon(h, { icon: Maximize2 })),
-								!isDeploying(shown) &&
+								!isDeploying(service) &&
 									Button(h, {
 										variant: "outline",
 										size: "sm",
 										onPress: ServiceDrawerMessage.ClickedRedeploy({
-											serviceId: shown.id,
+											serviceId: service.id,
 										}),
 									}).children("Redeploy"),
-								isDeploying(shown) &&
+								isDeploying(service) &&
 									Button(h, {
 										variant: "ghost",
 										size: "sm",
@@ -398,24 +328,38 @@ const ServiceDrawerNoDeps = Html.component({
 													props: { organizationId },
 												}),
 										],
+										failure: [
+											selected.status === "failed" &&
+												DeploymentFailure(h, {
+													key: `failure-${selected.id}`,
+													props: {
+														projectId,
+														service: { id: service.id, name: service.name },
+														deployment: selected,
+														lines,
+														isLatest: selected.id === deployment.id,
+														projectHandle,
+													},
+												}),
+										],
 										onPressDeployment: (deploymentId) =>
 											ServiceDrawerMessage.ClickedDeployment({
 												deploymentId,
-												serviceId: shown.id,
+												serviceId: service.id,
 											}),
 									}),
 								),
 								tabs.includes("connect") &&
 									parts
 										.panel({ element: h.div, value: "connect" })
-										?.children(Connect(h, { service: shown })),
-								shown.source._tag === "Database" &&
+										?.children(Connect(h, { service })),
+								service.source._tag === "Database" &&
 									parts.panel({ element: h.div, value: "query" })?.children(
 										QueryConsole(h, {
-											key: `query-${shown.id}`,
+											key: `query-${service.id}`,
 											props: {
-												serviceId: shown.id,
-												engine: shown.source.engine,
+												serviceId: service.id,
+												engine: service.source.engine,
 												opened: null,
 											},
 										}),
@@ -423,8 +367,8 @@ const ServiceDrawerNoDeps = Html.component({
 								tabs.includes("users") &&
 									parts.panel({ element: h.div, value: "users" })?.children(
 										DatabaseUsers(h, {
-											key: `users-${shown.id}`,
-											props: { serviceId: shown.id },
+											key: `users-${service.id}`,
+											props: { serviceId: service.id },
 										}),
 									),
 								tabs.includes("extensions") &&
@@ -432,8 +376,8 @@ const ServiceDrawerNoDeps = Html.component({
 										.panel({ element: h.div, value: "extensions" })
 										?.children(
 											Extensions(h, {
-												key: `extensions-${shown.id}`,
-												props: { serviceId: shown.id },
+												key: `extensions-${service.id}`,
+												props: { serviceId: service.id },
 											}),
 										),
 								parts.panel({ element: h.div, value: "logs" })?.children(
@@ -445,16 +389,16 @@ const ServiceDrawerNoDeps = Html.component({
 									parts.panel({ element: h.div, value: "variables" })?.children(
 										model.isRawEditor
 											? RawVariables(h, {
-													key: `raw-variables-${shown.id}`,
-													props: { serviceId: shown.id },
+													key: `raw-variables-${service.id}`,
+													props: { serviceId: service.id },
 													onEmit: {
 														RequestedList: () =>
 															ServiceDrawerMessage.ClickedRawEditor(),
 													},
 												})
 											: Variables(h, {
-													key: `variables-${shown.id}`,
-													props: { serviceId: shown.id },
+													key: `variables-${service.id}`,
+													props: { serviceId: service.id },
 													onEmit: {
 														RequestedRawEditor: () =>
 															ServiceDrawerMessage.ClickedRawEditor(),
@@ -463,12 +407,12 @@ const ServiceDrawerNoDeps = Html.component({
 									),
 								parts.panel({ element: h.div, value: "settings" })?.children(
 									SettingsForm(h, {
-										key: `settings-${shown.id}`,
-										props: { service: shown },
+										key: `settings-${service.id}`,
+										props: { service },
 										onEmit: {
 											RequestedDelete: () =>
 												ServiceDrawerMessage.ClickedDelete({
-													serviceId: shown.id,
+													serviceId: service.id,
 												}),
 										},
 									}),
@@ -476,15 +420,15 @@ const ServiceDrawerNoDeps = Html.component({
 								tabs.includes("domains") &&
 									parts.panel({ element: h.div, value: "domains" })?.children(
 										Domains(h, {
-											key: `domains-${shown.id}`,
-											props: { service: shown },
+											key: `domains-${service.id}`,
+											props: { service },
 										}),
 									),
 								tabs.includes("ports") &&
 									parts.panel({ element: h.div, value: "ports" })?.children(
 										Ports(h, {
-											key: `ports-${shown.id}`,
-											props: { service: shown },
+											key: `ports-${service.id}`,
+											props: { service },
 										}),
 									),
 							),

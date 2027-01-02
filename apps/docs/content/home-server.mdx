@@ -1,0 +1,62 @@
+---
+title: Deploy to a home server
+metaTitle: Deploy apps to a home server without port forwarding
+description: Put an app on a server at home and give it a public HTTPS address, with no port forwarding or tunnel to set up.
+---
+
+A server at home usually can't be reached from the internet: the router blocks incoming connections, and many providers share one public IP between customers (CGNAT), so forwarding a port doesn't help.
+
+Folium works the other way around. Your server opens a connection out to a Folium relay, and visitors reach your app through it. Most home networks work. Some CGNAT ones don't yet, so the install command checks yours before it changes anything.
+
+## What you need
+
+- An `x86_64` Linux machine with `systemd`, `curl` and root access. An old laptop or a mini PC works. A Raspberry Pi doesn't, because ARM isn't supported.
+- Your app in a GitHub repo.
+
+## Put an app online
+
+<Steps>
+<Step>
+
+### Connect the server
+
+Sign in at [app.foliumhq.com](https://app.foliumhq.com), click **Add a server**, and run the command it gives you on the machine:
+
+```bash
+curl -fsSL https://app.foliumhq.com/install | sudo sh -s -- <token>
+```
+
+Leave your router alone. There's nothing to forward. If the command says the server needs a public IP, your network is one that [doesn't work yet](/connection-problems#it-needs-a-public-ip).
+
+</Step>
+<Step>
+
+### Deploy the repo
+
+Click **Add repos from GitHub**, choose the repo, then pick it in **Deploy a repo**. If you have other servers, [pick this one](/placement#pinning-and-moving-a-service) on the app's card.
+
+It gets a free HTTPS address when it's live, and later pushes to GitHub [deploy by themselves](/repos#deploy-on-push).
+
+</Step>
+<Step>
+
+### Use your own domain
+
+Open the app's **Domains** tab, click **New domain**, and add the records it shows at your DNS provider. They point at the relay, not at your home, so your home IP stays out of DNS and can change without breaking anything.
+
+</Step>
+</Steps>
+
+## What goes through the relay
+
+- **Your visitors' traffic does.** The relay handles HTTPS and passes each request to your server over an encrypted connection, so whoever runs the relay can read it.
+- **Traffic between your own servers doesn't.** They connect [straight to each other](/networking#private-network-between-servers).
+- **100 GB a month** per server on each relay, in and out together. Over it, the server's public addresses stop until the next month, so it isn't a fit for streaming video.
+
+Don't want to depend on our relays? [Self-host Folium](/self-hosting#relay) with a relay of your own.
+
+## What else to know
+
+- For a game server or anything else that isn't a website, open a [public port](/ports) instead of a domain. Docker images have no persistent storage yet, so a game world is lost when you redeploy.
+- If the machine loses power, the app is down until it's back. With a second server connected, apps that aren't linked to a database or another service [start redeploying there](/placement#offline-failover) after 5 minutes.
+- Databases run on the same machine and [aren't backed up](/databases-and-images#storage-and-recovery) for you.

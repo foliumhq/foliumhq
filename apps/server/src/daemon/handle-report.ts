@@ -14,6 +14,7 @@ import { placeDeployments } from "../deployments/place-deployments";
 import { redeployAffected } from "../deployments/redeploy-affected";
 import { failDomains } from "../domains/fail-domains";
 import { publishService } from "../domains/publish-service";
+import { saveLinks } from "../network/save-links";
 import { findProjectServices } from "../projects/prepare-service";
 import type { Report } from "./protocol";
 import { saveMesh } from "./save-mesh";
@@ -132,10 +133,8 @@ export const handleReport = Effect.fn("handleReport")(function* (
 			.where(eq(servers.id, serverId));
 		return;
 	}
-	if (report._tag === "Mesh") {
-		const { publicKey: meshKey, localAddress } = report;
-		return yield* saveMesh(serverId, { meshKey, localAddress });
-	}
+	if (report._tag === "Mesh") return yield* saveMesh(serverId, report);
+	if (report._tag === "Links") return yield* saveLinks(serverId, report);
 	if (report._tag === "PortsTaken") return yield* failDomains(serverId);
 	if (report._tag === "VolumeRemoved") {
 		yield* db

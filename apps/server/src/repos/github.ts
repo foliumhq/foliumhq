@@ -9,6 +9,7 @@ import {
 	Schema,
 	Stream,
 } from "effect";
+import * as Tar from "effect/encoding/Tar";
 import { ServerConfig } from "../config";
 import {
 	GitHubClient,
@@ -20,6 +21,10 @@ import { findApps, PackageJson } from "./find-apps";
 
 export class RepoUnreadable extends Data.TaggedError("RepoUnreadable")<{
 	readonly message: string;
+}> {}
+
+class ArchiveUnreadable extends Data.TaggedError("ArchiveUnreadable")<{
+	readonly cause: unknown;
 }> {}
 
 type Source = {
@@ -56,9 +61,22 @@ const Tree = Schema.Struct({
 });
 
 const MAX_PACKAGES = 50;
+const MAX_FILE_BYTES = 256_000;
 
 const isPackageJson = (path: string) =>
 	/^([^/]+\/){0,3}package\.json$/.test(path) && !path.includes("node_modules");
+
+const gunzip = <E>(bytes: Stream.Stream<Uint8Array, E>) =>
+	Stream.fromReadableStream({
+		evaluate: () =>
+			bytes
+				.pipe(
+					Stream.map((chunk) => new Uint8Array(chunk)),
+					Stream.toReadableStream,
+				)
+				.pipeThrough(new DecompressionStream("gzip")),
+		onError: (cause) => new ArchiveUnreadable({ cause }),
+	});
 
 const cannotOpen = (repo: string) =>
 	new RepoUnreadable({
@@ -156,7 +174,10 @@ const make = Effect.gen(function* () {
 			const others = found.filter(
 				(repo) => !repo.private && !own.some(({ id }) => id === repo.id),
 			);
-			return [...own, ...others].slice(0, limit);
+			return [
+				...own.map((repo) => ({ ...repo, isOwn: true })),
+				...others.map((repo) => ({ ...repo, isOwn: false })),
+			].slice(0, limit);
 		},
 		Effect.mapError(
 			() =>
@@ -308,6 +329,33 @@ const make = Effect.gen(function* () {
 		}).pipe(explainAs(`Couldn’t read ${branch} in ${source.repo}`));
 	});
 
+	const readFiles = (
+		{ sha, ...source }: Omit<Source, "branch"> & { readonly sha: string },
+		isWanted: (path: string) => boolean,
+	) =>
+		openSource(source).pipe(
+			Effect.map(({ row, token }) =>
+				client.download(`/repositories/${row.id}/tarball/${sha}`, token),
+			),
+			Stream.unwrap,
+			gunzip,
+			Stream.pipeThroughChannel(Tar.decode()),
+			Stream.map(({ header, body }) => ({
+				path: header.path.replace(/^[^/]*\//, ""),
+				isText: header.type === "File" && header.size <= MAX_FILE_BYTES,
+				body,
+			})),
+			Stream.filter(({ path, isText }) => isText && isWanted(path)),
+			Stream.mapEffect(({ path, body }) =>
+				body.pipe(
+					Stream.decodeText,
+					Stream.mkString,
+					Effect.map((text) => ({ path, text })),
+				),
+			),
+			Stream.filter(({ text }) => !text.includes("\0")),
+		);
+
 	const getAddPage = Effect.fn("GitHub.getAddPage")(function* (
 		userId: string,
 		repo: string | null,
@@ -326,6 +374,7 @@ const make = Effect.gen(function* () {
 		listRepos,
 		readRepo,
 		readHead,
+		readFiles,
 		getAddPage,
 		forgetRepos: (userId: string) => Cache.invalidate(ownRepos, userId),
 	};

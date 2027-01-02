@@ -5,7 +5,6 @@ import { RelayConfig } from "../config";
 import { deployments, servers, volumeRemovals } from "../db/deploy-tables";
 import { domains } from "../db/domain-tables";
 import { projects, services } from "../db/project-tables";
-import { findContested } from "../domains/find-contested";
 import { parseVariables } from "../projects/parse-variables";
 import { findMesh, toPrivateAddress } from "./find-mesh";
 import { findRelay } from "./find-relay";
@@ -78,6 +77,13 @@ export const findDesired = Effect.fn("findDesired")(function* (
 		.where(inArray(domains.serviceId, serviceIds))
 		.orderBy(asc(domains.name));
 
+	const relay = yield* RelayConfig.pipe(Effect.orDie);
+	const isServedDirectly = ({
+		isDirect,
+		directServerId,
+	}: typeof domains.$inferSelect) =>
+		Option.isNone(relay) || isDirect || directServerId === serverId;
+
 	const workloads = rows.flatMap(
 		({
 			deployments: deployment,
@@ -122,6 +128,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 				volumePath,
 				tunnelDomains: [],
 				publicDomains: served.map((domain) => domain.name),
+				directDomains: served.filter(isServedDirectly).map(({ name }) => name),
 				privateAddress:
 					privateNetwork === null || privateHost === null
 						? null
@@ -130,7 +137,6 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			return [workload];
 		},
 	);
-	const relay = yield* RelayConfig.pipe(Effect.orDie);
 	const ownDomains = addresses.filter(
 		(domain) =>
 			domain.serverId === serverId &&
@@ -142,13 +148,6 @@ export const findDesired = Effect.fn("findDesired")(function* (
 	const isLeavingPorts = addresses.some(
 		({ directServerId }) => directServerId === serverId,
 	);
-	const contested = yield* findContested(
-		server.organizationId,
-		ownDomains.map(({ name }) => name),
-	);
-	const relayed = ownDomains.filter(
-		({ name, isDirect }) => !isDirect || !contested.includes(name),
-	);
 	return {
 		serverId,
 		workloads,
@@ -156,11 +155,7 @@ export const findDesired = Effect.fn("findDesired")(function* (
 			Option.isNone(relay) ||
 			isLeavingPorts ||
 			ownDomains.some(({ isDirect }) => isDirect),
-		relay: yield* findRelay({
-			serverId,
-			serviceIds,
-			domains: relayed.map(({ name }) => name),
-		}),
+		relay: yield* findRelay(serverId, serviceIds),
 		tunnelToken: null,
 		mesh: yield* findMesh(serverId),
 		removedVolumes: removals.map(({ serviceId }) => serviceId),
