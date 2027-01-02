@@ -255,7 +255,6 @@
 					"required": ["address", "peers", "networks"],
 					"additionalProperties": true
 				},
-				"opensPorts": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
 				"relay": {
 					"anyOf": [
 						{
