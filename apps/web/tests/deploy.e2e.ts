@@ -187,7 +187,7 @@ test("a variable the code reads is suggested until it has a value", async ({
 	await app.open("/p/storefront");
 	await screen.getByRole("button", /^api Live/).tap();
 	await screen.getByRole("tab", "Variables").tap();
-	const suggestions = screen.getByRole("group", "Found in your code");
+	const suggestions = screen.getByRole("group", "Needed to run");
 	await suggestions.getByRole("button", "STRIPE_SECRET_KEY").tap();
 	await expect(screen.getByRole("textbox", "Name")).toHaveValue(
 		"STRIPE_SECRET_KEY",
@@ -203,6 +203,12 @@ test("a variable the code reads is suggested until it has a value", async ({
 			.getByRole("group", "Variables")
 			.getByRole("button", "STRIPE_SECRET_KEY"),
 	).toBeVisible();
+
+	await suggestions.getByRole("button", "WEBHOOK_SECRET").tap();
+	await screen.getByRole("button", "Generate").tap();
+	await expect(screen.getByRole("textbox", "Value")).toHaveValue(
+		/^[0-9a-f]{64}$/,
+	);
 });
 
 test("a deleted database and a deleted server come back", async ({

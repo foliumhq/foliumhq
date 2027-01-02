@@ -8,6 +8,7 @@ import { Html } from "effect/ui/html";
 import { Plus } from "lucide";
 import { CopyText } from "#components/copy-text";
 import { EditVariables } from "../commands/edit-variables";
+import { GenerateSecret } from "../commands/generate-secret";
 import { WatchSuggestions } from "../queries/watch-suggestions";
 import { WatchVariableList } from "../queries/watch-variable-list";
 import { ValueEditor } from "./value-editor";
@@ -19,6 +20,7 @@ const VariablesMessage = UiSchema.TaggedEnum({
 	ClickedVariable: { name: Schema.String },
 	ClickedNew: {},
 	ClickedSuggestion: { name: Schema.String },
+	ClickedGenerate: { name: Schema.String, length: Schema.Int },
 	UpdatedDraft: { name: Schema.String, value: Schema.String },
 	SubmittedVariable: {
 		name: Schema.String,
@@ -115,6 +117,14 @@ const VariablesNoDeps = Html.component({
 				...select(null),
 				draft: { name, value: "" },
 			}),
+			ClickedGenerate: ({ name, length }) =>
+				$.run(
+					GenerateSecret.make({ length }).pipe(
+						Command.map((value) =>
+							VariablesMessage.UpdatedDraft({ name, value }),
+						),
+					),
+				),
 			UpdatedDraft: (draft) =>
 				$.evolve({ draft, isCopied: false, error: null }),
 			SubmittedVariable: ({ name, value, replaces }) =>
@@ -158,6 +168,18 @@ const VariablesNoDeps = Html.component({
 		const suggestions = AsyncResult.isSuccess(h.queries.suggestions)
 			? h.queries.suggestions.value
 			: [];
+		const suggestionGroups = [
+			{
+				id: "required",
+				label: "Needed to run",
+				suggestions: suggestions.filter(({ isRequired }) => isRequired),
+			},
+			{
+				id: "found",
+				label: "Found in your code",
+				suggestions: suggestions.filter(({ isRequired }) => !isRequired),
+			},
+		];
 		const suggested =
 			saved === undefined
 				? suggestions.find((suggestion) => suggestion.name === name)
@@ -198,29 +220,33 @@ const VariablesNoDeps = Html.component({
 						})
 						.on("click", VariablesMessage.ClickedNew())
 						.children(Icon(h, { icon: Plus }), "New variable"),
-					suggestions.length > 0 &&
-						h.div
-							.class("suggestions")
-							.attrs({ role: "group", "aria-labelledby": h.id("suggestions") })
-							.children(
-								h.p.id(h.id("suggestions")).children("Found in your code"),
-								suggestions.map((suggestion) =>
-									h.button
-										.key(suggestion.name)
-										.attrs({
-											type: "button",
-											"aria-current":
-												suggestion === suggested ? "true" : undefined,
-										})
-										.on(
-											"click",
-											VariablesMessage.ClickedSuggestion({
-												name: suggestion.name,
-											}),
-										)
-										.children(h.code(suggestion.name)),
+					suggestionGroups.map(
+						({ id, label, suggestions }) =>
+							suggestions.length > 0 &&
+							h.div
+								.key(id)
+								.class("suggestions")
+								.attrs({ role: "group", "aria-labelledby": h.id(id) })
+								.children(
+									h.p.id(h.id(id)).children(label),
+									suggestions.map((suggestion) =>
+										h.button
+											.key(suggestion.name)
+											.attrs({
+												type: "button",
+												"aria-current":
+													suggestion === suggested ? "true" : undefined,
+											})
+											.on(
+												"click",
+												VariablesMessage.ClickedSuggestion({
+													name: suggestion.name,
+												}),
+											)
+											.children(h.code(suggestion.name)),
+									),
 								),
-							),
+					),
 				),
 			h.form
 				.class("drawer-pane")
@@ -281,6 +307,16 @@ const VariablesNoDeps = Html.component({
 							.attr("type", "submit")
 							.disabled(!hasChanges || isTaken || isSaving)
 							.children("Save and redeploy"),
+						suggested !== undefined &&
+							suggested.secretLength !== null &&
+							Button(h, {
+								variant: "ghost",
+								size: "sm",
+								onPress: VariablesMessage.ClickedGenerate({
+									name,
+									length: suggested.secretLength,
+								}),
+							}).children("Generate"),
 						saved !== undefined &&
 							Button(h, {
 								variant: "ghost",

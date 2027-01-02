@@ -35,7 +35,9 @@ folium env push api .env.production
 
 When a service builds from a repo, Folium reads its code for the environment variables it uses. The ones you haven't set show up under **Found in your code**, or with `folium env suggestions api`. Each one links to the line where Folium found it.
 
-It looks at files like `.env.example`, at code that reads the environment in most languages, and at names built from a prefix like `"MYAPP_"`. It never sets a variable for you, and some of what it finds may be optional.
+It looks at files like `.env.example`, at code that reads the environment in most languages, and at names built from a prefix like `"MYAPP_"`. Folium never sets a variable for you.
+
+On hosted Folium, and on your own if you set `OPENROUTER_API_KEY`, a small AI model then picks the variables your app can't run without and lists them under **Needed to run**. If one is a secret only your app uses, like a session key, click **Generate** to fill in a random value. The model gets short excerpts of your code: example files, settings and the lines that read variables. Folium asks for providers that don't keep them, and leaves out values from `.env` files and anything that looks like a key. It can be wrong, so check the line it links to.
 
 ## Rules
 

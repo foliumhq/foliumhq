@@ -364,9 +364,30 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 		[
 			"storefront-api",
 			[
-				{ name: "STRIPE_SECRET_KEY", place: ".env.example:4" },
-				{ name: "RESEND_API_KEY", place: "src/email/send-receipt.ts:9" },
-				{ name: "SENTRY_DSN", place: "src/main.ts:12" },
+				{
+					name: "STRIPE_SECRET_KEY",
+					place: ".env.example:4",
+					isRequired: true,
+					secretLength: null,
+				},
+				{
+					name: "WEBHOOK_SECRET",
+					place: ".env.example:6",
+					isRequired: true,
+					secretLength: 64,
+				},
+				{
+					name: "RESEND_API_KEY",
+					place: "src/email/send-receipt.ts:9",
+					isRequired: false,
+					secretLength: null,
+				},
+				{
+					name: "SENTRY_DSN",
+					place: "src/main.ts:12",
+					isRequired: false,
+					secretLength: null,
+				},
 			],
 		],
 	]),

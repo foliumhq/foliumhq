@@ -134,6 +134,8 @@ export const Suggestion = Schema.Struct({
 	name: Schema.String,
 	place: Schema.String,
 	url: Schema.String,
+	isRequired: Schema.Boolean,
+	secretLength: Schema.NullOr(Schema.Int),
 });
 export type Suggestion = typeof Suggestion.Type;
 
