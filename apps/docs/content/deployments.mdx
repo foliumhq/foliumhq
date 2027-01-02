@@ -33,6 +33,17 @@ Running `folium deploy` again on an existing repo redeploys all services from th
 </Tab>
 </Tabs>
 
+## Going back to an older version
+
+If a new version fails its health check, the old one keeps running and there's nothing to undo. If a bad version went live, revert the commit and push:
+
+```bash
+git revert HEAD
+git push
+```
+
+Folium [deploys the push](/repos#deploy-on-push) like any other. Switching back without a new build isn't supported yet.
+
 ## History and logs
 
 <Tabs groupId="interface" items={["Canvas", "CLI"]} persist>

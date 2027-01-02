@@ -138,7 +138,7 @@ test("a public port opens at an address and closes again", async ({
 	screen,
 }) => {
 	await app.open("/p/storefront");
-	await screen.getByRole("button", /^worker Live/).tap();
+	await screen.getByRole("button", /^imgproxy Live/).tap();
 	await screen.getByRole("tab", "Ports").tap();
 	await screen.getByRole("spinbutton").fill("25565");
 	await screen.getByRole("button", "Open port").tap();

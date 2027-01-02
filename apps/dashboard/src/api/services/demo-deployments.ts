@@ -1,11 +1,11 @@
-import type { Deployment, LogLine, Phase } from "@foliumhq/api/deployment";
+import type { Deployment, LogLine } from "@foliumhq/api/deployment";
 import type { Service } from "@foliumhq/api/project";
 import { phaseNames } from "@foliumhq/api/service-status";
 import { DateTime } from "effect";
 import type { DemoState } from "./demo-handlers";
-import { demoState, done } from "./demo-state";
+import { demoState, done, pending } from "./demo-state";
 
-export const phaseLogs: Record<LogLine["phase"], ReadonlyArray<string>> = {
+const phaseLogs: Record<LogLine["phase"], ReadonlyArray<string>> = {
 	build: [
 		"Cloned the repo",
 		"Found a Bun app",
@@ -44,6 +44,26 @@ const appLogs: Record<Service["kind"], ReadonlyArray<string>> = {
 	job: ["Next backup at 02:00"],
 };
 
+function getAppLog({ kind, source }: Pick<Service, "kind" | "source">) {
+	return source._tag === "Image" ? ["Starting server at :8080"] : appLogs[kind];
+}
+
+export function getPhaseLogs(
+	service: Pick<Service, "kind" | "source">,
+): typeof phaseLogs {
+	const { source } = service;
+	if (source._tag === "Repo") return phaseLogs;
+	const image =
+		source._tag === "Image"
+			? source.image
+			: `${source.engine}:${source.version}-alpine`;
+	return {
+		build: [],
+		deploy: [`Pulling ${image}`, "Image ready"],
+		start: getAppLog(service),
+	};
+}
+
 function makePastDeployment(
 	serviceId: string,
 	past: {
@@ -55,12 +75,6 @@ function makePastDeployment(
 ): Deployment {
 	const { createdAt } = past;
 	const hasFailed = past.status === "failed";
-	const pending: Phase = {
-		status: "pending",
-		where: null,
-		startedAt: null,
-		finishedAt: null,
-	};
 	return {
 		id: `${serviceId}-${past.sha}`,
 		serviceId,
@@ -79,12 +93,13 @@ function makePastDeployment(
 
 function getLogLines(
 	{ status, build, createdAt }: Deployment,
-	kind: Service["kind"],
+	service: Service,
 ): ReadonlyArray<LogLine> {
+	const { build: buildLog, deploy, start } = getPhaseLogs(service);
 	const phases = {
-		build: kind === "database" ? [] : settledBuildLog,
-		deploy: phaseLogs.deploy,
-		start: status === "failed" ? phaseLogs.start.slice(0, 1) : appLogs[kind],
+		build: buildLog.length === 0 ? [] : settledBuildLog,
+		deploy,
+		start: status === "failed" ? start.slice(0, 1) : getAppLog(service),
 	};
 	const shown =
 		build.status === "failed"
@@ -150,11 +165,11 @@ export const demoDeployments: Pick<DemoState, "pastDeployments" | "logs"> = {
 	logs: new Map(
 		demoState.projects
 			.flatMap(({ services }) => services)
-			.flatMap(({ id, kind, deployment }) =>
-				[deployment ?? [], pastDeployments]
+			.flatMap((service) =>
+				[service.deployment ?? [], pastDeployments]
 					.flat()
-					.filter(({ serviceId }) => serviceId === id)
-					.map((logged) => [logged.id, getLogLines(logged, kind)] as const),
+					.filter(({ serviceId }) => serviceId === service.id)
+					.map((logged) => [logged.id, getLogLines(logged, service)] as const),
 			),
 	),
 };

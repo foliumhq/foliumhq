@@ -10,6 +10,18 @@
 	@slash path_regexp slash ^((/[\w-]+)+)/$
 	redir @slash {re.slash.1}{?query} permanent
 
+	@docs {
+		host foliumhq.com
+		path_regexp docs ^/docs(/.*)?$
+	}
+	redir @docs https://docs.foliumhq.com{re.docs.1}{?query} permanent
+
+	@llms {
+		host foliumhq.com
+		path /llms.txt /llms-full.txt
+	}
+	redir @llms https://docs.foliumhq.com{uri} permanent
+
 	root * {{.DIST_DIR}}
 	encode zstd gzip
 	header {

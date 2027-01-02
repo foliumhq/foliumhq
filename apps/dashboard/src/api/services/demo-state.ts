@@ -5,6 +5,13 @@ import { DateTime } from "effect";
 import type { DemoState } from "./demo-handlers";
 import { demoOrganizations } from "./demo-organizations";
 
+export const pending: Phase = {
+	status: "pending",
+	where: null,
+	startedAt: null,
+	finishedAt: null,
+};
+
 const deployedAt = DateTime.makeUnsafe("2026-12-17T14:02:00Z");
 
 export function done(
@@ -54,12 +61,12 @@ function liveService(
 	service: Pick<Service, "name" | "kind" | "source" | "port" | "position"> & {
 		serverIds: ReadonlyArray<string>;
 		domains: ReadonlyArray<string>;
-		sha: string;
-		message: string;
+		commit?: { sha: string; message: string };
 	},
 ): Service {
 	const id = `${projectId}-${service.name}`;
 	const where = service.serverIds.join(" · ");
+	const { commit } = service;
 	return {
 		id,
 		importId: null,
@@ -77,9 +84,12 @@ function liveService(
 		deployment: {
 			id: `${id}-live`,
 			serviceId: id,
-			commit: { sha: service.sha, message: service.message, branch: "main" },
+			commit: commit === undefined ? null : { ...commit, branch: "main" },
 			status: "live",
-			build: done("Folium", 48),
+			build:
+				commit === undefined
+					? { ...pending, status: "done" }
+					: done("Folium", 48),
 			deploy: done(where, 9),
 			start: done(where, 4),
 			error: null,
@@ -141,8 +151,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 0, row: 0 },
 					serverIds: ["app-1"],
 					domains: ["shop.example.com"],
-					sha: "4f1c2ab",
-					message: "Show stock on the product page",
+					commit: { sha: "4f1c2ab", message: "Show stock on the product page" },
 				}),
 				liveService("storefront", {
 					name: "api",
@@ -150,63 +159,42 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					source: repo("storefront", "apps/api", "Bun"),
 					port: 8080,
 					position: { column: 0, row: 1 },
-					serverIds: ["app-1", "app-2"],
+					serverIds: ["app-1"],
 					domains: ["api.example.com"],
-					sha: "7be2c44",
-					message: "Add order search",
+					commit: { sha: "7be2c44", message: "Add order search" },
 				}),
 				liveService("storefront", {
 					name: "postgres",
 					kind: "database",
-					source: { _tag: "Database", engine: "postgres", version: "16.4" },
+					source: { _tag: "Database", engine: "postgres", version: "18" },
 					port: 5432,
 					position: { column: 1, row: 0 },
 					serverIds: ["app-1"],
 					domains: [],
-					sha: "pg16-4",
-					message: "Postgres 16.4",
 				}),
 				liveService("storefront", {
 					name: "redis",
 					kind: "database",
-					source: { _tag: "Database", engine: "redis", version: "7.4" },
+					source: { _tag: "Database", engine: "redis", version: "8" },
 					port: 6379,
 					position: { column: 1, row: 1 },
-					serverIds: ["app-2"],
+					serverIds: ["app-1"],
 					domains: [],
-					sha: "redis-74",
-					message: "Redis 7.4",
 				}),
 				liveService("storefront", {
-					name: "backups",
-					kind: "job",
-					source: repo("storefront", "apps/backups", "Daily at 02:00"),
-					port: null,
+					name: "imgproxy",
+					kind: "api",
+					source: { _tag: "Image", image: "ghcr.io/imgproxy/imgproxy:v3" },
+					port: 8080,
 					position: { column: 2, row: 0 },
-					serverIds: ["home"],
-					domains: [],
-					sha: "e02b6aa",
-					message: "Keep 14 days of backups",
-				}),
-				liveService("storefront", {
-					name: "worker",
-					kind: "worker",
-					source: repo("storefront", "apps/worker", "Email queue"),
-					port: null,
-					position: { column: 2, row: 1 },
 					serverIds: ["app-2"],
 					domains: [],
-					sha: "c81e9f2",
-					message: "Retry failed emails",
 				}),
 			],
 			connections: [
 				{ from: "storefront-web", to: "storefront-api" },
 				{ from: "storefront-api", to: "storefront-postgres" },
 				{ from: "storefront-api", to: "storefront-redis" },
-				{ from: "storefront-postgres", to: "storefront-backups" },
-				{ from: "storefront-postgres", to: "storefront-worker" },
-				{ from: "storefront-redis", to: "storefront-worker" },
 			],
 			imports: [],
 		},
@@ -223,8 +211,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 0, row: 0 },
 					serverIds: ["app-2"],
 					domains: ["docs.example.com"],
-					sha: "a90d3e1",
-					message: "Explain backups",
+					commit: { sha: "a90d3e1", message: "Explain backups" },
 				}),
 			],
 			connections: [],
@@ -243,19 +230,16 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 0, row: 0 },
 					serverIds: ["home"],
 					domains: ["blog.example.com"],
-					sha: "5c07ab9",
-					message: "Post about the new checkout",
+					commit: { sha: "5c07ab9", message: "Post about the new checkout" },
 				}),
 				liveService("blog", {
 					name: "postgres",
 					kind: "database",
-					source: { _tag: "Database", engine: "postgres", version: "16.4" },
+					source: { _tag: "Database", engine: "postgres", version: "18" },
 					port: 5432,
 					position: { column: 1, row: 0 },
 					serverIds: ["home"],
 					domains: [],
-					sha: "pg16-4",
-					message: "Postgres 16.4",
 				}),
 			],
 			connections: [{ from: "blog-blog", to: "blog-postgres" }],
@@ -274,8 +258,7 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 					position: { column: 0, row: 0 },
 					serverIds: ["app-1"],
 					domains: ["stats.example.com"],
-					sha: "19fe07c",
-					message: "Compare two months",
+					commit: { sha: "19fe07c", message: "Compare two months" },
 				}),
 				withFailedStart(
 					liveService("analytics", {
@@ -286,20 +269,17 @@ export const demoState: Omit<DemoState, "pastDeployments" | "logs"> = {
 						position: { column: 0, row: 1 },
 						serverIds: ["app-1"],
 						domains: [],
-						sha: "e6d14b2",
-						message: "Read events in batches",
+						commit: { sha: "e6d14b2", message: "Read events in batches" },
 					}),
 				),
 				liveService("analytics", {
 					name: "postgres",
 					kind: "database",
-					source: { _tag: "Database", engine: "postgres", version: "16.4" },
+					source: { _tag: "Database", engine: "postgres", version: "18" },
 					port: 5432,
 					position: { column: 1, row: 0 },
 					serverIds: ["app-1"],
 					domains: [],
-					sha: "pg16-4",
-					message: "Postgres 16.4",
 				}),
 			],
 			connections: [
