@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -29,6 +29,7 @@ const LONGEST_SILENCE: Duration = Duration::from_secs(60);
 const PACKETS_AHEAD: usize = 64;
 const LARGEST_PACKET: usize = 65_535;
 const VISITORS_PER_PORT: usize = 4096;
+const VISITORS_PER_IP: usize = 1024;
 const SHORTEST_SILENCE: Duration = Duration::from_secs(1);
 
 struct Visitor {
@@ -48,7 +49,7 @@ async fn serve_tcp(relay: Arc<Relay>, port: u16, listener: TcpListener) {
         let Some(tunnel) = find_tunnel(&relay, &format!("tcp:{port}")) else {
             continue;
         };
-        let Some(guest) = relay.requests.enter(address.ip()) else {
+        let Some(guest) = relay.connections.enter(address.ip()) else {
             continue;
         };
         let mut app = tunnel.open(&relay, format!("/ports/tcp/{port}"));
@@ -87,19 +88,21 @@ async fn exchange_packets(
     }
 }
 
-fn make_room(visitors: &mut HashMap<SocketAddr, Visitor>) -> bool {
-    if visitors.len() < VISITORS_PER_PORT {
+fn make_room(visitors: &mut HashMap<SocketAddr, Visitor>, ip: IpAddr) -> bool {
+    visitors.retain(|_, known| !known.packets.is_closed());
+    let from_ip = visitors.keys().filter(|known| known.ip() == ip).count();
+    let is_crowd = from_ip >= VISITORS_PER_IP;
+    if !is_crowd && visitors.len() < VISITORS_PER_PORT {
         return true;
     }
-    visitors.retain(|_, known| !known.packets.is_closed());
-    let quietest = visitors.iter().min_by_key(|(_, known)| known.seen_at);
-    let quietest = quietest.map(|(visitor, known)| (*visitor, known.seen_at.elapsed()));
-    match quietest {
-        Some((visitor, silence)) if visitors.len() >= VISITORS_PER_PORT => {
-            silence > SHORTEST_SILENCE && visitors.remove(&visitor).is_some()
-        }
-        _ => true,
-    }
+    let quietest = visitors
+        .iter()
+        .filter(|(known, _)| !is_crowd || known.ip() == ip)
+        .min_by_key(|(_, known)| known.seen_at)
+        .map(|(visitor, known)| (*visitor, known.seen_at.elapsed()));
+    quietest.is_some_and(|(visitor, silence)| {
+        silence > SHORTEST_SILENCE && visitors.remove(&visitor).is_some()
+    })
 }
 
 async fn serve_udp(relay: Arc<Relay>, port: u16, socket: UdpSocket) {
@@ -117,19 +120,12 @@ async fn serve_udp(relay: Arc<Relay>, port: u16, socket: UdpSocket) {
             let Some(tunnel) = find_tunnel(&relay, &format!("udp:{port}")) else {
                 continue;
             };
-            let Some(guest) = relay.requests.enter(visitor.ip()) else {
-                continue;
-            };
-            if !make_room(&mut visitors) {
+            if !make_room(&mut visitors, visitor.ip()) {
                 continue;
             }
             let (sender, packets) = mpsc::channel(PACKETS_AHEAD);
             let app = tunnel.open(&relay, format!("/ports/udp/{port}"));
-            let exchanging = exchange_packets(app, socket.clone(), visitor, packets);
-            tokio::spawn(async move {
-                let _guest = guest;
-                exchanging.await
-            });
+            tokio::spawn(exchange_packets(app, socket.clone(), visitor, packets));
             let seen_at = Instant::now();
             visitors.insert(
                 visitor,
